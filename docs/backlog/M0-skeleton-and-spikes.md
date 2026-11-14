@@ -8,7 +8,7 @@ Each spike ends with a short written result in `docs/decisions.md` (or `docs/ope
 
 - [ ] **S1. Agent run as a job.** Start a Lakeflow job from the app that runs a small agent loop: clone a repo, call a model, write a file, write progress rows to Lakebase. Measure time from request to first progress row, cold and warm. Record whether Git, the Databricks CLI and the model client install cleanly.
 - [ ] **S2. One-command deploy.** Define the app, a Lakebase project and one job in a single Databricks Asset Bundle. Deploy it from a GitHub Actions workflow using a service principal. Record every manual step a new adopter would still have to do.
-- [ ] **S3. GitHub from the app.** From the deployed app, authenticate as a GitHub App using a key held in a secret scope. Create a branch, commit a file, open a pull request, read CI status.
+- [x] **S3. GitHub from the app.** From the deployed app, authenticate as a GitHub App using a key held in a secret scope. Create a branch, commit a file, open a pull request, read CI status. Result: decision 20 and `docs/findings/m0-s3-github-from-app.md`; reading a real CI result is still open (question 21).
 
 ## Tasks
 
