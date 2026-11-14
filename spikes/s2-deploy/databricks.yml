@@ -1,0 +1,61 @@
+# Spike S2: the app, a Lakebase project and one job in one bundle, deployed
+# from GitHub Actions as a service principal. Throwaway; the real bundle
+# lives in bundle/ once the repo scaffold (issue #5) exists.
+bundle:
+  name: grain-s2
+
+variables:
+  git_sha:
+    description: Commit being deployed, shown by the app
+    default: local
+
+resources:
+  postgres_projects:
+    grain_db:
+      project_id: grain
+      display_name: Grain
+      pg_version: 17
+      lifecycle:
+        prevent_destroy: true
+
+  apps:
+    grain_app:
+      name: grain
+      description: Grain (spike S2 deploy)
+      source_code_path: ./app
+      config:
+        command: ["node", "server.mjs"]
+        env:
+          - name: GRAIN_GIT_SHA
+            value: ${var.git_sha}
+          - name: GRAIN_LAKEBASE_ENDPOINT
+            value: ${resources.postgres_projects.grain_db.id}/branches/production/endpoints/primary
+      resources:
+        - name: postgres
+          postgres:
+            branch: ${resources.postgres_projects.grain_db.id}/branches/production
+            database: ${resources.postgres_projects.grain_db.id}/branches/production/databases/databricks-postgres
+            permission: CAN_CONNECT_AND_CREATE
+
+  jobs:
+    hello:
+      name: grain-s2-hello
+      # run_as the app's service principal fails: the deployer lacks the
+      # servicePrincipal.user role on it, and Free Edition cannot grant it.
+      # For the spike the job runs as the deployer. See open question 18.
+      environments:
+        - environment_key: default
+          spec:
+            environment_version: "4"
+      tasks:
+        - task_key: hello
+          environment_key: default
+          spark_python_task:
+            python_file: ./job/hello.py
+
+targets:
+  dev:
+    default: true
+    mode: production
+    workspace:
+      root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}
