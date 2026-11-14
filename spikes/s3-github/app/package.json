@@ -1,0 +1,1 @@
+{ "name": "grain-spike-s3-app", "private": true, "type": "module", "scripts": { "start": "node server.mjs" } }
