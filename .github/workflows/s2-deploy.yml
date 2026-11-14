@@ -19,16 +19,21 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      DATABRICKS_HOST: ${{ vars.DATABRICKS_HOST }}
+      DATABRICKS_HOST: ${{ vars.DATABRICKS_HOST || secrets.DATABRICKS_HOST }}
       DATABRICKS_CLIENT_ID: ${{ secrets.DATABRICKS_CLIENT_ID }}
       DATABRICKS_CLIENT_SECRET: ${{ secrets.DATABRICKS_CLIENT_SECRET }}
       DATABRICKS_AUTH_TYPE: oauth-m2m
     defaults:
       run:
+        shell: bash -euo pipefail {0}
         working-directory: spikes/s2-deploy
     steps:
       - uses: actions/checkout@v4
       - uses: databricks/setup-cli@v1.26.0
+      - name: Check configuration
+        run: |
+          [ -n "$DATABRICKS_HOST" ] || { echo "::error::Set DATABRICKS_HOST as an Actions variable (or secret)"; exit 1; }
+          [ -n "$DATABRICKS_CLIENT_ID" ] && [ -n "$DATABRICKS_CLIENT_SECRET" ] || { echo "::error::Set DATABRICKS_CLIENT_ID and DATABRICKS_CLIENT_SECRET as Actions secrets"; exit 1; }
       - name: Who am I
         run: databricks current-user me --output json | jq '{userName, displayName}'
       - name: Validate
@@ -41,12 +46,13 @@ jobs:
       - name: Start app with the new source
         run: |
           start=$(date +%s)
-          databricks bundle run grain
+          databricks bundle run grain_app
           echo "APP_RUN_SECONDS=$(( $(date +%s) - start ))" >> "$GITHUB_ENV"
       - name: Run job
         run: databricks bundle run hello
       - name: Summary
         if: always()
+        shell: bash {0}
         run: |
           echo "deploy ${DEPLOY_SECONDS:-?}s, app start ${APP_RUN_SECONDS:-?}s" | tee -a "$GITHUB_STEP_SUMMARY"
           databricks bundle summary || true
