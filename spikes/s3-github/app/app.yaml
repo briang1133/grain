@@ -1,0 +1,12 @@
+# Fill in the placeholders before deploying. IDs are not secret; the private key
+# comes from the app's secret resource named "github-key".
+command: ["node", "server.mjs"]
+env:
+  - name: GITHUB_APP_CLIENT_ID
+    value: <GitHub App client ID>
+  - name: GITHUB_APP_INSTALLATION_ID
+    value: <installation ID>
+  - name: GITHUB_REPO
+    value: <owner/repo>
+  - name: GITHUB_APP_PRIVATE_KEY
+    valueFrom: github-key
