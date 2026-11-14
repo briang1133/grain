@@ -1,0 +1,52 @@
+# Spike S2: deploy the bundle in spikes/s2-deploy as the grain-deploy service principal.
+name: S2 deploy spike
+
+on:
+  push:
+    branches: [claude/m0-02-one-command-deploy]
+    paths: ["spikes/s2-deploy/**", ".github/workflows/s2-deploy.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: s2-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DATABRICKS_HOST: ${{ vars.DATABRICKS_HOST }}
+      DATABRICKS_CLIENT_ID: ${{ secrets.DATABRICKS_CLIENT_ID }}
+      DATABRICKS_CLIENT_SECRET: ${{ secrets.DATABRICKS_CLIENT_SECRET }}
+      DATABRICKS_AUTH_TYPE: oauth-m2m
+    defaults:
+      run:
+        working-directory: spikes/s2-deploy
+    steps:
+      - uses: actions/checkout@v4
+      - uses: databricks/setup-cli@v1.26.0
+      - name: Who am I
+        run: databricks current-user me --output json | jq '{userName, displayName}'
+      - name: Validate
+        run: databricks bundle validate
+      - name: Deploy
+        run: |
+          start=$(date +%s)
+          databricks bundle deploy --var="git_sha=${GITHUB_SHA::7}"
+          echo "DEPLOY_SECONDS=$(( $(date +%s) - start ))" >> "$GITHUB_ENV"
+      - name: Start app with the new source
+        run: |
+          start=$(date +%s)
+          databricks bundle run grain
+          echo "APP_RUN_SECONDS=$(( $(date +%s) - start ))" >> "$GITHUB_ENV"
+      - name: Run job
+        run: databricks bundle run hello
+      - name: Summary
+        if: always()
+        run: |
+          echo "deploy ${DEPLOY_SECONDS:-?}s, app start ${APP_RUN_SECONDS:-?}s" | tee -a "$GITHUB_STEP_SUMMARY"
+          databricks bundle summary || true
