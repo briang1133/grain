@@ -17,7 +17,7 @@ Each spike ends with a short written result in `docs/decisions.md` (or `docs/ope
 - [ ] Config loader: read `.grain/grain.yml` from a configured analytics repo and validate it against a schema.
 - [ ] Lakebase migrations runner and the first migration (`issue`, `event`).
 - [ ] App shell: sign-in through the workspace, header, navigation, light and dark mode with the choice remembered per user.
-- [ ] Check the target workspace's edition limits listed in `docs/reference-analytics-repo.md` and record anything that blocks the architecture.
+- [x] Check the target workspace's edition limits listed in `docs/reference-analytics-repo.md` and record anything that blocks the architecture. Result: nothing blocks; see `docs/findings/m0-workspace-limits.md`.
 - [ ] Open a pull request to the reference analytics repo that adds a `.grain/` folder (config and default policy) with asset paths pointing at its existing layout.
 - [ ] Support environments that differ by schema as well as by catalog in the config schema.
 - [ ] `docs/deploy.md`: the steps to fork, configure and deploy, written from what S2 actually required.
