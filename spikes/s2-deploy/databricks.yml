@@ -40,8 +40,9 @@ resources:
   jobs:
     hello:
       name: grain-s2-hello
-      run_as:
-        service_principal_name: ${resources.apps.grain_app.service_principal_client_id}
+      # run_as the app's service principal fails: the deployer lacks the
+      # servicePrincipal.user role on it, and Free Edition cannot grant it.
+      # For the spike the job runs as the deployer. See open question 18.
       environments:
         - environment_key: default
           spec:
