@@ -1,0 +1,26 @@
+# M4: Dashboards
+
+Goal: issues of kind "dashboard" use the same flow. A dashboard is an AI/BI dashboard `.lvdash.json` file in `dashboards/` plus a bundle dashboard resource.
+
+Decided: the agent edits the JSON directly. People describe the change; they are not expected to hand-edit the file.
+
+Before starting: read the current dashboard and bundle documentation, and settle how a dev dashboard is previewed (`docs/open-questions.md` item 9).
+
+## Tasks
+
+- [ ] Use the two existing dashboards in the reference analytics repo as the first dashboards Grain modifies.
+
+- [ ] Dashboard spec in the TRD: pages, each widget with its dataset, measure or query, and the requirement IDs it serves.
+- [ ] Dashboard agent: creates or edits the `.lvdash.json` from the spec. Dataset queries must use unqualified names so `dataset_catalog` and `dataset_schema` on the bundle resource select dev or prod.
+- [ ] Build: deploy the dashboard to the workspace against the per-issue dev schema.
+- [ ] Test: every dataset query runs without error and returns rows; widgets reference fields that exist.
+- [ ] Diff: list widgets and datasets added, removed and changed between the main branch and the issue branch, in plain language.
+- [ ] Verify page: a preview link or embed of the dev dashboard and the change list.
+- [ ] Deploy: bundle deploy to prod after merge.
+- [ ] Pull-back: if someone edits the dev dashboard in the Databricks editor, offer to pull that change into the branch.
+
+## Acceptance criteria
+
+1. From a signed-off PRD asking for a dashboard over an existing metric view, Grain produces a pull request with the dashboard file, its bundle resource and an evidence pack.
+2. The same file deploys to dev and prod with no edits.
+3. A change request such as "add a filter by payer" results in a reviewed pull request, and the change list in Verify names the new filter.

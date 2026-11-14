@@ -1,0 +1,23 @@
+# M3: Metric views
+
+Goal: issues of kind "metric view" use the same flow as models. A metric view is one YAML file in `metric_views/`, registered in Unity Catalog.
+
+Before starting: read the current metric view documentation and note any limits that affect this milestone in `docs/open-questions.md` (item 8).
+
+## Tasks
+
+- [ ] In the reference analytics repo, move the `claims_trend_metrics` definition out of the Python job into a YAML file the job reads, through a pull request there. Use it as the first existing metric view Grain modifies.
+
+- [ ] Metric view layout in the TRD: source, joins, dimensions, measures (name, expression, description, requirement IDs), filters. Editable as a form and as YAML.
+- [ ] Design agent support: propose a metric view layout from PRD metric definitions.
+- [ ] Build: create or replace the metric view in the per-issue dev schema from the YAML.
+- [ ] Test: each measure returns a value; measures agree with a plain SQL calculation over the source for a sample of dimension values.
+- [ ] Diff: compare each measure between prod and dev, grouped by the key dimensions named in the TRD.
+- [ ] Deploy: the deploy job registers the metric view in prod after merge.
+- [ ] Verify page: a measures comparison panel in place of the row-level data diff.
+
+## Acceptance criteria
+
+1. From a signed-off PRD that defines a metric, Grain produces a pull request with a metric view YAML and an evidence pack comparing its measures with prod.
+2. Changing a measure's expression in an existing metric view shows the changed values by dimension in Verify.
+3. After merge, the metric view exists in the prod catalog and matches the YAML in Git.

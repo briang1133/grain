@@ -1,0 +1,27 @@
+# M6: Make it adoptable
+
+Goal: a different analytics team can pick Grain up without talking to its authors.
+
+## Tasks
+
+- [ ] `grain init` equivalent in the browser: a first-run setup page that checks each connection (app database, catalogs, warehouse, secret scope, GitHub App, model provider) and writes `.grain/grain.yml` to the analytics repo through a pull request.
+- [ ] Starter `.grain/` folder: default agents, a small set of skills, a default policy. Derive the first skills from the playbooks in the reference analytics repo.
+- [ ] Agents and skills catalog page, read-only: lists what is in `.grain/` with each agent's trigger, input, action, output and handoff.
+- [ ] Upgrade path: document how a fork pulls upstream changes, and keep team-specific files out of paths upstream touches.
+- [ ] Sample analytics repo with public sample data, so a team can try Grain before pointing it at real work.
+- [ ] Cost notes: what the app, Lakebase and job runs cost to keep running, measured on the sample repo.
+- [ ] Licence and contribution guide (needs the owner's decision, `docs/open-questions.md` item 10).
+
+## Acceptance criteria
+
+1. Someone who has not seen Grain before deploys it and completes the sample issue end to end using only the docs.
+2. A fork with a customized policy and one added agent pulls an upstream release without merge conflicts.
+
+## Later releases, not planned here
+
+- dbt as a second engine
+- Snowflake target with Dynamic Tables, Snowflake Postgres and Snowflake's app runtime
+- Production page: Operate, Observe, Discover and Analyze signals that open issues
+- Triage agent and intake from Slack, Jira or Teams
+- Requester and decision-maker views
+- Editing agents and skills from the catalog page

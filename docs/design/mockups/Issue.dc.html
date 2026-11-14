@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Issue ADL-142 technical design review</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+.grain{--field:#0F1114;--bg:#0F1114;--panel:#14171B;--card:#1B1F24;--line-soft:#20252B;--line:#2A2F36;--line-strong:#3A4048;--text:#E6E8EB;--text2:#C5CAD1;--muted:#9AA1AB;--accent-t:#A9C4FF;--accent-h:#D3E1FF;--accent:#7AA7FF;--human-t:#F6C48A;--human:#F0A04B;--human-bg:#2A2117;--human-bg2:#1D1914;--ok-t:#8FD6C7;--ok:#5CC8B4;--ok-bg:#17201F;--high-bg:#3A2318;--high-t:#FFB08F;--med-bg:#2B2A1C;--med-t:#E3D08A;--fk-bg:#1C2740;--active:#1E2329}
+.grain.light section,.grain.light main{box-shadow:0 1px 2px rgba(21,24,28,.08)}
+.grain.light{--bg:#E4E8ED;--panel:#FFFFFF;--card:#F0F3F7;--field:#FFFFFF;--line-soft:#C9CFD7;--line:#BCC3CC;--line-strong:#7E8794;--text:#15181C;--text2:#3A414B;--muted:#5B6470;--accent-t:#1F4FBF;--accent-h:#163A8F;--accent:#2F6BE0;--human-t:#8A4B00;--human:#C46A00;--human-bg:#FFF1DD;--human-bg2:#FFF8EE;--ok-t:#0B6B5B;--ok:#12917C;--ok-bg:#E3F4F0;--high-bg:#FDE7DD;--high-t:#9A3412;--med-bg:#F6F0CF;--med-t:#6B5900;--fk-bg:#E4ECFF;--active:#E6E9ED}
+textarea,input{font:inherit}
+body{margin:0}
+a{color:var(--accent-t);text-decoration:none}a:hover{color:var(--accent-h)}
+</style>
+</helmet>
+<div class="grain {{theme}}" style="min-height: 2100px; box-sizing: border-box; background: var(--bg); color: var(--text); font-family: Inter, system-ui, sans-serif; font-size: 14px; line-height: 1.55">
+
+<header style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 14px 24px; border-bottom: 1px solid var(--line); font-size: 13px">
+<a href="Main.dc.html" style="padding: 10px 0">Board</a>
+<div aria-hidden="true" style="color: var(--muted)">/</div>
+<div style="color: var(--muted)">Epic: Payer payment timeliness</div>
+<div aria-hidden="true" style="color: var(--muted)">/</div>
+<div style="font-family: 'JetBrains Mono', monospace; font-size: 12px">ADL-142</div>
+<div style="margin-left: auto; font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 4px; background: var(--high-bg); color: var(--high-t)">High risk</div>
+<button type="button" onClick="{{toggleTheme}}" aria-label="Switch between light and dark mode" style="min-height: 44px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: var(--text2); font: inherit">{{themeLabel}}</button>
+</header>
+
+<div style="max-width: 1320px; margin: 0 auto; padding: 24px">
+<h1 style="margin: 0 0 6px; font-size: 24px; font-weight: 600">Payer payment timeliness mart</h1>
+<div style="color: var(--muted); font-size: 13px">Requested by Finance · Owner: you · Agents: design, build, verify, review</div>
+
+<ol aria-label="Lifecycle" style="list-style: none; margin: 20px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px">
+<li style="padding: 8px 12px; border-radius: 8px; background: var(--ok-bg); color: var(--ok-t); font-size: 13px">Intake · done</li>
+<li style="padding: 8px 12px; border-radius: 8px; background: var(--ok-bg); color: var(--ok-t); font-size: 13px">Plan: requirements · signed off</li>
+<li style="padding: 8px 12px; border-radius: 8px; background: var(--human-bg); border: 1px solid var(--human); color: var(--human-t); font-size: 13px; font-weight: 600">Plan: tech design · needs you</li>
+<li style="padding: 8px 12px; border-radius: 8px; background: var(--card); color: var(--muted); font-size: 13px">Develop · agent</li>
+<li style="padding: 8px 12px; border-radius: 8px; background: var(--card); color: var(--muted); font-size: 13px">Test · agent</li>
+<li style="padding: 8px 12px; border-radius: 8px; background: var(--card); border: 1px dashed var(--human); color: var(--text2); font-size: 13px">Deploy · agent review, then you</li>
+<li style="padding: 8px 12px; border-radius: 8px; background: var(--card); color: var(--muted); font-size: 13px">Operate and observe</li>
+</ol>
+
+<nav aria-label="Issue documents" style="display: flex; flex-wrap: wrap; gap: 4px; margin-top: 20px; border-bottom: 1px solid var(--line)">
+<a href="Prd.dc.html" style="padding: 12px 14px; color: var(--muted)">PRD · signed off</a>
+<a href="Issue.dc.html" style="padding: 12px 14px; color: var(--text); font-weight: 600; border-bottom: 2px solid var(--human)">TRD · needs approval</a>
+<div style="padding: 12px 14px; color: var(--muted)">Evidence · after build</div>
+</nav>
+
+<div style="display: flex; flex-wrap: wrap; gap: 24px; margin-top: 24px; align-items: flex-start">
+
+<main style="flex: 999 1 560px; min-width: 0; background: var(--panel); border: 1px solid var(--line-soft); border-radius: 12px; padding: 28px 32px; display: flex; flex-direction: column; gap: 22px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px">
+<div style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--muted)">specs/ADL-142/trd.md</div>
+<div style="font-size: 12px; color: var(--accent-t)">Drafted by design agent from the signed-off PRD</div>
+<sc-if value="{{viewing}}" hint-placeholder-val="{{true}}"><button type="button" onClick="{{startEdit}}" style="margin-left: auto; min-height: 44px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--line-strong); background: transparent; color: var(--text); font: inherit">Edit</button></sc-if>
+<sc-if value="{{editing}}" hint-placeholder-val="{{false}}"><button type="button" onClick="{{stopEdit}}" style="margin-left: auto; min-height: 44px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--line-strong); background: transparent; color: var(--text); font: inherit">Done editing</button></sc-if>
+</div>
+<sc-if value="{{editing}}" hint-placeholder-val="{{false}}">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 12px 14px; border: 1px solid var(--accent); border-radius: 8px; background: var(--fk-bg); font-size: 13px">
+<div style="display: flex; flex-direction: column; gap: 2px"><div style="font-weight: 600">Editing on branch <span style="font-family: 'JetBrains Mono', monospace; font-size: 12px">adl-142-spec</span></div><div style="color: var(--text2)">Drafts save as you type. Committing writes trd.md and the model YAML to GitHub and re-runs the requirement coverage check.</div></div>
+<div style="margin-left: auto; display: flex; flex-wrap: wrap; gap: 8px"><button type="button" onClick="{{stopEdit}}" style="min-height: 44px; padding: 0 14px; border-radius: 8px; border: none; background: var(--accent); color: var(--bg); font: inherit; font-weight: 600">Commit changes</button><button type="button" onClick="{{stopEdit}}" style="min-height: 44px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--line-strong); background: transparent; color: var(--text); font: inherit">Discard</button><button type="button" style="min-height: 44px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--line-strong); background: transparent; color: var(--text); font: inherit">View Markdown</button></div>
+</div>
+</sc-if>
+
+<section style="display: flex; flex-direction: column; gap: 8px">
+<h2 style="margin: 0; font-size: 16px; font-weight: 600">What we are building</h2>
+<sc-if value="{{viewing}}" hint-placeholder-val="{{true}}"><p style="margin: 0; color: var(--text2)">A monthly mart that shows how long each payer takes to pay a claim, from the date the claim was accepted to the date the 835 remittance posted. Finance uses it to compare payers and plans.</p></sc-if>
+<sc-if value="{{editing}}" hint-placeholder-val="{{false}}">
+<div style="display: flex; flex-direction: column; gap: 8px">
+<label for="trd-summary" style="font-size: 12px; color: var(--muted)">Edit the text directly</label>
+<textarea id="trd-summary" rows="3" style="width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--field); color: var(--text); line-height: 1.5; resize: vertical" defaultValue="A monthly mart that shows how long each payer takes to pay a claim, from the date the claim was accepted to the date the 835 remittance posted. Finance uses it to compare payers and plans."></textarea>
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<label for="trd-ask" style="position: absolute; width: 1px; height: 1px; overflow: hidden">Tell the agent what to change in this section</label>
+<input id="trd-ask" type="text" placeholder="Or tell the agent what to change in this section" style="flex: 1 1 280px; min-height: 44px; box-sizing: border-box; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--field); color: var(--text)">
+<button type="button" style="min-height: 44px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--line-strong); background: transparent; color: var(--text); font: inherit">Revise with agent</button>
+</div>
+</div>
+</sc-if>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 8px">
+<h2 style="margin: 0; font-size: 16px; font-weight: 600">Acceptance criteria carried from the PRD</h2>
+<ul style="margin: 0; padding-left: 20px; color: var(--text2); display: flex; flex-direction: column; gap: 4px">
+<li><a href="Prd.dc.html" style="font-family: 'JetBrains Mono', monospace; font-size: 12px">R1</a> One row per payer, plan and month</li>
+<li><a href="Prd.dc.html" style="font-family: 'JetBrains Mono', monospace; font-size: 12px">R2</a> Voided and reversed claims are excluded</li>
+<li><a href="Prd.dc.html" style="font-family: 'JetBrains Mono', monospace; font-size: 12px">R3</a> Median and 90th percentile days to payment, plus paid claim count</li>
+<li><a href="Prd.dc.html" style="font-family: 'JetBrains Mono', monospace; font-size: 12px">R4</a> Refreshed daily before 6:00 AM Central</li>
+<li><a href="Prd.dc.html" style="font-family: 'JetBrains Mono', monospace; font-size: 12px">R5</a> Days run from claim accepted to payment posted</li>
+</ul>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 10px">
+<h2 style="margin: 0; font-size: 16px; font-weight: 600">Proposed changes</h2>
+<div style="display: flex; flex-direction: column; gap: 6px; font-family: 'JetBrains Mono', monospace; font-size: 12.5px">
+<div style="display: flex; flex-wrap: wrap; gap: 6px 12px; padding: 10px 12px; background: var(--card); border-radius: 6px"><div style="color: var(--med-t); width: 64px">changed</div><div>models/core/fact_claim_payment.sql</div><div style="color: var(--muted); font-family: Inter, sans-serif">adds payment_posted_date, days_to_payment_count</div></div>
+<div style="background: var(--card); border-radius: 6px; border: 1px solid var(--line-strong)">
+<button type="button" onClick="{{toggle}}" style="width: 100%; min-height: 44px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 10px 12px; background: transparent; border: none; color: var(--text); font: inherit; text-align: left">
+<div style="color: var(--ok-t); width: 64px">new</div>
+<div>models/mart/mart_payer_payment_timeliness.sql</div>
+<sc-if value="{{open}}" hint-placeholder-val="{{true}}"><div style="margin-left: auto; color: var(--accent-t); font-family: Inter, sans-serif">Hide model layout</div></sc-if>
+<sc-if value="{{closed}}" hint-placeholder-val="{{false}}"><div style="margin-left: auto; color: var(--accent-t); font-family: Inter, sans-serif">Show model layout</div></sc-if>
+</button>
+<sc-if value="{{open}}" hint-placeholder-val="{{true}}">
+<div style="display: flex; flex-direction: column; gap: 18px; padding: 16px; border-top: 1px solid var(--line-strong); font-family: Inter, sans-serif; font-size: 13px">
+
+<div style="display: flex; flex-direction: column; gap: 8px">
+<h3 style="margin: 0; font-size: 13px; font-weight: 600">Model definition</h3>
+<p style="margin: 0; color: var(--text2)">Monthly payment timeliness for each payer and plan. Each row summarizes paid claims whose final 835 payment posted in that month.</p>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px 16px">
+<div><div style="color: var(--muted); font-size: 12px">Layer</div><div>Mart</div></div>
+<div><div style="color: var(--muted); font-size: 12px">Materialization</div><div>Table, full rebuild</div></div>
+<div><div style="color: var(--muted); font-size: 12px">Grain</div><div>Payer × plan × payment month</div></div>
+<div><div style="color: var(--muted); font-size: 12px">Schedule</div><div>Daily, after the claims build</div></div>
+<div><div style="color: var(--muted); font-size: 12px">Owner</div><div>Data team · consumer: Finance</div></div>
+<div><div style="color: var(--muted); font-size: 12px">Sensitivity</div><div>No PHI, aggregated</div></div>
+<div><div style="color: var(--muted); font-size: 12px">Tags</div><div style="font-family: 'JetBrains Mono', monospace; font-size: 12px">finance, payer, kpi</div></div>
+<div><div style="color: var(--muted); font-size: 12px">Target</div><div style="font-family: 'JetBrains Mono', monospace; font-size: 12px; overflow-wrap: anywhere">prod.mart.mart_payer_payment_timeliness</div></div>
+</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 8px">
+<h3 style="margin: 0; font-size: 13px; font-weight: 600">Keys and relationships</h3>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px"><div style="font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 4px; background: var(--human-bg); color: var(--human-t)">PK</div><div style="font-family: 'JetBrains Mono', monospace; font-size: 12px">payer_plan_month_key</div><div style="color: var(--muted)">surrogate of payer_key, plan_key, payment_month_date</div></div>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px"><div style="font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 4px; background: var(--fk-bg); color: var(--accent-t)">FK</div><div style="font-family: 'JetBrains Mono', monospace; font-size: 12px">payer_key → core.dim_payer.payer_key</div></div>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px"><div style="font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 4px; background: var(--fk-bg); color: var(--accent-t)">FK</div><div style="font-family: 'JetBrains Mono', monospace; font-size: 12px">plan_key → core.dim_plan.plan_key</div></div>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px"><div style="color: var(--muted)">Reads from</div><div style="font-family: 'JetBrains Mono', monospace; font-size: 12px">core.fact_claim_payment, core.dim_payer, core.dim_plan</div></div>
+</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 8px">
+<h3 style="margin: 0; font-size: 13px; font-weight: 600">Columns</h3>
+<div style="overflow-x: auto">
+<div style="min-width: 780px; display: flex; flex-direction: column">
+<div style="display: grid; grid-template-columns: 230px 90px minmax(0, 1fr) 170px 44px; gap: 12px; padding: 6px 0; color: var(--muted); font-size: 12px; border-bottom: 1px solid var(--line-strong)"><div>Column</div><div>Type</div><div>Definition</div><div>Tests</div><div>Req</div></div>
+<div style="display: grid; grid-template-columns: 230px 90px minmax(0, 1fr) 170px 44px; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line)"><div style="font-family: 'JetBrains Mono', monospace; font-size: 12px">payer_plan_month_key</div><div style="color: var(--text2)">STRING</div><div style="color: var(--text2)">Primary key for the row</div><div style="color: var(--text2)">unique, not_null</div><div style="color: var(--accent-t)">R1</div></div>
+<div style="display: grid; grid-template-columns: 230px 90px minmax(0, 1fr) 170px 44px; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line)"><div style="font-family: 'JetBrains Mono', monospace; font-size: 12px">payer_key</div><div style="color: var(--text2)">STRING</div><div style="color: var(--text2)">Payer that issued the remittance</div><div style="color: var(--text2)">not_null, relationships</div><div style="color: var(--accent-t)">R1</div></div>
+<div style="display: grid; grid-template-columns: 230px 90px minmax(0, 1fr) 170px 44px; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line)"><div style="font-family: 'JetBrains Mono', monospace; font-size: 12px">plan_key</div><div style="color: var(--text2)">STRING</div><div style="color: var(--text2)">Plan the claim was billed under</div><div style="color: var(--text2)">not_null, relationships</div><div style="color: var(--accent-t)">R1</div></div>
+<div style="display: grid; grid-template-columns: 230px 90px minmax(0, 1fr) 170px 44px; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line)"><div style="font-family: 'JetBrains Mono', monospace; font-size: 12px">payment_month_date</div><div style="color: var(--text2)">DATE</div><div style="color: var(--text2)">First day of the month the final payment posted</div><div style="color: var(--text2)">not_null</div><div style="color: var(--accent-t)">R1</div></div>
+<div style="display: grid; grid-template-columns: 230px 90px minmax(0, 1fr) 170px 44px; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line)"><div style="font-family: 'JetBrains Mono', monospace; font-size: 12px">paid_claim_count</div><div style="color: var(--text2)">BIGINT</div><div style="color: var(--text2)">Paid claims in the month, voided and reversed excluded</div><div style="color: var(--text2)">reconciles to fact</div><div style="color: var(--accent-t)">R2 R3</div></div>
+<div style="display: grid; grid-template-columns: 230px 90px minmax(0, 1fr) 170px 44px; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line)"><div style="font-family: 'JetBrains Mono', monospace; font-size: 12px">median_days_to_payment</div><div style="color: var(--text2)">DECIMAL</div><div style="color: var(--text2)">Median days from claim accepted to final payment posted</div><div style="color: var(--text2)">not negative</div><div style="color: var(--accent-t)">R3 R5</div></div>
+<div style="display: grid; grid-template-columns: 230px 90px minmax(0, 1fr) 170px 44px; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line)"><div style="font-family: 'JetBrains Mono', monospace; font-size: 12px">p90_days_to_payment</div><div style="color: var(--text2)">DECIMAL</div><div style="color: var(--text2)">90th percentile of the same measure</div><div style="color: var(--text2)">not negative, at least median</div><div style="color: var(--accent-t)">R3 R5</div></div>
+<div style="display: grid; grid-template-columns: 230px 90px minmax(0, 1fr) 170px 44px; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line)"><div style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--human-t)">median_days_to_first_payment</div><div style="color: var(--text2)">DECIMAL</div><div style="color: var(--human-t)">Only if the open decision below is accepted</div><div style="color: var(--text2)">not negative</div><div style="color: var(--accent-t)">R5</div></div>
+<div style="display: grid; grid-template-columns: 230px 90px minmax(0, 1fr) 170px 44px; gap: 12px; padding: 8px 0"><div style="font-family: 'JetBrains Mono', monospace; font-size: 12px">created_at_datetime</div><div style="color: var(--text2)">TIMESTAMP</div><div style="color: var(--text2)">Metadata: when the row was built, UTC</div><div style="color: var(--text2)">freshness</div><div style="color: var(--accent-t)">R4</div></div>
+</div>
+</div>
+<sc-if value="{{editing}}" hint-placeholder-val="{{false}}"><div style="display: flex; flex-wrap: wrap; gap: 8px"><button type="button" style="min-height: 44px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--line-strong); background: transparent; color: var(--text); font: inherit">Add column</button><button type="button" style="min-height: 44px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--line-strong); background: transparent; color: var(--text); font: inherit">Edit a column</button><button type="button" style="min-height: 44px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--line-strong); background: transparent; color: var(--text); font: inherit">Edit as YAML</button><button type="button" style="min-height: 44px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--line-strong); background: transparent; color: var(--text); font: inherit">Ask agent to change the model</button></div></sc-if>
+</div>
+
+</div>
+</sc-if>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 6px 12px; padding: 10px 12px; background: var(--card); border-radius: 6px"><div style="color: var(--ok-t); width: 64px">new</div><div>models/mart/mart_payer_payment_timeliness.yml</div><div style="color: var(--muted); font-family: Inter, sans-serif">docs and tests</div></div>
+<div style="display: flex; flex-wrap: wrap; gap: 6px 12px; padding: 10px 12px; background: var(--card); border-radius: 6px"><div style="color: var(--ok-t); width: 64px">new</div><div>tests/assert_days_to_payment_non_negative.sql</div></div>
+</div>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 8px">
+<h2 style="margin: 0; font-size: 16px; font-weight: 600">How it will be verified</h2>
+<ul style="margin: 0; padding-left: 20px; color: var(--text2); display: flex; flex-direction: column; gap: 4px">
+<li>Unique and not-null on the mart key; relationship test to dim_payer</li>
+<li>Reconciliation: paid claim count per month in the mart equals the fact table</li>
+<li>Data diff on fact_claim_payment between prod and the dev schema: existing columns must be unchanged</li>
+<li>Run time and cost compared with the current nightly job</li>
+</ul>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 8px">
+<h2 style="margin: 0; font-size: 16px; font-weight: 600">Maintenance plan</h2>
+<ul style="margin: 0; padding-left: 20px; color: var(--text2); display: flex; flex-direction: column; gap: 4px">
+<li>Owner after ship: you; consumer: Finance</li>
+<li>Freshness check in production: updated by 6:00 AM Central, alert opens an issue</li>
+<li>Volume and reconciliation tests keep running nightly after deploy</li>
+<li>Rollback: revert the merge; the mart rebuilds from the fact table</li>
+</ul>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 10px; padding: 16px; border: 1px solid var(--human); border-radius: 8px; background: var(--human-bg2)">
+<h2 style="margin: 0; font-size: 15px; font-weight: 600; color: var(--human-t)">Decision the agent could not make alone</h2>
+<p style="margin: 0; color: var(--text)">Some claims are paid in several partial remittances. Should days to payment use the first payment or the final one?</p>
+<p style="margin: 0; color: var(--text2)">Agent recommendation: final payment, because the PRD says "time until the claim is paid". It would add first-payment days as a second column so Finance can see both.</p>
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<button type="button" style="min-height: 44px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--human); background: var(--human-bg); color: var(--human-t); font: inherit; font-weight: 500">Accept recommendation</button>
+<button type="button" style="min-height: 44px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--line-strong); background: transparent; color: var(--text); font: inherit">Use first payment</button>
+<button type="button" style="min-height: 44px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--line-strong); background: transparent; color: var(--text); font: inherit">Ask Finance</button>
+</div>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 8px">
+<h2 style="margin: 0; font-size: 16px; font-weight: 600">Task plan</h2>
+<ol style="margin: 0; padding-left: 20px; color: var(--text2); display: flex; flex-direction: column; gap: 4px">
+<li>Extend fact_claim_payment with payment date and day count</li>
+<li>Build the mart at payer, plan and month grain</li>
+<li>Write docs and tests in the model YAML</li>
+<li>Run the build and data diff in the dev schema</li>
+<li>Open the pull request with the evidence pack attached</li>
+</ol>
+</section>
+</main>
+
+<aside style="flex: 1 1 340px; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+
+<section style="background: var(--human-bg2); border: 1px solid var(--human); border-radius: 12px; padding: 18px; display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font-size: 15px; font-weight: 600; color: var(--human-t)">Human gate: design approval</h2>
+<sc-if value="{{pending}}" hint-placeholder-val="{{true}}">
+<div style="display: flex; flex-direction: column; gap: 12px">
+<p style="margin: 0; color: var(--text2); font-size: 13px">Policy requires a person to approve the design of any high-risk change before agents write code.</p>
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<button type="button" onClick="{{approve}}" style="min-height: 44px; padding: 0 16px; border-radius: 8px; border: none; background: var(--human); color: #1A1206; font: inherit; font-weight: 600">Approve design</button>
+<button type="button" style="min-height: 44px; padding: 0 16px; border-radius: 8px; border: 1px solid var(--line-strong); background: transparent; color: var(--text); font: inherit">Request changes</button>
+</div>
+</div>
+</sc-if>
+<sc-if value="{{approved}}" hint-placeholder-val="{{false}}">
+<div style="display: flex; flex-direction: column; gap: 6px; font-size: 13px">
+<div style="color: var(--ok-t); font-weight: 600">Approved by you</div>
+<div style="color: var(--text2)">Build agent started on branch</div>
+<div style="font-family: 'JetBrains Mono', monospace; font-size: 12px">adl-142-payer-payment-timeliness</div>
+</div>
+</sc-if>
+</section>
+
+<section style="background: var(--panel); border: 1px solid var(--line-soft); border-radius: 12px; padding: 18px; display: flex; flex-direction: column; gap: 10px">
+<h2 style="margin: 0; font-size: 15px; font-weight: 600">Why this is high risk</h2>
+<ul style="margin: 0; padding-left: 18px; color: var(--text2); font-size: 13px; display: flex; flex-direction: column; gap: 4px">
+<li>Changes a core-layer model</li>
+<li>14 downstream models and 3 dashboards read it</li>
+<li>Feeds a metric Finance reports externally</li>
+<li>No new PHI columns</li>
+</ul>
+<div style="font-size: 12px; color: var(--muted)">Scored from Unity Catalog lineage and the rules in</div>
+<div style="font-family: 'JetBrains Mono', monospace; font-size: 12px">.grain/policy.yml</div>
+</section>
+
+<section style="background: var(--panel); border: 1px solid var(--line-soft); border-radius: 12px; padding: 18px; display: flex; flex-direction: column; gap: 10px">
+<h2 style="margin: 0; font-size: 15px; font-weight: 600">Linked</h2>
+<div style="display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 8px 12px; font-size: 13px">
+<div style="color: var(--muted)">PRD</div><div style="font-family: 'JetBrains Mono', monospace; font-size: 12px; overflow-wrap: anywhere">specs/ADL-142/prd.md</div>
+<div style="color: var(--muted)">Branch</div><div style="color: var(--muted)">Created on approval</div>
+<div style="color: var(--muted)">Dev schema</div><div style="font-family: 'JetBrains Mono', monospace; font-size: 12px; overflow-wrap: anywhere">dev.adl_142</div>
+<div style="color: var(--muted)">Pull request</div><div style="color: var(--muted)">Opens after verify</div>
+<div style="color: var(--muted)">Engine</div><div>dbt on Databricks SQL</div>
+</div>
+</section>
+
+<section style="background: var(--panel); border: 1px solid var(--line-soft); border-radius: 12px; padding: 18px; display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font-size: 15px; font-weight: 600">Activity</h2>
+<div style="display: flex; flex-direction: column; gap: 10px; font-size: 13px">
+<div style="display: flex; gap: 10px"><div aria-hidden="true" style="width: 8px; height: 8px; border-radius: 2px; background: var(--human); margin-top: 6px; flex: none"></div><div>Waiting on you to approve the design</div></div>
+<div style="display: flex; gap: 10px"><div aria-hidden="true" style="width: 8px; height: 8px; border-radius: 50%; background: var(--accent); margin-top: 6px; flex: none"></div><div style="color: var(--text2)">Design agent scored risk as high from lineage</div></div>
+<div style="display: flex; gap: 10px"><div aria-hidden="true" style="width: 8px; height: 8px; border-radius: 50%; background: var(--accent); margin-top: 6px; flex: none"></div><div style="color: var(--text2)">Design agent profiled 835 remittance tables and drafted the TRD</div></div>
+<div style="display: flex; gap: 10px"><div aria-hidden="true" style="width: 8px; height: 8px; border-radius: 2px; background: var(--human); margin-top: 6px; flex: none"></div><div style="color: var(--text2)">Finance signed off the PRD</div></div>
+<div style="display: flex; gap: 10px"><div aria-hidden="true" style="width: 8px; height: 8px; border-radius: 50%; background: var(--accent); margin-top: 6px; flex: none"></div><div style="color: var(--text2)">Requirements agent drafted the PRD from the intake thread</div></div>
+</div>
+</section>
+
+</aside>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":1440,"height":2100}}'>
+class Component extends DCLogic {
+themeVals() {
+var self = this;
+var t = this.state && this.state.theme;
+if (!t) { try { t = window.localStorage.getItem('grain-theme'); } catch (e) {} }
+if (t !== 'light' && t !== 'dark') { t = this.props.theme === 'light' ? 'light' : 'dark'; }
+return { theme: t, themeLabel: t === 'dark' ? 'Light mode' : 'Dark mode',
+toggleTheme: function () { var n = t === 'dark' ? 'light' : 'dark'; try { window.localStorage.setItem('grain-theme', n); } catch (e) {} self.setState({ theme: n }); } };
+}
+renderVals() {
+var self = this;
+var approved = !!(this.state && this.state.approved);
+var open = !(this.state && this.state.collapsed);
+var editing = !!(this.state && this.state.editing);
+return Object.assign(this.themeVals(), {
+editing: editing,
+viewing: !editing,
+startEdit: function () { self.setState({ editing: true }); },
+stopEdit: function () { self.setState({ editing: false }); },
+open: open,
+closed: !open,
+toggle: function () { self.setState({ collapsed: open }); },
+approved: approved,
+pending: !approved,
+approve: function () { self.setState({ approved: true }); }
+});
+}
+}
+</script>
+</body>
+</html>

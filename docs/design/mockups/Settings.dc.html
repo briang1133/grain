@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Workspace setup and connections</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+.grain{--field:#0F1114;--bg:#0F1114;--panel:#14171B;--card:#1B1F24;--line-soft:#20252B;--line:#2A2F36;--line-strong:#3A4048;--text:#E6E8EB;--text2:#C5CAD1;--muted:#9AA1AB;--accent-t:#A9C4FF;--accent-h:#D3E1FF;--accent:#7AA7FF;--human-t:#F6C48A;--human:#F0A04B;--human-bg:#2A2117;--human-bg2:#1D1914;--ok-t:#8FD6C7;--ok:#5CC8B4;--ok-bg:#17201F;--high-bg:#3A2318;--high-t:#FFB08F;--med-bg:#2B2A1C;--med-t:#E3D08A;--fk-bg:#1C2740;--active:#1E2329}
+.grain.light section,.grain.light main{box-shadow:0 1px 2px rgba(21,24,28,.08)}
+.grain.light{--bg:#E4E8ED;--panel:#FFFFFF;--card:#F0F3F7;--field:#FFFFFF;--line-soft:#C9CFD7;--line:#BCC3CC;--line-strong:#7E8794;--text:#15181C;--text2:#3A414B;--muted:#5B6470;--accent-t:#1F4FBF;--accent-h:#163A8F;--accent:#2F6BE0;--human-t:#8A4B00;--human:#C46A00;--human-bg:#FFF1DD;--human-bg2:#FFF8EE;--ok-t:#0B6B5B;--ok:#12917C;--ok-bg:#E3F4F0;--high-bg:#FDE7DD;--high-t:#9A3412;--med-bg:#F6F0CF;--med-t:#6B5900;--fk-bg:#E4ECFF;--active:#E6E9ED}
+textarea,input{font:inherit}
+body{margin:0}
+a{color:var(--accent-t);text-decoration:none}a:hover{color:var(--accent-h)}
+</style>
+</helmet>
+<div class="grain {{theme}}" style="min-height: 1100px; box-sizing: border-box; background: var(--bg); color: var(--text); font-family: Inter, system-ui, sans-serif; font-size: 14px; line-height: 1.55">
+
+<header style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; padding: 12px 24px; border-bottom: 1px solid var(--line); font-size: 13px">
+<div style="font-weight: 600; font-size: 15px">Grain</div>
+<nav aria-label="Views" style="display: flex; flex-wrap: wrap; gap: 4px">
+<a href="Main.dc.html" style="padding: 12px 12px; border-radius: 6px; color: var(--muted)">Board</a>
+<a href="Loop.dc.html" style="padding: 12px 12px; border-radius: 6px; color: var(--muted)">Production</a>
+<a href="Catalog.dc.html" style="padding: 12px 12px; border-radius: 6px; color: var(--muted)">Agents and skills</a>
+<a href="Settings.dc.html" style="padding: 12px 12px; border-radius: 6px; background: var(--active); color: var(--text); font-weight: 500">Setup</a>
+</nav>
+<div style="margin-left: auto"></div>
+<button type="button" onClick="{{toggleTheme}}" aria-label="Switch between light and dark mode" style="min-height: 44px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: var(--text2); font: inherit">{{themeLabel}}</button>
+</header>
+
+<div style="max-width: 1160px; margin: 0 auto; padding: 24px; display: flex; flex-direction: column; gap: 20px">
+<div style="display: flex; flex-direction: column; gap: 4px">
+<h1 style="margin: 0; font-size: 22px; font-weight: 600">Setup</h1>
+<div style="color: var(--muted)">Grain runs inside your data platform. Pick the platform, then connect the six things it needs.</div>
+</div>
+
+<div role="group" aria-label="Platform" style="display: flex; flex-wrap: wrap; gap: 8px">
+<button type="button" onClick="{{pickDbx}}" aria-pressed="{{isDbx}}" style="min-height: 44px; padding: 0 18px; border-radius: 8px; border: 1px solid {{dbxBorder}}; background: {{dbxBg}}; color: var(--text); font: inherit; font-weight: 600">Databricks</button>
+<button type="button" onClick="{{pickSnow}}" aria-pressed="{{isSnow}}" style="min-height: 44px; padding: 0 18px; border-radius: 8px; border: 1px solid {{snowBorder}}; background: {{snowBg}}; color: var(--text); font: inherit; font-weight: 600">Snowflake</button>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px">
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="8">
+<section style="background: var(--panel); border: 1px solid var(--line-soft); border-radius: 12px; padding: 16px 18px; display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; align-items: center; gap: 8px">
+<h2 style="margin: 0; font-size: 14px; font-weight: 600">{{r.role}}</h2>
+<sc-if value="{{r.ok}}" hint-placeholder-val="{{true}}"><div style="margin-left: auto; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 4px; background: var(--ok-bg); color: var(--ok-t)">Connected</div></sc-if>
+<sc-if value="{{r.todo}}" hint-placeholder-val="{{false}}"><div style="margin-left: auto; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 4px; background: var(--human-bg); color: var(--human-t)">Needs setup</div></sc-if>
+</div>
+<div style="font-weight: 500">{{r.service}}</div>
+<div style="color: var(--text2); font-size: 13px">{{r.what}}</div>
+<div style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--muted); overflow-wrap: anywhere">{{r.value}}</div>
+</section>
+</sc-for>
+</div>
+
+<section style="background: var(--panel); border: 1px solid var(--line-soft); border-radius: 12px; padding: 18px 20px; display: flex; flex-direction: column; gap: 10px">
+<h2 style="margin: 0; font-size: 15px; font-weight: 600">The same setup, as a file in your repo</h2>
+<p style="margin: 0; color: var(--text2); font-size: 13px">Everything on this page is written to one config file. Secrets are stored by reference only; the values stay in the platform's key store.</p>
+<pre style="margin: 0; padding: 14px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; font-family: 'JetBrains Mono', monospace; font-size: 12.5px; line-height: 1.6; overflow-x: auto; color: var(--text)">{{yaml}}</pre>
+</section>
+
+<section style="background: var(--panel); border: 1px solid var(--line-soft); border-radius: 12px; padding: 18px 20px; display: flex; flex-direction: column; gap: 8px">
+<h2 style="margin: 0; font-size: 15px; font-weight: 600">Who the agents run as</h2>
+<ul style="margin: 0; padding-left: 18px; color: var(--text2); font-size: 13px; display: flex; flex-direction: column; gap: 4px">
+<li>People sign in with the platform's single sign-on; there are no separate Grain accounts.</li>
+<li>Agents use the app's own service identity. It can write to dev schemas and open pull requests; it cannot merge or write to production.</li>
+<li>Production changes happen only through a merged pull request and the deploy job.</li>
+</ul>
+</section>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":1440,"height":1100}}'>
+class Component extends DCLogic {
+themeVals() {
+var self = this;
+var t = this.state && this.state.theme;
+if (!t) { try { t = window.localStorage.getItem('grain-theme'); } catch (e) {} }
+if (t !== 'light' && t !== 'dark') { t = this.props.theme === 'light' ? 'light' : 'dark'; }
+return { theme: t, themeLabel: t === 'dark' ? 'Light mode' : 'Dark mode',
+toggleTheme: function () { var n = t === 'dark' ? 'light' : 'dark'; try { window.localStorage.setItem('grain-theme', n); } catch (e) {} self.setState({ theme: n }); } };
+}
+renderVals() {
+var self = this;
+var snow = !!(this.state && this.state.snow);
+var r = function (role, service, what, value, todo) { return { role: role, service: service, what: what, value: value, ok: !todo, todo: !!todo }; };
+var dbx = [
+r('App runtime', 'Databricks Apps', 'Hosts the board and the agent workers behind workspace sign-in', 'app: grain'),
+r('Application database', 'Lakebase Postgres', 'Issues, drafts, agent runs and the audit log', 'project: grain / branch: production'),
+r('Analytical data', 'Unity Catalog', 'Where models are built and compared; lineage for risk scoring', 'catalogs: dev, prod'),
+r('Compute', 'SQL warehouse', 'Runs builds, tests, data diffs and your queries', 'warehouse: serverless-dev'),
+r('Key store', 'Databricks secret scope', 'Holds the Git and model-provider credentials', 'scope: grain'),
+r('Git', 'GitHub App', 'Branches, commits from the editor, pull requests, CI status', 'repo: acme/analytics'),
+r('Transformation engine', 'dbt', 'How models are declared. Lakeflow declarative pipelines also supported', 'project: dbt_project.yml'),
+r('Model provider', 'Not chosen yet', 'Which model the agents call: platform-hosted or your own key', 'secret: grain/model_api_key', true)
+];
+var sf = [
+r('App runtime', 'Snowflake App Runtime', 'Hosts the board and the agent workers as a container service', 'app: grain'),
+r('Application database', 'Snowflake Postgres', 'Issues, drafts, agent runs and the audit log', 'instance: grain'),
+r('Analytical data', 'Snowflake databases', 'Where models are built and compared; lineage for risk scoring', 'databases: ANALYTICS_DEV, ANALYTICS'),
+r('Compute', 'Virtual warehouse', 'Runs builds, tests, data diffs and your queries', 'warehouse: GRAIN_DEV_WH'),
+r('Key store', 'Snowflake secrets', 'Holds the Git and model-provider credentials', 'schema: GRAIN.SECRETS'),
+r('Git', 'GitHub App', 'Branches, commits from the editor, pull requests, CI status', 'repo: acme/analytics'),
+r('Transformation engine', 'dbt', 'How models are declared. Dynamic tables also supported', 'project: dbt_project.yml'),
+r('Model provider', 'Not chosen yet', 'Which model the agents call: platform-hosted or your own key', 'secret: GRAIN.SECRETS.MODEL_API_KEY', true)
+];
+var yDbx = 'platform: databricks\napp_database: lakebase://grain/production\nanalytical:\n  dev_catalog: dev\n  prod_catalog: prod\n  warehouse: serverless-dev\nsecrets: scope:grain\ngit:\n  provider: github\n  repo: acme/analytics\nengine: dbt\npolicy: .grain/policy.yml';
+var ySf = 'platform: snowflake\napp_database: snowflake-postgres://grain\nanalytical:\n  dev_database: ANALYTICS_DEV\n  prod_database: ANALYTICS\n  warehouse: GRAIN_DEV_WH\nsecrets: schema:GRAIN.SECRETS\ngit:\n  provider: github\n  repo: acme/analytics\nengine: dbt\npolicy: .grain/policy.yml';
+var on = 'var(--fk-bg)', onB = 'var(--accent)', off = 'transparent', offB = 'var(--line-strong)';
+return Object.assign(this.themeVals(), {
+rows: snow ? sf : dbx,
+yaml: snow ? ySf : yDbx,
+isDbx: !snow, isSnow: snow,
+dbxBg: snow ? off : on, dbxBorder: snow ? offB : onB,
+snowBg: snow ? on : off, snowBorder: snow ? onB : offB,
+pickDbx: function () { self.setState({ snow: false }); },
+pickSnow: function () { self.setState({ snow: true }); }
+});
+}
+}
+</script>
+</body>
+</html>

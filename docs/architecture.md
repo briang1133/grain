@@ -1,0 +1,116 @@
+# Architecture
+
+Written 14 November 2026. Items marked "proposed" have not been confirmed by a spike or by the owner. Check `docs/decisions.md` first.
+
+## Components on Databricks
+
+| Component | Service | Role |
+|---|---|---|
+| Web app and API | Databricks App | Board, documents, short agent turns, behind workspace sign-in |
+| Application database | Lakebase Postgres | Issues, drafts, agent runs, progress events, audit log |
+| Stage runs | Lakeflow jobs | One job run per agent stage: design, build, test, data diff, review |
+| Analytical data | Unity Catalog | Per-issue dev schemas; prod catalog read-only to agents; lineage for risk scoring |
+| Compute for SQL | SQL warehouse | Builds, tests, data diffs, user queries from the Verify page |
+| Key store | Databricks secret scope | GitHub App key, model provider key |
+| Git | GitHub App | Branches, commits from the editor, pull requests, CI status |
+| Deployment | Databricks Asset Bundle + GitHub Actions | Declares the app, database and jobs; deploys on merge |
+
+## Where agent work runs
+
+Decided: short conversational turns run in the app; anything that builds, tests or diffs runs as a job.
+
+| Work | Runs in | Why |
+|---|---|---|
+| PRD questions, "revise this section", triage | The app | Seconds long, a person is waiting, nothing is lost on restart |
+| Design, build, test, data diff, review | A job per stage | Minutes long, must survive app redeploys, needs its own compute |
+
+Each job writes progress events to Lakebase. The board reads progress from Lakebase, by polling or streaming. The same events are the audit log.
+
+What would change this (see spike S1 in M0):
+
+- If job start-up is only a few seconds, run every agent turn as a job and keep the app fully stateless.
+- If the agent runtime will not install cleanly in a job, fall back to a second "worker" app.
+
+## Two repos
+
+1. The Grain repo (this one): frontend, API, worker, engine plug-ins, bundle.
+2. The team's analytics repo: models, metric views, dashboards, specs, and `.grain/`.
+
+Layout Grain expects in the analytics repo:
+
+```
+.grain/
+  grain.yml          platform, catalogs, warehouse, engine, secret references
+  policy.yml         risk tiers and human gates
+  agents/*.md        one Markdown file per agent
+  skills/*/SKILL.md  team standards that agents load
+specs/<ISSUE-ID>/
+  prd.md             requirements with IDs
+  trd.md             design, model layouts, test plan, maintenance plan
+  evidence.md        written by Verify
+pipelines/           Lakeflow pipeline SQL
+metric_views/        one YAML per metric view
+dashboards/          .lvdash.json files
+resources/           bundle resource definitions
+```
+
+See `examples/analytics-repo/` for sample files.
+
+## Engine plug-in interface
+
+One interface, one implementation in the MVP (Lakeflow pipelines). dbt and Snowflake Dynamic Tables are later releases and must not leak into the core.
+
+| Operation | Purpose |
+|---|---|
+| `scaffold(layout)` | Turn a TRD model layout into source files |
+| `build(target)` | Build changed assets into a per-issue dev schema |
+| `test(target)` | Run tests and return results mapped to requirement IDs |
+| `describe(asset)` | Columns, keys, upstream and downstream assets |
+| `deployResources()` | Bundle resource definitions for the changed assets |
+
+Metric views and dashboards are asset types handled by the same flow, not separate engines.
+
+## Asset types
+
+| Asset | Source format | Deployed by | Verify shows |
+|---|---|---|---|
+| Model | Pipeline SQL (`CREATE OR REFRESH MATERIALIZED VIEW`, streaming tables) | Bundle pipeline resource | Tests and data diff against prod |
+| Metric view | YAML, registered in Unity Catalog with SQL | SQL run by the deploy job | Each measure compared with prod by key dimensions |
+| Dashboard | `.lvdash.json` plus a bundle dashboard resource | Bundle deploy | Every dataset query runs in dev; preview link |
+
+Dashboards: the agent edits the JSON (decided). Known trap: the JSON can contain hard-coded catalog and schema names. Use the bundle resource's `dataset_catalog` and `dataset_schema` so one file works in dev and prod.
+
+## Data model sketch (Lakebase)
+
+Proposed starting point, to be refined in M1.
+
+| Table | Holds |
+|---|---|
+| `issue` | id, title, kind, stage, risk tier, owner, epic, analytics repo, branch |
+| `document_draft` | issue id, doc type (prd, trd), unsaved content, base commit |
+| `requirement` | issue id, requirement id, text, acceptance check, status |
+| `coverage` | requirement id, TRD element or test, state (covered, stale, open) |
+| `agent_run` | issue id, agent, stage, job run id, status, started, finished |
+| `event` | agent run id or user id, time, type, payload: progress and audit log |
+| `gate` | issue id, gate type, required by policy, decided by, decision, time |
+
+Git is the source of truth for committed documents. Lakebase holds drafts, state and history.
+
+## Identity and permissions
+
+- People sign in through the workspace. There are no Grain accounts.
+- The app and its jobs run as the app's service principal.
+- Grants for that principal: create and write in dev schemas, read-only on prod, use on the SQL warehouse, read on the secret scope.
+- GitHub App permissions: contents write, pull requests write, checks read. Branch protection on the analytics repo's main branch requires a human approval, so the app cannot merge by itself.
+
+## Risk scoring
+
+Inputs: layer of each changed asset, count of downstream models and dashboards from Unity Catalog lineage, whether a governed metric is affected, whether sensitive columns are added or exposed. Rules come from `.grain/policy.yml`. The score is recomputed when the TRD changes and again after build.
+
+## Sources
+
+- Databricks Apps with Lakebase: https://docs.databricks.com/aws/en/oltp/projects/databricks-apps
+- Scaling Databricks Apps (long-running work as jobs): https://databricks.com/blog/builders-guide-scaling-databricks-apps
+- Asset Bundles resources (apps, dashboards, pipelines): https://docs.databricks.com/dev-tools/bundles/resources.html
+- Metric views: https://docs.databricks.com/metric-views/
+- Lakeflow Spark Declarative Pipelines SQL: https://docs.databricks.com/aws/en/dlt/sql-dev

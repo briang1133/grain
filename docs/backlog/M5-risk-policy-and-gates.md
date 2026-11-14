@@ -1,0 +1,21 @@
+# M5: Risk policy and human gates
+
+Goal: the risk tier is computed from the change, and the gates a person must pass follow from the tier. Until this milestone, every issue is treated as high risk.
+
+## Tasks
+
+- [ ] Policy schema for `.grain/policy.yml` and a validator. See `examples/analytics-repo/.grain/policy.yml`.
+- [ ] Risk scorer: inputs are the layer of each changed asset, downstream model and dashboard counts, governed metrics affected, sensitive columns added or exposed. Lineage comes from Unity Catalog, with a fallback that parses the repo.
+- [ ] Recompute the tier when the TRD changes and again after build; show the reasons on the issue in plain language.
+- [ ] Gate engine: required gates by tier (design approval, evidence acceptance, pull request approval). Low-risk issues proceed without stopping.
+- [ ] "Decision the agent could not make alone": agents can raise a question with a recommendation; the issue stops until a person answers.
+- [ ] Sensitive data scan as a Verify gate.
+- [ ] "Who will see different numbers" panel in Verify, from lineage.
+- [ ] Policy changes go through a pull request like any other file; the board shows which policy version scored each issue.
+
+## Acceptance criteria
+
+1. Three sample changes score as low, medium and high for the reasons the policy states, and each stops at exactly the gates its tier requires.
+2. A low-risk change goes from signed-off PRD to merged pull request with no human action after sign-off, other than what branch protection requires.
+3. Changing a threshold in `policy.yml` changes the tier of a matching issue on the next recompute.
+4. Every gate decision appears in the audit log with who, when and what was shown to them.

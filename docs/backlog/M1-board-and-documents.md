@@ -1,0 +1,26 @@
+# M1: Board and documents
+
+Goal: an engineer can run the lifecycle by hand in the browser. No stage agents yet. This milestone proves the data model, the editor and the Git round trip.
+
+Design reference: `docs/design/` screens Board, PRD, TRD.
+
+## Tasks
+
+- [ ] Issues: create, edit, assign, set kind (model, metric view, dashboard, fix), group under an epic.
+- [ ] Board: six columns (Inbox, Requirements, Tech design, Build, Verify, Review and ship), each labelled with its ADLC stage. Cards show ID, kind, risk tier, and who has the ball (agent or person). Filters: waiting on me, epic, risk.
+- [ ] Stage transitions with rules: an issue cannot enter Tech design without a signed-off PRD, or Build without an approved TRD where policy requires one.
+- [ ] PRD document: business case, users and decisions, metric definition, requirements with IDs and acceptance checks, out of scope, questions settled. Stored as `specs/<ISSUE-ID>/prd.md`.
+- [ ] TRD document: summary, acceptance criteria carried from the PRD by ID, proposed changes, verification plan, maintenance plan, open decisions, task plan. Stored as `specs/<ISSUE-ID>/trd.md`.
+- [ ] Editor: edit prose sections directly; drafts autosave to Lakebase; "Commit changes" writes the Markdown to a spec branch through the GitHub App; "View Markdown" shows the source.
+- [ ] Section-level "revise with agent": send one section plus an instruction to the model and replace that section with the result as a draft. This is the only agent feature in M1 and runs in the app.
+- [ ] Requirement coverage: parse requirement IDs from the PRD; show, per ID, where the TRD covers it; mark coverage stale when a signed-off PRD changes and reset design approval.
+- [ ] Sign-off and approval records in the `gate` table, shown on the issue with who and when.
+- [ ] Audit log view on each issue.
+
+## Acceptance criteria
+
+1. An engineer creates an issue, writes a PRD with three requirements, signs it off, writes a TRD that covers them, and sees all three as covered.
+2. Editing a signed-off requirement marks the matching TRD coverage stale and clears design approval.
+3. Every committed document exists in the analytics repo on a branch named for the issue, with the engineer shown as author.
+4. Restarting the app loses no drafts.
+5. All of the above works in light and dark mode.

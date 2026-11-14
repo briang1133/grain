@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Issue ADL-137 verification evidence</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+.grain{--field:#0F1114;--bg:#0F1114;--panel:#14171B;--card:#1B1F24;--line-soft:#20252B;--line:#2A2F36;--line-strong:#3A4048;--text:#E6E8EB;--text2:#C5CAD1;--muted:#9AA1AB;--accent-t:#A9C4FF;--accent-h:#D3E1FF;--accent:#7AA7FF;--human-t:#F6C48A;--human:#F0A04B;--human-bg:#2A2117;--human-bg2:#1D1914;--ok-t:#8FD6C7;--ok:#5CC8B4;--ok-bg:#17201F;--high-bg:#3A2318;--high-t:#FFB08F;--med-bg:#2B2A1C;--med-t:#E3D08A;--fk-bg:#1C2740;--active:#1E2329}
+.grain.light section,.grain.light main{box-shadow:0 1px 2px rgba(21,24,28,.08)}
+.grain.light{--bg:#E4E8ED;--panel:#FFFFFF;--card:#F0F3F7;--field:#FFFFFF;--line-soft:#C9CFD7;--line:#BCC3CC;--line-strong:#7E8794;--text:#15181C;--text2:#3A414B;--muted:#5B6470;--accent-t:#1F4FBF;--accent-h:#163A8F;--accent:#2F6BE0;--human-t:#8A4B00;--human:#C46A00;--human-bg:#FFF1DD;--human-bg2:#FFF8EE;--ok-t:#0B6B5B;--ok:#12917C;--ok-bg:#E3F4F0;--high-bg:#FDE7DD;--high-t:#9A3412;--med-bg:#F6F0CF;--med-t:#6B5900;--fk-bg:#E4ECFF;--active:#E6E9ED}
+textarea,input{font:inherit}
+body{margin:0}
+a{color:var(--accent-t);text-decoration:none}a:hover{color:var(--accent-h)}
+</style>
+</helmet>
+<div class="grain {{theme}}" style="min-height: 1700px; box-sizing: border-box; background: var(--bg); color: var(--text); font-family: Inter, system-ui, sans-serif; font-size: 14px; line-height: 1.55">
+
+<header style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 14px 24px; border-bottom: 1px solid var(--line); font-size: 13px">
+<a href="Main.dc.html" style="padding: 10px 0">Board</a>
+<div aria-hidden="true" style="color: var(--muted)">/</div>
+<div style="font-family: 'JetBrains Mono', monospace; font-size: 12px">ADL-137</div>
+<div style="margin-left: auto; font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 4px; background: var(--high-bg); color: var(--high-t)">High risk</div>
+<button type="button" onClick="{{toggleTheme}}" aria-label="Switch between light and dark mode" style="min-height: 44px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: var(--text2); font: inherit">{{themeLabel}}</button>
+</header>
+
+<div style="max-width: 1320px; margin: 0 auto; padding: 24px">
+<h1 style="margin: 0 0 6px; font-size: 24px; font-weight: 600">Fix duplicate remits in fact_remittance</h1>
+<div style="color: var(--muted); font-size: 13px">Branch adl-137-dedupe-remits · built in dev.adl_137 · compared with prod.core</div>
+
+<nav aria-label="Issue documents" style="display: flex; flex-wrap: wrap; gap: 4px; margin-top: 20px; border-bottom: 1px solid var(--line)">
+<div style="padding: 12px 14px; color: var(--muted)">PRD · signed off</div>
+<div style="padding: 12px 14px; color: var(--muted)">TRD · approved</div>
+<a href="Verify.dc.html" style="padding: 12px 14px; color: var(--text); font-weight: 600; border-bottom: 2px solid var(--human)">Evidence · needs you</a>
+</nav>
+
+<div style="display: flex; flex-wrap: wrap; gap: 24px; margin-top: 24px; align-items: flex-start">
+
+<main style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+
+<section style="background: var(--panel); border: 1px solid var(--line-soft); border-radius: 12px; padding: 20px 24px; display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font-size: 16px; font-weight: 600">Quality gates</h2>
+<p style="margin: 0; color: var(--muted); font-size: 13px">Run in order by separate agents. Each one leaves findings; a single fix agent applies them so changes do not collide.</p>
+<div style="display: flex; flex-direction: column">
+<sc-for list="{{gates}}" as="g" hint-placeholder-count="6">
+<div style="display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line-soft); align-items: start">
+<div style="color: var(--muted); font-size: 13px">{{g.n}}</div>
+<div><div style="font-weight: 500">{{g.name}}</div><div style="color: var(--text2); font-size: 13px">{{g.detail}}</div></div>
+<sc-if value="{{g.pass}}" hint-placeholder-val="{{true}}"><div style="font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 4px; background: var(--ok-bg); color: var(--ok-t)">Passed</div></sc-if>
+<sc-if value="{{g.review}}" hint-placeholder-val="{{false}}"><div style="font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 4px; background: var(--human-bg); color: var(--human-t)">Needs your eyes</div></sc-if>
+</div>
+</sc-for>
+</div>
+</section>
+
+<section style="background: var(--panel); border: 1px solid var(--line-soft); border-radius: 12px; padding: 20px 24px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px">
+<h2 style="margin: 0; font-size: 16px; font-weight: 600">Data diff</h2>
+<div style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--muted)">prod.core.fact_remittance → dev.adl_137.fact_remittance</div>
+</div>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px">
+<div style="padding: 12px; background: var(--card); border-radius: 8px"><div style="color: var(--muted); font-size: 12px">Rows removed</div><div style="font-size: 20px; font-weight: 600">4,212</div><div style="color: var(--text2); font-size: 12px">all exact duplicates</div></div>
+<div style="padding: 12px; background: var(--card); border-radius: 8px"><div style="color: var(--muted); font-size: 12px">Rows added</div><div style="font-size: 20px; font-weight: 600">0</div></div>
+<div style="padding: 12px; background: var(--card); border-radius: 8px"><div style="color: var(--muted); font-size: 12px">Rows with changed values</div><div style="font-size: 20px; font-weight: 600">0</div></div>
+<div style="padding: 12px; background: var(--card); border-radius: 8px"><div style="color: var(--muted); font-size: 12px">Primary key unique</div><div style="font-size: 20px; font-weight: 600">Yes</div><div style="color: var(--text2); font-size: 12px">fails in prod today</div></div>
+</div>
+
+<h3 style="margin: 4px 0 0; font-size: 14px; font-weight: 600">Effect on reported numbers</h3>
+<div style="overflow-x: auto">
+<div style="min-width: 560px; display: flex; flex-direction: column; font-size: 13px">
+<div style="display: grid; grid-template-columns: 1.2fr 1fr 1fr 1fr; gap: 12px; padding: 6px 0; color: var(--muted); font-size: 12px; border-bottom: 1px solid var(--line-strong)"><div>Payment month</div><div>Paid amount, prod</div><div>Paid amount, dev</div><div>Change</div></div>
+<div style="display: grid; grid-template-columns: 1.2fr 1fr 1fr 1fr; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line)"><div>August</div><div>$18.42M</div><div>$18.42M</div><div style="color: var(--muted)">none</div></div>
+<div style="display: grid; grid-template-columns: 1.2fr 1fr 1fr 1fr; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line)"><div>September</div><div>$19.07M</div><div>$18.81M</div><div style="color: var(--human-t); font-weight: 600">−$0.26M</div></div>
+<div style="display: grid; grid-template-columns: 1.2fr 1fr 1fr 1fr; gap: 12px; padding: 8px 0"><div>October</div><div>$20.15M</div><div>$19.73M</div><div style="color: var(--human-t); font-weight: 600">−$0.42M</div></div>
+</div>
+</div>
+<p style="margin: 0; color: var(--text2); font-size: 13px">Agent note: duplicates begin on the day one payer started resending 835 files after a failed transmission. The fix keeps the first file received for each remittance ID.</p>
+</section>
+
+<section style="background: var(--panel); border: 1px solid var(--line-soft); border-radius: 12px; padding: 20px 24px; display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font-size: 16px; font-weight: 600">Check it yourself</h2>
+<p style="margin: 0; color: var(--muted); font-size: 13px">Runs on the SQL warehouse against the dev schema. Nothing to install.</p>
+<label for="sql" style="font-size: 12px; color: var(--muted)">Query</label>
+<textarea id="sql" rows="6" spellcheck="false" style="width: 100%; box-sizing: border-box; padding: 12px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--field); color: var(--text); font-family: 'JetBrains Mono', monospace; font-size: 12.5px; line-height: 1.5; resize: vertical" defaultValue="SELECT remittance_id, COUNT(*) AS row_count
+FROM prod.core.fact_remittance
+GROUP BY remittance_id
+HAVING COUNT(*) > 1
+ORDER BY row_count DESC
+LIMIT 3"></textarea>
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<button type="button" style="min-height: 44px; padding: 0 16px; border-radius: 8px; border: none; background: var(--accent); color: var(--bg); font: inherit; font-weight: 600">Run on prod</button>
+<button type="button" style="min-height: 44px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--line-strong); background: transparent; color: var(--text); font: inherit">Run on dev</button>
+<button type="button" style="min-height: 44px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--line-strong); background: transparent; color: var(--text); font: inherit">Ask agent to write a check</button>
+</div>
+<div style="overflow-x: auto">
+<div style="min-width: 360px; font-family: 'JetBrains Mono', monospace; font-size: 12.5px">
+<div style="display: grid; grid-template-columns: 2fr 1fr; gap: 12px; padding: 6px 0; color: var(--muted); border-bottom: 1px solid var(--line-strong)"><div>remittance_id</div><div>row_count</div></div>
+<div style="display: grid; grid-template-columns: 2fr 1fr; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--line)"><div>RA-20261003-0481</div><div>3</div></div>
+<div style="display: grid; grid-template-columns: 2fr 1fr; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--line)"><div>RA-20261003-0482</div><div>3</div></div>
+<div style="display: grid; grid-template-columns: 2fr 1fr; gap: 12px; padding: 6px 0"><div>RA-20261004-0117</div><div>2</div></div>
+</div>
+</div>
+</section>
+</main>
+
+<aside style="flex: 1 1 340px; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+
+<section style="background: var(--human-bg2); border: 1px solid var(--human); border-radius: 12px; padding: 18px; display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font-size: 15px; font-weight: 600; color: var(--human-t)">Human gate: accept the evidence</h2>
+<sc-if value="{{pending}}" hint-placeholder-val="{{true}}">
+<div style="display: flex; flex-direction: column; gap: 12px">
+<p style="margin: 0; color: var(--text2); font-size: 13px">All gates passed. This change lowers paid amounts already reported for two months, so policy asks a person to confirm before review.</p>
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<button type="button" onClick="{{accept}}" style="min-height: 44px; padding: 0 16px; border-radius: 8px; border: none; background: var(--human); color: #1A1206; font: inherit; font-weight: 600">Accept and open PR</button>
+<button type="button" style="min-height: 44px; padding: 0 16px; border-radius: 8px; border: 1px solid var(--line-strong); background: transparent; color: var(--text); font: inherit">Send back to build</button>
+</div>
+</div>
+</sc-if>
+<sc-if value="{{accepted}}" hint-placeholder-val="{{false}}">
+<div style="display: flex; flex-direction: column; gap: 6px; font-size: 13px">
+<div style="color: var(--ok-t); font-weight: 600">Accepted by you</div>
+<div style="color: var(--text2)">Pull request opened with this evidence attached. Reviewer agent is reading it now.</div>
+</div>
+</sc-if>
+</section>
+
+<section style="background: var(--panel); border: 1px solid var(--line-soft); border-radius: 12px; padding: 18px; display: flex; flex-direction: column; gap: 10px">
+<h2 style="margin: 0; font-size: 15px; font-weight: 600">Who will see different numbers</h2>
+<ul style="margin: 0; padding-left: 18px; color: var(--text2); font-size: 13px; display: flex; flex-direction: column; gap: 4px">
+<li>Finance: monthly remittance dashboard</li>
+<li>Client reporting: payer payment summary</li>
+<li>9 downstream models rebuild</li>
+</ul>
+<button type="button" style="min-height: 44px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--line-strong); background: transparent; color: var(--text); font: inherit; align-self: flex-start">Draft a notice to owners</button>
+</section>
+
+<section style="background: var(--panel); border: 1px solid var(--line-soft); border-radius: 12px; padding: 18px; display: flex; flex-direction: column; gap: 10px">
+<h2 style="margin: 0; font-size: 15px; font-weight: 600">Run details</h2>
+<div style="display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 8px 12px; font-size: 13px">
+<div style="color: var(--muted)">Build</div><div>dbt build, changed models and children</div>
+<div style="color: var(--muted)">Warehouse</div><div>Serverless SQL, dev</div>
+<div style="color: var(--muted)">Run time</div><div>About the same as the nightly job</div>
+<div style="color: var(--muted)">Audit log</div><div>Every agent action and your decisions are recorded on the issue</div>
+</div>
+</section>
+
+</aside>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":1440,"height":1700}}'>
+class Component extends DCLogic {
+themeVals() {
+var self = this;
+var t = this.state && this.state.theme;
+if (!t) { try { t = window.localStorage.getItem('grain-theme'); } catch (e) {} }
+if (t !== 'light' && t !== 'dark') { t = this.props.theme === 'light' ? 'light' : 'dark'; }
+return { theme: t, themeLabel: t === 'dark' ? 'Light mode' : 'Dark mode',
+toggleTheme: function () { var n = t === 'dark' ? 'light' : 'dark'; try { window.localStorage.setItem('grain-theme', n); } catch (e) {} self.setState({ theme: n }); } };
+}
+renderVals() {
+var self = this;
+var accepted = !!(this.state && this.state.accepted);
+var g = function (n, name, detail, review) { return { n: n, name: name, detail: detail, pass: !review, review: !!review }; };
+return Object.assign(this.themeVals(), {
+accepted: accepted,
+pending: !accepted,
+accept: function () { self.setState({ accepted: true }); },
+gates: [
+g('1', 'Tests', '22 of 22 passing, including the new unique test on remittance_key'),
+g('2', 'Data diff', 'Only duplicate rows removed; two months of paid amounts change', true),
+g('3', 'Cost and run time', 'Within budget set in the TRD'),
+g('4', 'Standards', 'Naming, docs and model YAML match the team style guide'),
+g('5', 'Sensitive data scan', 'No new PHI columns exposed'),
+g('6', 'Requirement coverage', 'Every requirement in the PRD has a passing check')
+]
+});
+}
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,31 @@
+# M2: Models, end to end
+
+Goal: one issue of kind "model" goes from signed-off PRD to a pull request with evidence, with agents doing the work and Lakeflow declarative pipelines as the engine.
+
+Design reference: `docs/design/` screens TRD (model layout) and Verify.
+
+## Tasks
+
+- [ ] Use the reference analytics repo: the sample issue is a new mart over its generated `fact_claim` table, built as pipeline SQL. Do not change the Python generator.
+
+- [ ] Agent runner in `worker/`: loads an agent definition from `.grain/agents/<name>.md` (trigger, input, action, output, handoff), runs as a job, writes progress and audit events to Lakebase.
+- [ ] Engine interface and the Lakeflow pipelines implementation: `scaffold`, `build`, `test`, `describe`, `deployResources`.
+- [ ] Requirements agent: drafts a PRD from the intake text and asks the requester clarifying questions in the app.
+- [ ] Design agent: turns a signed-off PRD into a TRD, including a structured model layout per new or changed model.
+- [ ] Model layout in the TRD: model definition (description, layer, materialization, grain, schedule, owner, sensitivity, tags, target), keys and relationships, column list (name, type, definition, tests, requirement IDs). Editable as a form and as YAML. Expandable per model in the proposed-changes list.
+- [ ] Build agent: creates the branch, writes pipeline SQL from the layout, builds into a per-issue dev schema.
+- [ ] Test agent: runs tests and maps each to a requirement ID.
+- [ ] Data diff agent: compares changed models between prod and the dev schema by key; reports rows added, removed and changed, key uniqueness, and the effect on named metrics.
+- [ ] Standards agent and fix agent: standards leaves findings; the fix agent applies findings from all gates one at a time.
+- [ ] Verify page: gates in order with status, data diff summary, effect on reported numbers, run details, and an in-browser SQL box that runs against dev or prod on the SQL warehouse.
+- [ ] Evidence pack written to `specs/<ISSUE-ID>/evidence.md` and attached to the pull request description.
+- [ ] Reviewer agent: first review on the pull request, as comments.
+- [ ] Dev schema lifecycle: create on first build, drop when the issue closes.
+
+## Acceptance criteria
+
+1. Starting from a signed-off PRD for a new mart model, with no manual code, Grain produces a pull request containing pipeline SQL, tests and an evidence pack.
+2. The data diff correctly reports a deliberately introduced change to an existing model: row counts and at least one changed metric.
+3. Every test in the evidence pack names a requirement ID, and every requirement ID has at least one test.
+4. Redeploying the app during a build does not interrupt the build, and the board shows its progress afterwards.
+5. The service principal cannot write to the prod catalog or merge the pull request; a test proves both.

@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lifecycle board</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+.grain{--field:#0F1114;--bg:#0F1114;--panel:#14171B;--card:#1B1F24;--line-soft:#20252B;--line:#2A2F36;--line-strong:#3A4048;--text:#E6E8EB;--text2:#C5CAD1;--muted:#9AA1AB;--accent-t:#A9C4FF;--accent-h:#D3E1FF;--accent:#7AA7FF;--human-t:#F6C48A;--human:#F0A04B;--human-bg:#2A2117;--human-bg2:#1D1914;--ok-t:#8FD6C7;--ok:#5CC8B4;--ok-bg:#17201F;--high-bg:#3A2318;--high-t:#FFB08F;--med-bg:#2B2A1C;--med-t:#E3D08A;--fk-bg:#1C2740;--active:#1E2329}
+.grain.light section,.grain.light main{box-shadow:0 1px 2px rgba(21,24,28,.08)}
+.grain.light{--bg:#E4E8ED;--panel:#FFFFFF;--card:#F0F3F7;--field:#FFFFFF;--line-soft:#C9CFD7;--line:#BCC3CC;--line-strong:#7E8794;--text:#15181C;--text2:#3A414B;--muted:#5B6470;--accent-t:#1F4FBF;--accent-h:#163A8F;--accent:#2F6BE0;--human-t:#8A4B00;--human:#C46A00;--human-bg:#FFF1DD;--human-bg2:#FFF8EE;--ok-t:#0B6B5B;--ok:#12917C;--ok-bg:#E3F4F0;--high-bg:#FDE7DD;--high-t:#9A3412;--med-bg:#F6F0CF;--med-t:#6B5900;--fk-bg:#E4ECFF;--active:#E6E9ED}
+textarea,input{font:inherit}
+body{margin:0}
+a{color:var(--text);text-decoration:none}a:hover{color:var(--text)}
+</style>
+</helmet>
+<div class="grain {{theme}}" style="min-height: 940px; box-sizing: border-box; background: var(--bg); color: var(--text); font-family: Inter, system-ui, sans-serif; font-size: 13px; line-height: 1.45">
+
+<header style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; padding: 12px 24px; border-bottom: 1px solid var(--line)">
+<div style="display: flex; align-items: center; gap: 10px">
+<div aria-hidden="true" style="width: 22px; height: 22px; border-radius: 6px; background: var(--accent); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; padding: 5px; box-sizing: border-box"><div style="background: var(--bg); border-radius: 1px"></div><div style="background: var(--bg); border-radius: 1px"></div><div style="background: var(--bg); border-radius: 1px"></div><div style="background: var(--bg); border-radius: 1px"></div></div>
+<div style="font-weight: 600; font-size: 15px">Grain</div>
+<div style="color: var(--muted)">Claims Analytics</div>
+</div>
+<nav aria-label="Views" style="display: flex; flex-wrap: wrap; gap: 4px">
+<a href="Main.dc.html" style="padding: 12px 12px; border-radius: 6px; background: var(--active); font-weight: 500">Board</a>
+<a href="Loop.dc.html" style="padding: 12px 12px; border-radius: 6px; color: var(--muted)">Production</a>
+<a href="Main.dc.html" style="padding: 12px 12px; border-radius: 6px; color: var(--muted)">Epics</a>
+<a href="Main.dc.html" style="padding: 12px 12px; border-radius: 6px; color: var(--muted)">Data assets</a>
+<a href="Catalog.dc.html" style="padding: 12px 12px; border-radius: 6px; color: var(--muted)">Agents and skills</a>
+<a href="Settings.dc.html" style="padding: 12px 12px; border-radius: 6px; color: var(--muted)">Setup</a>
+</nav>
+<div style="margin-left: auto; display: flex; flex-wrap: wrap; gap: 8px">
+<div style="display: flex; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px"><div aria-hidden="true" style="width: 7px; height: 7px; border-radius: 50%; background: var(--ok)"></div><div style="font-family: 'JetBrains Mono', monospace; font-size: 12px">github: acme/analytics</div></div>
+<div style="display: flex; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px"><div aria-hidden="true" style="width: 7px; height: 7px; border-radius: 50%; background: var(--ok)"></div><div style="font-family: 'JetBrains Mono', monospace; font-size: 12px">databricks: dev, prod</div></div>
+</div>
+<button type="button" onClick="{{toggleTheme}}" aria-label="Switch between light and dark mode" style="min-height: 44px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: var(--text2); font: inherit">{{themeLabel}}</button>
+</header>
+
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding: 16px 24px 12px">
+<h1 style="margin: 0; font-size: 18px; font-weight: 600">All work</h1>
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<button type="button" style="min-height: 44px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--human); background: var(--human-bg); color: var(--human-t); font: inherit; font-weight: 500">Waiting on me · 3</button>
+<button type="button" style="min-height: 44px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: var(--text2); font: inherit">Epic: Payer payment timeliness</button>
+<button type="button" style="min-height: 44px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: var(--text2); font: inherit">Risk: any</button>
+</div>
+<div style="margin-left: auto; display: flex; flex-wrap: wrap; gap: 16px; color: var(--muted); font-size: 12px">
+<div style="display: flex; align-items: center; gap: 6px"><div aria-hidden="true" style="width: 8px; height: 8px; border-radius: 50%; background: var(--accent)"></div><div>Agent working</div></div>
+<div style="display: flex; align-items: center; gap: 6px"><div aria-hidden="true" style="width: 8px; height: 8px; border-radius: 2px; background: var(--human)"></div><div>Waiting on a person</div></div>
+</div>
+</div>
+
+<div style="overflow-x: auto; padding: 0 24px 24px">
+<div style="display: grid; grid-template-columns: repeat(6, minmax(220px, 1fr)); gap: 12px; min-width: 1380px">
+<sc-for list="{{columns}}" as="col" hint-placeholder-count="6">
+<section style="background: var(--panel); border: 1px solid var(--line-soft); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 10px; align-self: start">
+<div style="display: flex; flex-direction: column; gap: 2px; padding: 0 2px 4px">
+<div style="font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent-t)">{{col.phase}}</div>
+<div style="display: flex; align-items: baseline; gap: 8px"><h2 style="margin: 0; font-size: 13px; font-weight: 600">{{col.name}}</h2><div style="color: var(--muted); font-size: 12px">{{col.count}}</div></div>
+<div style="color: var(--muted); font-size: 12px">{{col.sub}}</div>
+</div>
+<sc-for list="{{col.cards}}" as="card" hint-placeholder-count="2">
+<a href="{{card.href}}" style="display: flex; flex-direction: column; gap: 8px; padding: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 8px">
+<div style="display: flex; align-items: center; gap: 8px">
+<div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--muted)">{{card.id}}</div>
+<div style="font-size: 11px; color: var(--muted)">{{card.kind}}</div>
+<sc-if value="{{card.isHigh}}" hint-placeholder-val="{{false}}"><div style="margin-left: auto; font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 4px; background: var(--high-bg); color: var(--high-t)">High risk</div></sc-if>
+<sc-if value="{{card.isMed}}" hint-placeholder-val="{{false}}"><div style="margin-left: auto; font-size: 11px; font-weight: 500; padding: 2px 7px; border-radius: 4px; background: var(--med-bg); color: var(--med-t)">Medium</div></sc-if>
+<sc-if value="{{card.isLow}}" hint-placeholder-val="{{true}}"><div style="margin-left: auto; font-size: 11px; font-weight: 500; padding: 2px 7px; border-radius: 4px; background: var(--ok-bg); color: var(--ok-t)">Low</div></sc-if>
+</div>
+<div style="font-size: 13px; font-weight: 500; color: var(--text)">{{card.title}}</div>
+<div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--muted)">{{card.asset}}</div>
+<sc-if value="{{card.isAgent}}" hint-placeholder-val="{{true}}"><div style="display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--accent-t)"><div aria-hidden="true" style="width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none"></div><div>{{card.status}}</div></div></sc-if>
+<sc-if value="{{card.isYou}}" hint-placeholder-val="{{false}}"><div style="display: flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 500; color: var(--human-t)"><div aria-hidden="true" style="width: 8px; height: 8px; border-radius: 2px; background: var(--human); flex: none"></div><div>{{card.status}}</div></div></sc-if>
+<sc-if value="{{card.isIdle}}" hint-placeholder-val="{{false}}"><div style="font-size: 12px; color: var(--muted)">{{card.status}}</div></sc-if>
+</a>
+</sc-for>
+</section>
+</sc-for>
+</div>
+</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":1440,"height":940}}'>
+class Component extends DCLogic {
+themeVals() {
+var self = this;
+var t = this.state && this.state.theme;
+if (!t) { try { t = window.localStorage.getItem('grain-theme'); } catch (e) {} }
+if (t !== 'light' && t !== 'dark') { t = this.props.theme === 'light' ? 'light' : 'dark'; }
+return { theme: t, themeLabel: t === 'dark' ? 'Light mode' : 'Dark mode',
+toggleTheme: function () { var n = t === 'dark' ? 'light' : 'dark'; try { window.localStorage.setItem('grain-theme', n); } catch (e) {} self.setState({ theme: n }); } };
+}
+renderVals() {
+var c = function (id, kind, risk, title, asset, holder, status) {
+return { id: id, kind: kind, title: title, asset: asset, status: status,
+isHigh: risk === 'high', isMed: risk === 'med', isLow: risk === 'low',
+isAgent: holder === 'agent', isYou: holder === 'you', isIdle: holder === 'idle' };
+};
+var columns = [
+{ phase: 'Intake', name: 'Inbox', sub: 'Triage agent sorts and sizes', cards: [
+c('ADL-151', 'Question', '', 'Denial rate by payer looks off for October', 'from Slack #data-requests', 'agent', 'Checking for a known cause'),
+c('ADL-150', 'Request', '', 'Add rendering provider NPI to claim status mart', 'from Jira service desk', 'idle', 'Not triaged yet'),
+c('ADL-149', 'Signal', '', 'Schema drift: new column in 835 landing table', 'detected in Databricks', 'idle', 'Not triaged yet')
+] },
+{ phase: 'Plan', name: 'Requirements', sub: 'Agent drafts PRD with requester', cards: [
+c('ADL-147', 'Metric', '', 'Days-to-payment by payer and plan', 'PRD draft', 'you', '2 open questions for you'),
+c('ADL-146', 'Dataset', 'med', 'Provider enrollment funnel dataset', 'PRD ready', 'you', 'Requester sign-off needed')
+] },
+{ phase: 'Plan', name: 'Tech design', sub: 'Build, test and maintenance plan', cards: [
+c('ADL-142', 'Model', 'high', 'Payer payment timeliness mart', 'core.fact_claim_payment + 2', 'you', 'Design approval needed'),
+c('ADL-144', 'Refactor', 'low', 'Rename ambiguous id columns in eligibility staging', 'prep.prep_eligibility', 'agent', 'Auto-approved by policy')
+] },
+{ phase: 'Develop', name: 'Build', sub: 'Agents code on a branch, dev schema', cards: [
+c('ADL-139', 'Model', 'med', 'Claim rejection reasons dimension', 'core.dim_rejection_reason', 'agent', 'Building · task 4 of 6'),
+c('ADL-141', 'Pipeline', 'med', 'Incremental load for 277CA status events', 'prep.prep_claim_status_event', 'agent', 'Building · task 2 of 5')
+] },
+{ phase: 'Test', name: 'Verify', sub: 'Tests, data diff, evidence pack', cards: [
+c('ADL-137', 'Fix', 'high', 'Duplicate remits in fact_remittance', 'core.fact_remittance', 'you', 'Data diff ready to inspect'),
+c('ADL-138', 'Docs', 'low', 'Column docs for claim status models', 'mart.mart_claim_status', 'agent', 'Running tests')
+] },
+{ phase: 'Deploy', name: 'Review and ship', sub: 'Reviewer agent, then merge', cards: [
+c('ADL-133', 'Report', 'med', 'Monthly submitter volume report', 'PR #412', 'you', 'Agent review passed · 1 approval left'),
+c('ADL-135', 'Tests', 'low', 'Not-null tests on dim_payer keys', 'PR #415', 'agent', 'Merging after CI')
+] }
+];
+columns.forEach(function (col) { col.count = col.cards.length; });
+columns.forEach(function (col) { col.cards.forEach(function (k) { k.href = k.id === 'ADL-137' ? 'Verify.dc.html' : (col.name === 'Requirements' ? 'Prd.dc.html' : 'Issue.dc.html'); }); });
+return Object.assign(this.themeVals(), { columns: columns });
+}
+}
+</script>
+</body>
+</html>

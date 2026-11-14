@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Production: the run side of the loop</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+.grain{--field:#0F1114;--bg:#0F1114;--panel:#14171B;--card:#1B1F24;--line-soft:#20252B;--line:#2A2F36;--line-strong:#3A4048;--text:#E6E8EB;--text2:#C5CAD1;--muted:#9AA1AB;--accent-t:#A9C4FF;--accent-h:#D3E1FF;--accent:#7AA7FF;--human-t:#F6C48A;--human:#F0A04B;--human-bg:#2A2117;--human-bg2:#1D1914;--ok-t:#8FD6C7;--ok:#5CC8B4;--ok-bg:#17201F;--high-bg:#3A2318;--high-t:#FFB08F;--med-bg:#2B2A1C;--med-t:#E3D08A;--fk-bg:#1C2740;--active:#1E2329}
+.grain.light section,.grain.light main{box-shadow:0 1px 2px rgba(21,24,28,.08)}
+.grain.light{--bg:#E4E8ED;--panel:#FFFFFF;--card:#F0F3F7;--field:#FFFFFF;--line-soft:#C9CFD7;--line:#BCC3CC;--line-strong:#7E8794;--text:#15181C;--text2:#3A414B;--muted:#5B6470;--accent-t:#1F4FBF;--accent-h:#163A8F;--accent:#2F6BE0;--human-t:#8A4B00;--human:#C46A00;--human-bg:#FFF1DD;--human-bg2:#FFF8EE;--ok-t:#0B6B5B;--ok:#12917C;--ok-bg:#E3F4F0;--high-bg:#FDE7DD;--high-t:#9A3412;--med-bg:#F6F0CF;--med-t:#6B5900;--fk-bg:#E4ECFF;--active:#E6E9ED}
+textarea,input{font:inherit}
+body{margin:0}
+a{color:var(--accent-t);text-decoration:none}a:hover{color:var(--accent-h)}
+</style>
+</helmet>
+<div class="grain {{theme}}" style="min-height: 900px; box-sizing: border-box; background: var(--bg); color: var(--text); font-family: Inter, system-ui, sans-serif; font-size: 13px; line-height: 1.5">
+
+<header style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; padding: 12px 24px; border-bottom: 1px solid var(--line)">
+<div style="display: flex; align-items: center; gap: 10px">
+<div style="font-weight: 600; font-size: 15px; color: var(--text)">Grain</div>
+<div style="color: var(--muted)">Claims Analytics</div>
+</div>
+<nav aria-label="Views" style="display: flex; flex-wrap: wrap; gap: 4px">
+<a href="Main.dc.html" style="padding: 12px 12px; border-radius: 6px; color: var(--muted)">Board</a>
+<a href="Loop.dc.html" style="padding: 12px 12px; border-radius: 6px; background: var(--active); color: var(--text); font-weight: 500">Production</a>
+</nav>
+<button type="button" onClick="{{toggleTheme}}" aria-label="Switch between light and dark mode" style="margin-left: auto; min-height: 44px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: var(--text2); font: inherit">{{themeLabel}}</button>
+</header>
+
+<div style="padding: 20px 24px 8px; display: flex; flex-direction: column; gap: 4px">
+<h1 style="margin: 0; font-size: 18px; font-weight: 600">Production</h1>
+<div style="color: var(--muted)">What is running, what people are finding and using, and what should loop back into the inbox.</div>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; padding: 12px 24px 24px">
+
+<section style="background: var(--panel); border: 1px solid var(--line-soft); border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; flex-direction: column; gap: 2px">
+<div style="font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent-t)">Operate</div>
+<h2 style="margin: 0; font-size: 14px; font-weight: 600">Scheduled runs</h2>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px; padding: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 8px">
+<div style="font-weight: 500">Nightly claims build</div>
+<div style="color: var(--ok-t); font-size: 12px">On time</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px; padding: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 8px">
+<div style="font-weight: 500">835 remittance load</div>
+<div style="color: var(--human-t); font-size: 12px">Finished late, missed its freshness target</div>
+<a href="Main.dc.html" style="padding: 10px 0; font-size: 12px">Agent opened ADL-152 with the run logs</a>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px; padding: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 8px">
+<div style="font-weight: 500">277CA status events</div>
+<div style="color: var(--ok-t); font-size: 12px">On time</div>
+</div>
+</section>
+
+<section style="background: var(--panel); border: 1px solid var(--line-soft); border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; flex-direction: column; gap: 2px">
+<div style="font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent-t)">Observe</div>
+<h2 style="margin: 0; font-size: 14px; font-weight: 600">Checks on production data</h2>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px; padding: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 8px">
+<div style="font-weight: 500">Volume drop on one payer's 277CA feed</div>
+<div style="color: var(--accent-t); font-size: 12px">Triage agent is comparing against the payer's usual pattern</div>
+<a href="Main.dc.html" style="padding: 10px 0; font-size: 12px">ADL-153 in Inbox</a>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px; padding: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 8px">
+<div style="font-weight: 500">Schema drift in 835 landing table</div>
+<div style="color: var(--muted); font-size: 12px">New column detected, nothing broken yet</div>
+<a href="Main.dc.html" style="padding: 10px 0; font-size: 12px">ADL-149 in Inbox</a>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px; padding: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 8px">
+<div style="font-family: 'JetBrains Mono', monospace; font-size: 12px">mart.mart_claim_status</div>
+<div style="color: var(--ok-t); font-size: 12px">All tests passing, fresh</div>
+</div>
+</section>
+
+<section style="background: var(--panel); border: 1px solid var(--line-soft); border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; flex-direction: column; gap: 2px">
+<div style="font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent-t)">Discover</div>
+<h2 style="margin: 0; font-size: 14px; font-weight: 600">What people look for</h2>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px; padding: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 8px">
+<div style="font-weight: 500">"denial reason by provider"</div>
+<div style="color: var(--muted); font-size: 12px">Searched repeatedly this month, no matching asset</div>
+<button type="button" style="min-height: 44px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--line-strong); background: transparent; color: var(--text); font: inherit; align-self: flex-start">Create issue</button>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px; padding: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 8px">
+<div style="font-weight: 500">Feedback on mart_submitter_volume</div>
+<div style="color: var(--muted); font-size: 12px">"Can this be split by clearinghouse partner?"</div>
+<button type="button" style="min-height: 44px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--line-strong); background: transparent; color: var(--text); font: inherit; align-self: flex-start">Create issue</button>
+</div>
+</section>
+
+<section style="background: var(--panel); border: 1px solid var(--line-soft); border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; flex-direction: column; gap: 2px">
+<div style="font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent-t)">Analyze</div>
+<h2 style="margin: 0; font-size: 14px; font-weight: 600">Analysis worth productionizing</h2>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px; padding: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 8px">
+<div style="font-weight: 500">Notebook: rejection trend by submitter</div>
+<div style="color: var(--muted); font-size: 12px">Rerun weekly by several analysts, logic lives outside the repo</div>
+<button type="button" style="min-height: 44px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--human); background: var(--human-bg); color: var(--human-t); font: inherit; font-weight: 500; align-self: flex-start">Send to Plan</button>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px; padding: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 8px">
+<div style="font-weight: 500">Question: denial rate by payer looks off</div>
+<div style="color: var(--accent-t); font-size: 12px">Agent is checking whether it is a data issue or a real change</div>
+<a href="Main.dc.html" style="padding: 10px 0; font-size: 12px">ADL-151 in Inbox</a>
+</div>
+</section>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+themeVals() {
+var self = this;
+var t = this.state && this.state.theme;
+if (!t) { try { t = window.localStorage.getItem('grain-theme'); } catch (e) {} }
+if (t !== 'light' && t !== 'dark') { t = this.props.theme === 'light' ? 'light' : 'dark'; }
+return { theme: t, themeLabel: t === 'dark' ? 'Light mode' : 'Dark mode',
+toggleTheme: function () { var n = t === 'dark' ? 'light' : 'dark'; try { window.localStorage.setItem('grain-theme', n); } catch (e) {} self.setState({ theme: n }); } };
+}
+renderVals() {
+return this.themeVals();
+}
+}
+</script>
+</body>
+</html>

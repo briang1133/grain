@@ -1,0 +1,25 @@
+# Example only. Risk tiers and the human gates each tier requires.
+tiers:
+  high:
+    any:
+      - changes_layer: [core]
+      - downstream_models_at_least: 10
+      - downstream_dashboards_at_least: 1
+      - affects_governed_metric: true
+      - adds_sensitive_columns: true
+  medium:
+    any:
+      - changes_layer: [prep, source]
+      - downstream_models_at_least: 1
+  low:
+    default: true
+
+gates:
+  high: [approve_design, accept_evidence, approve_pull_request]
+  medium: [approve_pull_request]
+  low: []
+
+agent_permissions:
+  write_catalogs: [dev]
+  read_catalogs: [dev, prod]
+  can_merge: false
