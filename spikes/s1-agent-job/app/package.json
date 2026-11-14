@@ -1,0 +1,7 @@
+{
+  "name": "grain-spike-s1-app",
+  "private": true,
+  "type": "module",
+  "scripts": { "start": "node server.mjs" },
+  "dependencies": { "pg": "^8.13.1" }
+}

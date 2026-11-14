@@ -5,8 +5,6 @@ Add to this file whenever something cannot be settled from the docs or the code.
 | # | Question | Why it matters | How to answer |
 |---|---|---|---|
 | 1 | Which model provider do the agents call: a Databricks-hosted model endpoint, or an external provider with the team's own key? | Affects cost, data residency and whether PHI-adjacent metadata leaves the workspace | Owner decision; keep the provider behind an interface until then |
-| 2 | How long does a serverless job take to start? | Decides whether more agent turns can move out of the app | Spike S1 in M0 |
-| 3 | Can the agent runtime (Git, Databricks CLI, model client) install and run inside a job? | If not, a second worker app is needed | Spike S1 in M0 |
 | 4 | How does a Databricks App authenticate as a GitHub App, and where does the private key live? | Needed before any commit from the browser | Spike S3 in M0 |
 | 5 | Can the bundle deploy the app, the Lakebase project and the jobs as one unit from GitHub Actions, in a workspace the deployer does not administer? | This is the "clone and deploy" promise | Spike S2 in M0 |
 | 6 | How is a data diff computed efficiently for large tables? | Verify depends on it | Design task in M2; start with key-based comparison on changed models only |
@@ -19,3 +17,5 @@ Add to this file whenever something cannot be settled from the docs or the code.
 | 14 | With one active pipeline per type, can per-issue dev builds run as Lakeflow pipeline updates, or must they run one at a time? | Two issues in Build at once would queue or fail | Design task at the start of M2; consider one dev pipeline whose target schema changes per run, or building dev assets as SQL on the warehouse |
 | 15 | Can a workspace-level service principal with an OAuth secret be created on Free Edition, which has no account console? | S2 deploys from GitHub Actions as a service principal | Test at the start of S2, with the owner's approval |
 | 16 | What restarts the app after the Free Edition 24-hour auto-stop? | The board is unavailable until it restarts | Decide in S2: a scheduled job that calls the Apps start API, or a documented manual step |
+| 17 | Serverless job compute is aarch64 and its preinstalled `node` is x86-64, so a TypeScript worker must download Node on each run (6 to 7.6 s). Should the worker cache a Node build in a Unity Catalog volume, be written in Python, or accept the delay? | Adds 40% to stage-run start-up and depends on nodejs.org being reachable from jobs | Decide in issue #4 (confirm the stack). Recommendation: keep TypeScript for the app; cache a pinned Node build in a volume for the worker and measure, falling back to a Python worker if that is still slow |
+| 18 | How should a bundle-deployed job run as the app's service principal, given Free Edition cannot grant `servicePrincipal.user`? S1 worked around it by having the app create its own job | Decides whether jobs are declared in the bundle or created by the app at startup | Test in S2 |
