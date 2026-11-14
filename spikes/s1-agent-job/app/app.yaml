@@ -1,0 +1,9 @@
+# Fill in the placeholders before deploying. Workspace details are not committed.
+command: ["node", "server.mjs"]
+env:
+  - name: S1_LAKEBASE_ENDPOINT
+    value: projects/<project>/branches/<branch>/endpoints/<endpoint>
+  - name: S1_LAKEBASE_HOST
+    value: <endpoint host from the Lakebase project's Connect dialog>
+  - name: S1_WORKER_DIR
+    value: /Workspace/Users/<you>/grain-spikes/s1/worker
