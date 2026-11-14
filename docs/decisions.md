@@ -19,3 +19,4 @@ Newest at the bottom. "Decided" means the owner confirmed it. "Proposed" means i
 | 13 | 2026-11-14 | Proposed | Human gates by tier: high approves design, evidence and pull request; medium approves the pull request; low has none. |
 | 15 | 2026-11-14 | Decided | The existing repo `briang1133/dental-synthetic-data-generator` is the analytics repo Grain is built and tested against. |
 | 14 | 2026-11-14 | Proposed | Model order within the MVP: models first, then metric views, then dashboards. |
+| 17 | 2026-11-14 | Decided | Spike S1: an app can start a job that clones a repo, calls a model and writes progress rows to Lakebase, all as the app's service principal. Request to first progress row measured at 16.0 to 18.6 s (cold 18.2 s; warm runs no faster because each serverless run gets fresh compute). Short agent turns stay in the app (decision 8 stands); no worker app is needed. Details in `docs/findings/m0-s1-agent-job.md` (issue #1). |
