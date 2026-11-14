@@ -1,0 +1,6 @@
+command: ["npm", "run", "start"]
+health_check:
+  path: /health
+env:
+  - name: LAKEBASE_ENDPOINT
+    valueFrom: postgres
