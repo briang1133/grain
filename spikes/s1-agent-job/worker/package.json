@@ -1,0 +1,10 @@
+{
+  "name": "grain-spike-s1-worker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/worker.ts --bundle --platform=node --target=node20 --format=esm --banner:js=\"import{createRequire}from'module';const require=createRequire(import.meta.url);\" --outfile=dist/worker.js"
+  },
+  "dependencies": { "pg": "^8.13.1" },
+  "devDependencies": { "@types/node": "^22.10.0", "@types/pg": "^8.11.10", "esbuild": "^0.24.0", "typescript": "^5.7.2" }
+}
