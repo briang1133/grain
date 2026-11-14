@@ -28,7 +28,7 @@ jobs:
         shell: bash -euo pipefail {0}
         working-directory: spikes/s2-deploy
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: databricks/setup-cli@v1.26.0
       - name: Check configuration
         run: |
