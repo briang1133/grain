@@ -23,6 +23,9 @@ jobs:
       DATABRICKS_CLIENT_ID: ${{ secrets.DATABRICKS_CLIENT_ID }}
       DATABRICKS_CLIENT_SECRET: ${{ secrets.DATABRICKS_CLIENT_SECRET }}
       DATABRICKS_AUTH_TYPE: oauth-m2m
+      # Every bundle command (deploy and run) reads this; a --var flag on
+      # deploy alone is lost when `bundle run` re-reads the config.
+      BUNDLE_VAR_git_sha: ${{ github.sha }}
     defaults:
       run:
         shell: bash -euo pipefail {0}
@@ -41,7 +44,7 @@ jobs:
       - name: Deploy
         run: |
           start=$(date +%s)
-          databricks bundle deploy --var="git_sha=${GITHUB_SHA::7}"
+          databricks bundle deploy
           echo "DEPLOY_SECONDS=$(( $(date +%s) - start ))" >> "$GITHUB_ENV"
       - name: Start app with the new source
         run: |
