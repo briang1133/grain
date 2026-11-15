@@ -7,7 +7,7 @@ import { githubFileSource, InstallationTokens } from "@grain/github";
 import { configStatus, readAnalyticsRepoSettings } from "./config-status.ts";
 import { getTheme, isTheme, MIGRATIONS, runMigrations, setTheme, type SqlClient } from "@grain/db";
 import { buildHello, type DatabaseStatus, type LakebaseCheck } from "./hello.ts";
-import { BodyError, readJsonBody, signedInUser } from "./identity.ts";
+import { BodyError, requestJson, signedInUser } from "./identity.ts";
 
 const engines = createEngineRegistry([lakeflowEngine]);
 const analyticsRepo = readAnalyticsRepoSettings(process.env);
@@ -85,7 +85,7 @@ createApp({
           res.status(401).json({ error: "Not signed in through the workspace." });
           return;
         }
-        readJsonBody(req)
+        requestJson(req)
           .then(async (body) => {
             const theme = (body as { theme?: unknown } | null)?.theme;
             if (!isTheme(theme)) {

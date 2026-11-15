@@ -1,6 +1,6 @@
 import { Readable } from "node:stream";
 import { describe, expect, it } from "vitest";
-import { BodyError, readJsonBody, signedInUser } from "./identity.ts";
+import { BodyError, readJsonBody, requestJson, signedInUser } from "./identity.ts";
 
 describe("signedInUser", () => {
   it("reads the identity Databricks Apps forwards", () => {
@@ -27,5 +27,22 @@ describe("readJsonBody", () => {
 
   it("rejects invalid JSON", async () => {
     await expect(readJsonBody(Readable.from([Buffer.from("{nope")]))).rejects.toMatchObject({ status: 400 });
+  });
+});
+
+describe("requestJson", () => {
+  it("uses the body AppKit's express.json() already parsed", async () => {
+    // The stream is already drained in this case, as it is in the deployed app.
+    const req = Object.assign(Readable.from([]), { body: { theme: "dark" } });
+    expect(await requestJson(req)).toEqual({ theme: "dark" });
+  });
+
+  it("reads the stream when nothing parsed the body", async () => {
+    expect(await requestJson(Readable.from([Buffer.from('{"theme":"light"}')]))).toEqual({ theme: "light" });
+  });
+
+  it("still enforces the size limit on an already-parsed body", async () => {
+    const req = Object.assign(Readable.from([]), { body: { theme: "x".repeat(2048) } });
+    await expect(requestJson(req)).rejects.toMatchObject({ status: 413 });
   });
 });
