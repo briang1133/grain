@@ -37,13 +37,13 @@ const tables = async () =>
 
 describe("runMigrations", () => {
   it("creates the issue and event tables on a fresh database", async () => {
-    expect(await runMigrations(client, MIGRATIONS)).toEqual({ applied: [1, 2], version: 2 });
-    expect(await tables()).toEqual(["event", "issue", "schema_migrations", "user_preference"]);
+    expect(await runMigrations(client, MIGRATIONS)).toEqual({ applied: [1, 2, 3], version: 3 });
+    expect(await tables()).toEqual(["epic", "event", "issue", "schema_migrations", "user_preference"]);
   });
 
   it("applies nothing the second time", async () => {
     await runMigrations(client, MIGRATIONS);
-    expect(await runMigrations(client, MIGRATIONS)).toEqual({ applied: [], version: 2 });
+    expect(await runMigrations(client, MIGRATIONS)).toEqual({ applied: [], version: 3 });
   });
 
   it("refuses to run when an applied migration was edited", async () => {
@@ -89,14 +89,14 @@ describe("validateMigrations", () => {
   });
 });
 
-describe("migration 1", () => {
+describe("issue and event tables", () => {
   beforeEach(async () => {
     await runMigrations(client, MIGRATIONS);
   });
 
   const addIssue = () =>
     db.query<{ id: number; stage: string; risk_tier: string }>(
-      "insert into grain.issue (title, kind, analytics_repo) values ('Weekly claims mart', 'model', 'acme/analytics') returning id, stage, risk_tier",
+      "insert into grain.issue (title, kind, analytics_repo, created_by) values ('Weekly claims mart', 'model', 'acme/analytics', 'ana@example.com') returning id, stage, risk_tier",
     );
 
   it("starts issues in the inbox at high risk", async () => {

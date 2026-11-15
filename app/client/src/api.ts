@@ -1,4 +1,5 @@
 // Small typed wrappers over Grain's own API.
+import type { IssueKind, RiskTier, Stage } from "@grain/core/issues";
 import type { ThemePreference } from "./theme.ts";
 
 export interface Me {
@@ -34,16 +35,78 @@ export type ConfigStatus =
   | { state: "not_found" | "invalid"; repo: string; issues: { path: string; message: string }[] }
   | { state: "unreachable"; repo: string; error: string };
 
-async function getJson<T>(path: string): Promise<T> {
-  const res = await fetch(path);
-  if (!res.ok) throw new Error(`${path}: HTTP ${res.status}`);
-  return (await res.json()) as T;
+export interface Issue {
+  id: number;
+  key: string;
+  title: string;
+  kind: IssueKind;
+  stage: Stage;
+  riskTier: RiskTier;
+  owner: string | null;
+  epicId: number | null;
+  epicTitle: string | null;
+  description: string;
+  analyticsRepo: string;
+  branch: string | null;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+  version: number;
 }
+
+export interface Epic {
+  id: number;
+  title: string;
+}
+
+export interface NewIssue {
+  title: string;
+  kind: IssueKind;
+  description?: string;
+  owner?: string | null;
+  epicId?: number | null;
+}
+
+export type IssueChanges = Partial<NewIssue>;
+
+/** An API error. `field` names the bad input; `issue` is the current issue after a conflict. */
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+    readonly field?: string,
+    readonly issue?: Issue,
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+async function send<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const res = await fetch(path, {
+    method,
+    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const data = (await res.json().catch(() => ({}))) as { error?: string; field?: string; issue?: Issue };
+  if (!res.ok)
+    throw new ApiError(res.status, data.error ?? `${path}: HTTP ${res.status}`, data.field, data.issue);
+  return data as T;
+}
+
+const getJson = <T>(path: string) => send<T>("GET", path);
 
 export const api = {
   me: () => getJson<Me>("/api/me"),
   hello: () => getJson<Hello>("/api/hello"),
   config: () => getJson<ConfigStatus>("/api/config"),
+  issues: async () => (await getJson<{ issues: Issue[] }>("/api/issues")).issues,
+  issue: (key: string) => getJson<Issue>(`/api/issues/${encodeURIComponent(key)}`),
+  createIssue: (input: NewIssue) => send<Issue>("POST", "/api/issues", input),
+  updateIssue: (key: string, version: number, changes: IssueChanges) =>
+    send<Issue>("PATCH", `/api/issues/${encodeURIComponent(key)}`, { version, ...changes }),
+  epics: async () => (await getJson<{ epics: Epic[] }>("/api/epics")).epics,
+  createEpic: (title: string) => send<Epic>("POST", "/api/epics", { title }),
   async saveTheme(theme: ThemePreference): Promise<Me> {
     const res = await fetch("/api/me/theme", {
       method: "PUT",

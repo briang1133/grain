@@ -8,6 +8,7 @@ import { configStatus, readAnalyticsRepoSettings } from "./config-status.ts";
 import { getTheme, isTheme, MIGRATIONS, runMigrations, setTheme, type SqlClient } from "@grain/db";
 import { buildHello, type DatabaseStatus, type LakebaseCheck } from "./hello.ts";
 import { BodyError, requestJson, signedInUser } from "./identity.ts";
+import { registerIssueRoutes } from "./issues-api.ts";
 
 const engines = createEngineRegistry([lakeflowEngine]);
 const analyticsRepo = readAnalyticsRepoSettings(process.env);
@@ -98,6 +99,12 @@ createApp({
           .catch((err) =>
             err instanceof BodyError ? res.status(err.status).json({ error: err.message }) : next(err),
           );
+      });
+
+      registerIssueRoutes(app, {
+        db,
+        databaseReady: () => database.state === "ready",
+        analyticsRepo: analyticsRepo.ok ? analyticsRepo.settings.repo : null,
       });
 
       app.get("/api/config", (_req, res, next) => {
