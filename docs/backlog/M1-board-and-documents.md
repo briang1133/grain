@@ -13,7 +13,7 @@ Design reference: `docs/design/` screens Board, PRD, TRD.
 - [x] TRD document: summary, acceptance criteria carried from the PRD by ID, proposed changes, verification plan, maintenance plan, open decisions, task plan. Stored as `specs/<ISSUE-ID>/trd.md`. See decision 34. Criteria are carried from the PRD's current draft; once committing exists (#18) and sign-off exists (#21) they come from the signed-off PRD.
 - [x] Editor: edit prose sections directly; drafts autosave to Lakebase; "Commit changes" writes the Markdown to a spec branch through the GitHub App; "View Markdown" shows the source. See decision 35.
 - [x] Section-level "revise with agent": send one section plus an instruction to the model and replace that section with the result as a draft. This is the only agent feature in M1 and runs in the app. See decision 36. Prose sections only; requirements and carried criteria are edited by hand.
-- [ ] Requirement coverage: parse requirement IDs from the PRD; show, per ID, where the TRD covers it; mark coverage stale when a signed-off PRD changes and reset design approval.
+- [x] Requirement coverage: parse requirement IDs from the PRD; show, per ID, where the TRD covers it; mark coverage stale when a signed-off PRD changes and reset design approval. See decision 37. Sign-offs that set the baseline are recorded by the next task.
 - [ ] Sign-off and approval records in the `gate` table, shown on the issue with who and when.
 - [ ] Audit log view on each issue.
 

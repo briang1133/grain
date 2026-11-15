@@ -6,3 +6,4 @@ export const specPath = (specsDir: string, issueKey: string, doc: "prd" | "trd" 
   `${specsDir.replace(/\/+$/, "")}/${issueKey}/${doc}.md`;
 export * from "./trd.ts";
 export * from "./revise.ts";
+export * from "./coverage.ts";

@@ -394,3 +394,102 @@ describe("revise with agent", () => {
     expect((await ask({ section: "metric", instruction: "", text: "t" })).status).toBe(400);
   });
 });
+
+const trdFor = (criteria: unknown) => ({
+  summary: "A mart.",
+  criteria,
+  changes: "- new mart [R1, R3]\n- fact excludes voids [R2]",
+  verification: "- unique key [R1]\n- reconciliation [R2]\n- spot check [R3]",
+  maintenance: "Data team.",
+  decisions: "None.",
+  tasks: "1. Build",
+  extra: [],
+});
+
+describe("requirement coverage", () => {
+  const three: Prd = {
+    ...emptyPrd(),
+    businessCase: "b",
+    users: "u",
+    metric: "m",
+    outOfScope: "o",
+    questions: "q",
+    requirements: [
+      { id: "R1", text: "One row per payer", acceptance: "no duplicates", notes: "" },
+      { id: "R2", text: "Voids excluded", acceptance: "counts match", notes: "" },
+      { id: "R3", text: "Median days", acceptance: "spot check", notes: "" },
+    ],
+  };
+  const signOff = async () => {
+    const prdView = await call("GET", "/api/issues/GR-1/prd");
+    const requirements = (prdView.body.prd as Prd).requirements.map(({ id, text, acceptance }) => ({
+      id,
+      text,
+      acceptance,
+    }));
+    for (const gate of ["prd_signoff", "approve_design"]) {
+      await dbHandle.query(
+        "insert into grain.gate (issue_id, gate_type, decision, actor_type, decided_by, snapshot) values (1, $1, 'approved', 'user', $2, $3)",
+        [gate, ANA, gate === "prd_signoff" ? JSON.stringify({ requirements }) : null],
+      );
+    }
+  };
+
+  it("shows all three requirements covered by the TRD (acceptance criterion 1)", async () => {
+    await call("PUT", "/api/issues/GR-1/prd", { version: 0, prd: three });
+    const carried = (await call("GET", "/api/issues/GR-1/trd")).body.prdRequirements;
+    await call("PUT", "/api/issues/GR-1/trd", { version: 0, trd: trdFor(carried) });
+    const res = await call("GET", "/api/issues/GR-1/coverage");
+    expect((res.body.requirements as { id: string; state: string }[]).map((r) => [r.id, r.state])).toEqual([
+      ["R1", "covered"],
+      ["R2", "covered"],
+      ["R3", "covered"],
+    ]);
+  });
+
+  it("marks coverage stale and clears design approval when a signed-off requirement changes (criterion 2)", async () => {
+    await call("PUT", "/api/issues/GR-1/prd", { version: 0, prd: three });
+    const carried = (await call("GET", "/api/issues/GR-1/trd")).body.prdRequirements;
+    await call("PUT", "/api/issues/GR-1/trd", { version: 0, trd: trdFor(carried) });
+    await signOff();
+
+    const edited = {
+      ...three,
+      requirements: three.requirements.map((r) =>
+        r.id === "R2" ? { ...r, acceptance: "counts match after exclusions" } : r,
+      ),
+    };
+    const saved = await call("PUT", "/api/issues/GR-1/prd", { version: 1, prd: edited });
+    expect(saved.body.cleared).toEqual(["approve_design", "prd_signoff"]);
+
+    const res = await call("GET", "/api/issues/GR-1/coverage");
+    expect((res.body.requirements as { id: string; state: string }[]).map((r) => [r.id, r.state])).toEqual([
+      ["R1", "covered"],
+      ["R2", "stale"],
+      ["R3", "covered"],
+    ]);
+    expect(res.body.signedOff).toMatchObject({ by: ANA });
+    const { rows } = await dbHandle.query<{ payload: Record<string, unknown> }>(
+      "select payload from grain.event where type = 'gates.cleared'",
+    );
+    expect(rows).toEqual([
+      {
+        payload: {
+          gates: ["approve_design", "prd_signoff"],
+          reason: "R2 changed after the PRD was signed off",
+          changed: ["R2"],
+        },
+      },
+    ]);
+  });
+
+  it("clears nothing when an edit leaves the signed-off requirements as they were", async () => {
+    await call("PUT", "/api/issues/GR-1/prd", { version: 0, prd: three });
+    await signOff();
+    const saved = await call("PUT", "/api/issues/GR-1/prd", {
+      version: 1,
+      prd: { ...three, businessCase: "Reworded." },
+    });
+    expect(saved.body.cleared).toEqual([]);
+  });
+});

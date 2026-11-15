@@ -4,9 +4,11 @@ import { randomBytes } from "node:crypto";
 import type { Application, NextFunction, Request, Response } from "express";
 import { ModelError, type ModelProvider } from "@grain/core";
 import {
+  changedRequirements,
   checkReviseInput,
   checkTrd,
   cleanRevision,
+  coverage,
   emptyPrd,
   emptyTrd,
   parsePrd,
@@ -26,7 +28,9 @@ import {
 } from "@grain/core/documents";
 import { issueBranch, parseIssueKey } from "@grain/core/issues";
 import {
+  clearGates,
   getDraft,
+  lastPrdSignOff,
   getIssue,
   rebaseDraft,
   recordCommit,
@@ -192,6 +196,34 @@ const trdKind: DocKind<TrdView> = {
 
 const isVersion = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
 
+/** Requirements of a document's current text, as they would be carried into the TRD. */
+const requirementsOf = (markdown: string): Criterion[] =>
+  parsePrd(markdown).prd.requirements.map(({ id, text, acceptance }) => ({ id, text, acceptance }));
+
+/**
+ * After a PRD save: if a requirement differs from the last sign-off, clear the PRD sign-off and the
+ * design approval, so both must be given again. Returns the gates cleared.
+ */
+async function clearIfRequirementsChanged(
+  deps: DocumentApiDeps,
+  issue: Issue,
+  user: string,
+  markdown: string,
+) {
+  const signOff = await lastPrdSignOff(deps.db, issue.id);
+  if (!signOff) return [];
+  const changed = changedRequirements(signOff.requirements, requirementsOf(markdown));
+  if (changed.length === 0) return [];
+  return clearGates(
+    deps.db,
+    issue.id,
+    ["prd_signoff", "approve_design"],
+    user,
+    `${changed.join(", ")} changed after the PRD was signed off`,
+    { changed },
+  );
+}
+
 export function registerDocumentRoutes(app: Application, deps: DocumentApiDeps): void {
   const route =
     (handler: (req: Request, res: Response, user: string, issue: Issue) => Promise<void>) =>
@@ -221,6 +253,24 @@ export function registerDocumentRoutes(app: Application, deps: DocumentApiDeps):
         else next(err);
       });
     };
+
+  // Requirement coverage: each PRD requirement, where the TRD covers it, and whether that is stale.
+  app.get(
+    "/api/issues/:key/coverage",
+    route(async (_req, res, _user, issue) => {
+      const prd = await resolve(deps, issue, "prd", await getDraft(deps.db, issue.id, "prd"), "");
+      const trd = await resolve(deps, issue, "trd", await getDraft(deps.db, issue.id, "trd"), "");
+      const signOff = await lastPrdSignOff(deps.db, issue.id);
+      res.json({
+        signedOff: signOff ? { by: signOff.decidedBy, at: signOff.decidedAt } : null,
+        requirements: coverage(
+          requirementsOf(prd.markdown),
+          parseTrd(trd.markdown).trd,
+          signOff?.requirements ?? null,
+        ),
+      });
+    }),
+  );
 
   for (const kind of [prdKind, trdKind] as DocKind<PrdView | TrdView>[]) {
     const path = `/api/issues/:key/${kind.type}`;
@@ -277,7 +327,10 @@ export function registerDocumentRoutes(app: Application, deps: DocumentApiDeps):
           });
           return;
         }
-        res.json(await kind.view(deps, issue, result.draft));
+        // Changing a signed-off requirement reopens the PRD and the design (decision 37).
+        const cleared =
+          kind.type === "prd" ? await clearIfRequirementsChanged(deps, issue, user, markdown) : [];
+        res.json({ ...(await kind.view(deps, issue, result.draft)), cleared });
       }),
     );
 
