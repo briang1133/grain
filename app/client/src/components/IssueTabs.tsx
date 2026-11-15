@@ -1,6 +1,6 @@
 import { NavLink } from "react-router";
 
-/** Tabs across an issue's screens. TRD and evidence arrive with their tasks. */
+/** Tabs across an issue's screens. Evidence arrives with Verify (M2). */
 export default function IssueTabs({ issueKey }: { issueKey: string }) {
   return (
     <nav className="tabs" aria-label="Issue documents">
@@ -8,6 +8,7 @@ export default function IssueTabs({ issueKey }: { issueKey: string }) {
         Issue
       </NavLink>
       <NavLink to={`/issues/${issueKey}/prd`}>PRD</NavLink>
+      <NavLink to={`/issues/${issueKey}/trd`}>TRD</NavLink>
     </nav>
   );
 }

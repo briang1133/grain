@@ -1,5 +1,5 @@
 // Small typed wrappers over Grain's own API.
-import type { Prd, PrdProblem } from "@grain/core/documents";
+import type { Criterion, Prd, PrdProblem, Trd } from "@grain/core/documents";
 import type { IssueKind, RiskTier, Stage, StageMove } from "@grain/core/issues";
 import type { ThemePreference } from "./theme.ts";
 
@@ -70,13 +70,21 @@ export interface NewIssue {
 
 export type IssueChanges = Partial<NewIssue>;
 
-export interface PrdView {
+export interface DocumentView {
   path: string;
   source: "draft" | "new";
   markdown: string;
-  prd: Prd;
   problems: PrdProblem[];
   draft: { version: number; updatedBy: string; updatedAt: string } | null;
+}
+
+export interface PrdView extends DocumentView {
+  prd: Prd;
+}
+
+export interface TrdView extends DocumentView {
+  trd: Trd;
+  prdRequirements: Criterion[];
 }
 
 export interface Moves {
@@ -139,6 +147,9 @@ export const api = {
   prd: (key: string) => getJson<PrdView>(`/api/issues/${encodeURIComponent(key)}/prd`),
   savePrd: (key: string, version: number, prd: Prd) =>
     send<PrdView>("PUT", `/api/issues/${encodeURIComponent(key)}/prd`, { version, prd }),
+  trd: (key: string) => getJson<TrdView>(`/api/issues/${encodeURIComponent(key)}/trd`),
+  saveTrd: (key: string, version: number, trd: Trd) =>
+    send<TrdView>("PUT", `/api/issues/${encodeURIComponent(key)}/trd`, { version, trd }),
   epics: async () => (await getJson<{ epics: Epic[] }>("/api/epics")).epics,
   createEpic: (title: string) => send<Epic>("POST", "/api/epics", { title }),
   async saveTheme(theme: ThemePreference): Promise<Me> {
