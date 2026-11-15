@@ -7,7 +7,7 @@ Design reference: `docs/design/` screens Board, PRD, TRD.
 ## Tasks
 
 - [x] Issues: create, edit, assign, set kind (model, metric view, dashboard, fix), group under an epic. See decision 31.
-- [ ] Board: six columns (Inbox, Requirements, Tech design, Build, Verify, Review and ship), each labelled with its ADLC stage. Cards show ID, kind, risk tier, and who has the ball (agent or person). Filters: waiting on me, epic, risk.
+- [x] Board: six columns (Inbox, Requirements, Tech design, Build, Verify, Review and ship), each labelled with its ADLC stage. Cards show ID, kind, risk tier, and who has the ball (agent or person). Filters: waiting on me, epic, risk. Until gates exist (#21) the ball is with the issue's owner; filters are kept in the URL.
 - [ ] Stage transitions with rules: an issue cannot enter Tech design without a signed-off PRD, or Build without an approved TRD where policy requires one.
 - [ ] PRD document: business case, users and decisions, metric definition, requirements with IDs and acceptance checks, out of scope, questions settled. Stored as `specs/<ISSUE-ID>/prd.md`.
 - [ ] TRD document: summary, acceptance criteria carried from the PRD by ID, proposed changes, verification plan, maintenance plan, open decisions, task plan. Stored as `specs/<ISSUE-ID>/trd.md`.

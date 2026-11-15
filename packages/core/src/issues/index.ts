@@ -53,3 +53,4 @@ export const RISK_LABELS: Record<RiskTier, string> = {
   medium: "Medium risk",
   high: "High risk",
 };
+export * from "./board.ts";
