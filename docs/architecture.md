@@ -88,7 +88,7 @@ Proposed starting point, to be refined in M1.
 |---|---|
 | `issue` | id, title, kind, stage, risk tier, owner, epic, description, analytics repo, branch, version |
 | `epic` | id, title |
-| `document_draft` | issue id, doc type (prd, trd), Markdown content, base commit, updated by, version |
+| `document_draft` | issue id, doc type (prd, trd), Markdown content, Git blob it is based on, updated by, version, last committed version and commit |
 | `requirement` | issue id, requirement id, text, acceptance check, status |
 | `coverage` | requirement id, TRD element or test, state (covered, stale, open) |
 | `agent_run` | issue id, agent, stage, job run id, status, started, finished |

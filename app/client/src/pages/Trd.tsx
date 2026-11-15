@@ -1,5 +1,11 @@
 // The TRD screen (issue #17): acceptance criteria carried from the PRD by ID, then the design.
-import { carryCriteria, TRD_PROSE_HINTS, TRD_SECTIONS, type Trd as TrdData } from "@grain/core/documents";
+import {
+  carryCriteria,
+  renderTrd,
+  TRD_PROSE_HINTS,
+  TRD_SECTIONS,
+  type Trd as TrdData,
+} from "@grain/core/documents";
 import { useParams } from "react-router";
 import { api, type TrdView } from "../api.ts";
 import {
@@ -14,7 +20,14 @@ import {
 
 export default function Trd() {
   const { key = "" } = useParams();
-  const state = useDraftDocument<TrdView, TrdData>(key, api.trd, api.saveTrd, (v) => v.trd);
+  const state = useDraftDocument<TrdView, TrdData>({
+    type: "trd",
+    key,
+    load: api.trd,
+    store: api.saveTrd,
+    pick: (v) => v.trd,
+    render: renderTrd,
+  });
   const { issue, view, doc: trd, setDoc: setTrd, problemsAt } = state;
 
   if (state.error && !view) return <LoadFailed error={state.error} />;

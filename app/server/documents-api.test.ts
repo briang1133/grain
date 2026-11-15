@@ -2,6 +2,7 @@ import type { AddressInfo } from "node:net";
 import { PGlite } from "@electric-sql/pglite";
 import { emptyPrd, type Prd } from "@grain/core/documents";
 import { createIssue, MIGRATIONS, runMigrations, type SqlClient } from "@grain/db";
+import type { SpecRepo, WriteRequest } from "@grain/github";
 import express from "express";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { registerDocumentRoutes } from "./documents-api.ts";
@@ -9,9 +10,41 @@ import { registerDocumentRoutes } from "./documents-api.ts";
 const ANA = "ana@example.com";
 let base: string;
 let close: () => void;
+let git: ReturnType<typeof memoryRepo>;
+let dbHandle: PGlite;
+
+/** The analytics repo in memory: branches, files with blob SHAs, and the commits made. */
+function memoryRepo() {
+  const branches = new Set(["main"]);
+  const files = new Map<string, { content: string; sha: string }>();
+  const commits: WriteRequest[] = [];
+  let n = 0;
+  const sha = () => (++n).toString(16).padStart(40, "0");
+  const repo: SpecRepo = {
+    async readFile(path, branch) {
+      return files.get(`${branch}:${path}`) ?? null;
+    },
+    async ensureBranch(branch) {
+      if (branches.has(branch)) return { created: false };
+      branches.add(branch);
+      for (const [k, v] of files) if (k.startsWith("main:")) files.set(k.replace("main:", `${branch}:`), v);
+      return { created: true };
+    },
+    async writeFile(request) {
+      const key = `${request.branch}:${request.path}`;
+      if ((files.get(key)?.sha ?? null) !== request.sha) return { state: "conflict" };
+      const blob = sha();
+      files.set(key, { content: request.content, sha: blob });
+      commits.push(request);
+      return { state: "committed", commitSha: sha(), blobSha: blob, commitUrl: "https://example.com/c" };
+    },
+  };
+  return { repo, branches, files, commits, sha };
+}
 
 beforeEach(async () => {
   const db = new PGlite();
+  dbHandle = db;
   const client: SqlClient = {
     query: async <T>(text: string, params?: unknown[]) => {
       if (params === undefined && text.includes(";")) {
@@ -25,7 +58,13 @@ beforeEach(async () => {
   await createIssue(client, ANA, "acme/analytics", { title: "Payer mart", kind: "model" });
   const app = express();
   app.use(express.json({ limit: "1mb" }));
-  registerDocumentRoutes(app, { db: client, databaseReady: () => true, specsDir: async () => "specs" });
+  git = memoryRepo();
+  registerDocumentRoutes(app, {
+    db: client,
+    databaseReady: () => true,
+    specsDir: async () => "specs",
+    specRepo: () => git.repo,
+  });
   const server = app.listen(0);
   await new Promise((resolve) => server.once("listening", resolve));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -144,5 +183,107 @@ describe("TRD API", () => {
     );
     expect((await call("PUT", "/api/issues/GR-1/trd", { version: 0, prd })).status).toBe(400);
     expect((await call("GET", "/api/issues/GR-1/prd")).body.source).toBe("new");
+  });
+});
+
+describe("committing documents", () => {
+  it("commits the saved draft to the issue's branch with the engineer as author, and logs it", async () => {
+    await call("PUT", "/api/issues/GR-1/prd", { version: 0, prd });
+    const committed = await call("POST", "/api/issues/GR-1/prd/commit", { version: 1 });
+    expect(committed).toMatchObject({
+      status: 200,
+      body: { commit: { branch: "grain/gr-1", uncommitted: false, lastCommit: { by: ANA } } },
+    });
+    expect(git.commits).toHaveLength(1);
+    expect(git.commits[0]).toMatchObject({
+      path: "specs/GR-1/prd.md",
+      branch: "grain/gr-1",
+      author: { email: ANA },
+      sha: null,
+    });
+    expect(git.files.get("grain/gr-1:specs/GR-1/prd.md")!.content).toContain("### R1. One row per payer");
+    expect(git.branches.has("main")).toBe(true);
+    expect([...git.files.keys()].some((k) => k.startsWith("main:"))).toBe(false);
+    const { rows } = await dbHandle.query<{ type: string }>(
+      "select type from grain.event where type = 'document.committed'",
+    );
+    expect(rows).toHaveLength(1);
+  });
+
+  it("marks later edits as uncommitted and commits them as an update to the same file", async () => {
+    await call("PUT", "/api/issues/GR-1/prd", { version: 0, prd });
+    await call("POST", "/api/issues/GR-1/prd/commit", { version: 1 });
+    const edited = await call("PUT", "/api/issues/GR-1/prd", { version: 1, prd: { ...prd, metric: "Days" } });
+    expect(edited.body).toMatchObject({ commit: { uncommitted: true } });
+    await call("POST", "/api/issues/GR-1/prd/commit", { version: 2 });
+    expect(git.commits[1]!.sha).not.toBeNull();
+    expect(git.files.get("grain/gr-1:specs/GR-1/prd.md")!.content).toContain("Days");
+  });
+
+  it("loads the committed file from Git when there is no draft", async () => {
+    git.branches.add("grain/gr-1");
+    git.files.set("grain/gr-1:specs/GR-1/prd.md", {
+      content: "## Business case\n\nFrom Git\n",
+      sha: "a".repeat(40),
+    });
+    const res = await call("GET", "/api/issues/GR-1/prd");
+    expect(res.body).toMatchObject({
+      source: "git",
+      baseBlobSha: "a".repeat(40),
+      prd: { businessCase: "From Git" },
+    });
+    const saved = await call("PUT", "/api/issues/GR-1/prd", { version: 0, base: "a".repeat(40), prd });
+    expect(saved.status).toBe(200);
+    expect((await call("POST", "/api/issues/GR-1/prd/commit", { version: 1 })).status).toBe(200);
+  });
+
+  it("never overwrites a file changed in Git since the draft began, and lets the engineer choose", async () => {
+    await call("PUT", "/api/issues/GR-1/prd", { version: 0, prd });
+    await call("POST", "/api/issues/GR-1/prd/commit", { version: 1 });
+    git.files.set("grain/gr-1:specs/GR-1/prd.md", {
+      content: "## Business case\n\nEdited on GitHub\n",
+      sha: "f".repeat(40),
+    });
+    await call("PUT", "/api/issues/GR-1/prd", { version: 1, prd: { ...prd, metric: "Mine" } });
+    const clash = await call("POST", "/api/issues/GR-1/prd/commit", { version: 2 });
+    expect(clash).toMatchObject({
+      status: 409,
+      body: { gitChanged: true, git: { markdown: expect.stringContaining("Edited on GitHub") } },
+    });
+    expect(git.files.get("grain/gr-1:specs/GR-1/prd.md")!.content).toContain("Edited on GitHub");
+
+    const kept = await call("POST", "/api/issues/GR-1/prd/rebase", { version: 2, keep: "mine" });
+    expect(kept).toMatchObject({
+      status: 200,
+      body: { baseBlobSha: "f".repeat(40), prd: { metric: "Mine" } },
+    });
+    expect((await call("POST", "/api/issues/GR-1/prd/commit", { version: 3 })).status).toBe(200);
+    expect(git.files.get("grain/gr-1:specs/GR-1/prd.md")!.content).toContain("Mine");
+  });
+
+  it("can take the Git version instead", async () => {
+    await call("PUT", "/api/issues/GR-1/prd", { version: 0, prd });
+    await call("POST", "/api/issues/GR-1/prd/commit", { version: 1 });
+    git.files.set("grain/gr-1:specs/GR-1/prd.md", {
+      content: "## Business case\n\nEdited on GitHub\n",
+      sha: "f".repeat(40),
+    });
+    const taken = await call("POST", "/api/issues/GR-1/prd/rebase", { version: 1, keep: "git" });
+    expect(taken.body).toMatchObject({
+      prd: { businessCase: "Edited on GitHub" },
+      commit: { uncommitted: true },
+    });
+  });
+
+  it("refuses to commit a stale version, nothing at all, or without a repo", async () => {
+    expect((await call("POST", "/api/issues/GR-1/prd/commit", { version: 0 })).status).toBe(409);
+    await call("PUT", "/api/issues/GR-1/prd", { version: 0, prd });
+    await call("PUT", "/api/issues/GR-1/prd", { version: 1, prd: { ...prd, metric: "x" } });
+    expect((await call("POST", "/api/issues/GR-1/prd/commit", { version: 1 })).status).toBe(409);
+    expect(git.commits).toHaveLength(0);
+  });
+
+  it("rejects a malformed base blob", async () => {
+    expect((await call("PUT", "/api/issues/GR-1/prd", { version: 0, base: "../x", prd })).status).toBe(400);
   });
 });

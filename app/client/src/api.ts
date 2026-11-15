@@ -72,11 +72,19 @@ export type IssueChanges = Partial<NewIssue>;
 
 export interface DocumentView {
   path: string;
-  source: "draft" | "new";
+  source: "draft" | "git" | "new";
   markdown: string;
   problems: PrdProblem[];
   draft: { version: number; updatedBy: string; updatedAt: string } | null;
+  baseBlobSha: string | null;
+  commit: {
+    branch: string;
+    uncommitted: boolean;
+    lastCommit: { sha: string; by: string; at: string } | null;
+  };
 }
+
+export type DocType = "prd" | "trd";
 
 export interface PrdView extends DocumentView {
   prd: Prd;
@@ -101,6 +109,8 @@ export class ApiError extends Error {
     readonly field?: string,
     readonly issue?: Issue,
     readonly current?: unknown,
+    /** After a refused commit: the document as it now is in Git. */
+    readonly git?: { markdown: string } | null,
   ) {
     super(message);
     this.name = "ApiError";
@@ -118,6 +128,7 @@ async function send<T>(method: string, path: string, body?: unknown): Promise<T>
     field?: string;
     issue?: Issue;
     current?: unknown;
+    git?: { markdown: string } | null;
   };
   if (!res.ok)
     throw new ApiError(
@@ -126,6 +137,7 @@ async function send<T>(method: string, path: string, body?: unknown): Promise<T>
       data.field,
       data.issue,
       data.current,
+      data.git,
     );
   return data as T;
 }
@@ -145,11 +157,17 @@ export const api = {
   moveIssue: (key: string, version: number, to: Stage) =>
     send<Issue>("POST", `/api/issues/${encodeURIComponent(key)}/stage`, { version, to }),
   prd: (key: string) => getJson<PrdView>(`/api/issues/${encodeURIComponent(key)}/prd`),
-  savePrd: (key: string, version: number, prd: Prd) =>
-    send<PrdView>("PUT", `/api/issues/${encodeURIComponent(key)}/prd`, { version, prd }),
+  savePrd: (key: string, version: number, prd: Prd, base: string | null) =>
+    send<PrdView>("PUT", `/api/issues/${encodeURIComponent(key)}/prd`, { version, prd, base }),
+  commitDocument: <V>(type: DocType, key: string, version: number) =>
+    send<V & { commitUrl?: string }>("POST", `/api/issues/${encodeURIComponent(key)}/${type}/commit`, {
+      version,
+    }),
+  rebaseDocument: <V>(type: DocType, key: string, version: number, keep: "git" | "mine") =>
+    send<V>("POST", `/api/issues/${encodeURIComponent(key)}/${type}/rebase`, { version, keep }),
   trd: (key: string) => getJson<TrdView>(`/api/issues/${encodeURIComponent(key)}/trd`),
-  saveTrd: (key: string, version: number, trd: Trd) =>
-    send<TrdView>("PUT", `/api/issues/${encodeURIComponent(key)}/trd`, { version, trd }),
+  saveTrd: (key: string, version: number, trd: Trd, base: string | null) =>
+    send<TrdView>("PUT", `/api/issues/${encodeURIComponent(key)}/trd`, { version, trd, base }),
   epics: async () => (await getJson<{ epics: Epic[] }>("/api/epics")).epics,
   createEpic: (title: string) => send<Epic>("POST", "/api/epics", { title }),
   async saveTheme(theme: ThemePreference): Promise<Me> {

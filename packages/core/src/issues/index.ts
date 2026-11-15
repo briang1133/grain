@@ -55,3 +55,6 @@ export const RISK_LABELS: Record<RiskTier, string> = {
 };
 export * from "./board.ts";
 export * from "./transitions.ts";
+
+/** The issue's branch in the analytics repo: specs are committed here, and later the build. */
+export const issueBranch = (key: string): string => `grain/${key.toLowerCase()}`;

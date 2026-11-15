@@ -37,7 +37,7 @@ const tables = async () =>
 
 describe("runMigrations", () => {
   it("creates the issue and event tables on a fresh database", async () => {
-    expect(await runMigrations(client, MIGRATIONS)).toEqual({ applied: [1, 2, 3, 4, 5], version: 5 });
+    expect(await runMigrations(client, MIGRATIONS)).toEqual({ applied: [1, 2, 3, 4, 5, 6], version: 6 });
     expect(await tables()).toEqual([
       "document_draft",
       "epic",
@@ -51,7 +51,7 @@ describe("runMigrations", () => {
 
   it("applies nothing the second time", async () => {
     await runMigrations(client, MIGRATIONS);
-    expect(await runMigrations(client, MIGRATIONS)).toEqual({ applied: [], version: 5 });
+    expect(await runMigrations(client, MIGRATIONS)).toEqual({ applied: [], version: 6 });
   });
 
   it("refuses to run when an applied migration was edited", async () => {

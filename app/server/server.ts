@@ -3,7 +3,7 @@
 import { createApp, lakebase, server } from "@databricks/appkit";
 import { createEngineRegistry } from "@grain/core";
 import { lakeflowEngine } from "@grain/engine-lakeflow";
-import { githubFileSource, InstallationTokens } from "@grain/github";
+import { githubFileSource, githubSpecRepo, InstallationTokens } from "@grain/github";
 import { configStatus, readAnalyticsRepoSettings } from "./config-status.ts";
 import { getTheme, isTheme, MIGRATIONS, runMigrations, setTheme, type SqlClient } from "@grain/db";
 import { buildHello, type DatabaseStatus, type LakebaseCheck } from "./hello.ts";
@@ -125,7 +125,14 @@ createApp({
         return dir;
       };
 
-      registerDocumentRoutes(app, { db, databaseReady: () => database.state === "ready", specsDir });
+      const specRepo =
+        analyticsRepo.ok && tokens ? githubSpecRepo(tokens, analyticsRepo.settings.repo) : null;
+      registerDocumentRoutes(app, {
+        db,
+        databaseReady: () => database.state === "ready",
+        specsDir,
+        specRepo: () => specRepo,
+      });
 
       app.get("/api/config", (_req, res, next) => {
         readConfig()

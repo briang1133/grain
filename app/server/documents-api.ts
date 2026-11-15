@@ -1,5 +1,5 @@
-// Spec documents API: read and save PRD (issue #16) and TRD (issue #17) drafts. Commit to Git
-// arrives in issue #18.
+// Spec documents API: PRD (issue #16) and TRD (issue #17) drafts, and committing them to the
+// issue's branch in the analytics repo (issue #18).
 import type { Application, NextFunction, Request, Response } from "express";
 import {
   checkTrd,
@@ -17,16 +17,19 @@ import {
   type PrdProblem,
   type Trd,
 } from "@grain/core/documents";
-import { parseIssueKey } from "@grain/core/issues";
+import { issueBranch, parseIssueKey } from "@grain/core/issues";
 import {
   getDraft,
   getIssue,
+  rebaseDraft,
+  recordCommit,
   saveDraft,
   type DocType,
   type Draft,
   type Issue,
   type SqlClient,
 } from "@grain/db";
+import { GitHubError, type SpecFile, type SpecRepo } from "@grain/github";
 import { BodyError, requestJson, signedInUser } from "./identity.ts";
 
 export interface DocumentApiDeps {
@@ -34,6 +37,8 @@ export interface DocumentApiDeps {
   databaseReady: () => boolean;
   /** The analytics repo's specs folder, from `.grain/grain.yml` (`paths.specs`). */
   specsDir: () => Promise<string>;
+  /** The analytics repo through the GitHub App, or null when it is not configured. */
+  specRepo: () => SpecRepo | null;
 }
 
 /** A draft is at most 200 KB of Markdown; the JSON form is a little larger. */
@@ -41,19 +46,23 @@ const MAX_BODY = 256 * 1024;
 
 type Problem = PrdProblem;
 
-interface DraftInfo {
-  version: number;
-  updatedBy: string;
-  updatedAt: string;
+export interface CommitState {
+  branch: string;
+  /** The draft has changes that are not in Git. */
+  uncommitted: boolean;
+  lastCommit: { sha: string; by: string; at: string } | null;
 }
 
 interface ViewBase {
   path: string;
-  /** Where the content came from: a saved draft, or a new empty document. */
-  source: "draft" | "new";
+  /** Where the content came from: a saved draft, the file in Git, or a new empty document. */
+  source: "draft" | "git" | "new";
   markdown: string;
   problems: Problem[];
-  draft: DraftInfo | null;
+  draft: { version: number; updatedBy: string; updatedAt: string } | null;
+  /** The Git blob the content is based on; a new draft sends it back as `base`. */
+  baseBlobSha: string | null;
+  commit: CommitState;
 }
 
 export interface PrdView extends ViewBase {
@@ -66,16 +75,62 @@ export interface TrdView extends ViewBase {
   prdRequirements: Criterion[];
 }
 
-const draftInfo = (d: Draft | null): DraftInfo | null =>
-  d ? { version: d.version, updatedBy: d.updatedBy, updatedAt: d.updatedAt } : null;
-
 const unique = (problems: Problem[]) =>
   problems.filter((p, i) => problems.findIndex((q) => q.at === p.at && q.message === p.message) === i);
+
+/** The file on the issue's branch, or null when Git is not configured or has no such file. */
+async function readGit(deps: DocumentApiDeps, issue: Issue, path: string): Promise<SpecFile | null> {
+  const repo = deps.specRepo();
+  if (!repo) return null;
+  return repo.readFile(path, issue.branch ?? issueBranch(issue.key));
+}
+
+interface Source {
+  path: string;
+  source: ViewBase["source"];
+  markdown: string;
+  baseBlobSha: string | null;
+  draft: Draft | null;
+}
+
+async function resolve(
+  deps: DocumentApiDeps,
+  issue: Issue,
+  type: DocType,
+  draft: Draft | null,
+  empty: string,
+): Promise<Source> {
+  const path = specPath(await deps.specsDir(), issue.key, type);
+  if (draft) return { path, source: "draft", markdown: draft.content, baseBlobSha: draft.baseBlobSha, draft };
+  const git = await readGit(deps, issue, path);
+  if (git) return { path, source: "git", markdown: git.content, baseBlobSha: git.sha, draft: null };
+  return { path, source: "new", markdown: empty, baseBlobSha: null, draft: null };
+}
+
+function base(issue: Issue, s: Source): Omit<ViewBase, "problems"> {
+  const d = s.draft;
+  return {
+    path: s.path,
+    source: s.source,
+    markdown: s.markdown,
+    baseBlobSha: s.baseBlobSha,
+    draft: d ? { version: d.version, updatedBy: d.updatedBy, updatedAt: d.updatedAt } : null,
+    commit: {
+      branch: issue.branch ?? issueBranch(issue.key),
+      uncommitted: Boolean(d && d.committedVersion !== d.version),
+      lastCommit:
+        d?.committedCommitSha && d.committedBy && d.committedAt
+          ? { sha: d.committedCommitSha, by: d.committedBy, at: d.committedAt }
+          : null,
+    },
+  };
+}
 
 interface DocKind<V> {
   type: DocType;
   /** The request body field holding the document. */
   field: "prd" | "trd";
+  label: string;
   read: (value: unknown) => unknown;
   render: (doc: never, key: string, title: string) => string;
   view: (deps: DocumentApiDeps, issue: Issue, draft: Draft | null) => Promise<V>;
@@ -84,49 +139,41 @@ interface DocKind<V> {
 const prdKind: DocKind<PrdView> = {
   type: "prd",
   field: "prd",
+  label: "PRD",
   read: readPrdInput,
   render: renderPrd as (doc: never, key: string, title: string) => string,
   async view(deps, issue, draft) {
-    const markdown = draft?.content ?? renderPrd(emptyPrd(), issue.key, issue.title);
-    const { prd, problems } = parsePrd(markdown);
-    return {
-      path: specPath(await deps.specsDir(), issue.key, "prd"),
-      source: draft ? "draft" : "new",
-      markdown,
-      prd,
-      problems,
-      draft: draftInfo(draft),
-    };
+    const s = await resolve(deps, issue, "prd", draft, renderPrd(emptyPrd(), issue.key, issue.title));
+    const { prd, problems } = parsePrd(s.markdown);
+    return { ...base(issue, s), prd, problems };
   },
 };
 
 const trdKind: DocKind<TrdView> = {
   type: "trd",
   field: "trd",
+  label: "TRD",
   read: readTrdInput,
   render: renderTrd as (doc: never, key: string, title: string) => string,
   async view(deps, issue, draft) {
-    const prdDraft = await getDraft(deps.db, issue.id, "prd");
-    const prdRequirements = prdDraft
-      ? parsePrd(prdDraft.content).prd.requirements.map(({ id, text, acceptance }) => ({
-          id,
-          text,
-          acceptance,
-        }))
-      : [];
-    const markdown = draft?.content ?? renderTrd(emptyTrd(), issue.key, issue.title);
-    const { trd, problems } = parseTrd(markdown);
+    const prdSource = await resolve(deps, issue, "prd", await getDraft(deps.db, issue.id, "prd"), "");
+    const prdRequirements = parsePrd(prdSource.markdown).prd.requirements.map(({ id, text, acceptance }) => ({
+      id,
+      text,
+      acceptance,
+    }));
+    const s = await resolve(deps, issue, "trd", draft, renderTrd(emptyTrd(), issue.key, issue.title));
+    const { trd, problems } = parseTrd(s.markdown);
     return {
-      path: specPath(await deps.specsDir(), issue.key, "trd"),
-      source: draft ? "draft" : "new",
-      markdown,
+      ...base(issue, s),
       trd,
       prdRequirements,
       problems: unique([...problems, ...checkTrd(trd, prdRequirements)]),
-      draft: draftInfo(draft),
     };
   },
 };
+
+const isVersion = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
 
 export function registerDocumentRoutes(app: Application, deps: DocumentApiDeps): void {
   const route =
@@ -151,12 +198,15 @@ export function registerDocumentRoutes(app: Application, deps: DocumentApiDeps):
         await handler(req, res, user, issue);
       })().catch((err: unknown) => {
         if (err instanceof BodyError) res.status(err.status).json({ error: err.message });
+        // GitHub's own response is never passed on; the message names the step and the status.
+        else if (err instanceof GitHubError) res.status(502).json({ error: err.message });
         else next(err);
       });
     };
 
   for (const kind of [prdKind, trdKind] as DocKind<PrdView | TrdView>[]) {
     const path = `/api/issues/:key/${kind.type}`;
+
     app.get(
       path,
       route(async (_req, res, _user, issue) => {
@@ -169,11 +219,20 @@ export function registerDocumentRoutes(app: Application, deps: DocumentApiDeps):
       route(async (req, res, user, issue) => {
         const body = (await requestJson(req, MAX_BODY)) as Record<string, unknown> | null;
         const version = body?.version;
-        if (typeof version !== "number" || !Number.isSafeInteger(version) || version < 0) {
+        if (!isVersion(version)) {
           res.status(400).json({
             error: "version: the draft version the edit was made against (0 for a new draft)",
             field: "version",
           });
+          return;
+        }
+        const baseSha = body?.base;
+        if (
+          baseSha !== undefined &&
+          baseSha !== null &&
+          (typeof baseSha !== "string" || !/^[0-9a-f]{40,64}$/.test(baseSha))
+        ) {
+          res.status(400).json({ error: "base: the Git blob the new draft started from", field: "base" });
           return;
         }
         let doc: unknown;
@@ -184,10 +243,114 @@ export function registerDocumentRoutes(app: Application, deps: DocumentApiDeps):
           return;
         }
         const markdown = kind.render(doc as never, issue.key, issue.title);
-        const result = await saveDraft(deps.db, user, issue.id, kind.type, version, markdown);
+        const result = await saveDraft(
+          deps.db,
+          user,
+          issue.id,
+          kind.type,
+          version,
+          markdown,
+          baseSha ?? null,
+        );
         if (result.state === "conflict") {
           res.status(409).json({
-            error: `Someone else saved this ${kind.type.toUpperCase()} since you opened it.`,
+            error: `Someone else saved this ${kind.label} since you opened it.`,
+            current: await kind.view(deps, issue, result.draft),
+          });
+          return;
+        }
+        res.json(await kind.view(deps, issue, result.draft));
+      }),
+    );
+
+    // Commit the saved draft to the issue's branch, with the signed-in engineer as author.
+    app.post(
+      `${path}/commit`,
+      route(async (req, res, user, issue) => {
+        const body = (await requestJson(req)) as { version?: unknown } | null;
+        if (!isVersion(body?.version)) {
+          res.status(400).json({ error: "version: the draft version to commit", field: "version" });
+          return;
+        }
+        const repo = deps.specRepo();
+        if (!repo) {
+          res.status(409).json({ error: "Configure the analytics repo before committing. See Setup." });
+          return;
+        }
+        const draft = await getDraft(deps.db, issue.id, kind.type);
+        if (!draft) {
+          res.status(409).json({ error: `Nothing to commit: the ${kind.label} has no saved draft.` });
+          return;
+        }
+        if (draft.version !== body.version) {
+          res.status(409).json({
+            error: `The ${kind.label} changed since you asked to commit it. Review it and commit again.`,
+            current: await kind.view(deps, issue, draft),
+          });
+          return;
+        }
+        if (draft.committedVersion === draft.version) {
+          res.json(await kind.view(deps, issue, draft));
+          return;
+        }
+        const filePath = specPath(await deps.specsDir(), issue.key, kind.type);
+        const branch = issue.branch ?? issueBranch(issue.key);
+        const { created } = await repo.ensureBranch(branch);
+        const written = await repo.writeFile({
+          path: filePath,
+          branch,
+          content: draft.content,
+          message: `${issue.key}: update the ${kind.label}\n\nCommitted from Grain.`,
+          author: { name: user, email: user },
+          sha: draft.baseBlobSha,
+        });
+        if (written.state === "conflict") {
+          const git = await repo.readFile(filePath, branch);
+          res.status(409).json({
+            error: `${filePath} changed in Git since this draft began. Choose which version to keep.`,
+            gitChanged: true,
+            git: git ? { markdown: git.content } : null,
+            current: await kind.view(deps, issue, draft),
+          });
+          return;
+        }
+        const saved = await recordCommit(deps.db, user, issue.id, kind.type, {
+          version: draft.version,
+          commitSha: written.commitSha,
+          blobSha: written.blobSha,
+          branch,
+          path: filePath,
+          branchCreated: created,
+        });
+        const fresh = (await getIssue(deps.db, issue.id)) ?? issue;
+        res.json({ ...(await kind.view(deps, fresh, saved)), commitUrl: written.commitUrl });
+      }),
+    );
+
+    // Settle a clash with Git: keep the Git file, or keep the draft and replace the Git file next commit.
+    app.post(
+      `${path}/rebase`,
+      route(async (req, res, user, issue) => {
+        const body = (await requestJson(req)) as { version?: unknown; keep?: unknown } | null;
+        if (!isVersion(body?.version) || (body.keep !== "git" && body.keep !== "mine")) {
+          res.status(400).json({ error: "version and keep (git or mine) are required" });
+          return;
+        }
+        const repo = deps.specRepo();
+        if (!repo) {
+          res.status(409).json({ error: "Configure the analytics repo first. See Setup." });
+          return;
+        }
+        const filePath = specPath(await deps.specsDir(), issue.key, kind.type);
+        const git = await repo.readFile(filePath, issue.branch ?? issueBranch(issue.key));
+        if (body.keep === "git" && !git) {
+          res.status(409).json({ error: `${filePath} is not in Git any more; keep your version instead.` });
+          return;
+        }
+        const result = await rebaseDraft(deps.db, user, issue.id, kind.type, body.version, body.keep, git);
+        if (result.state === "conflict") {
+          res.status(409).json({
+            error: `Someone else saved this ${kind.label} since you opened it.`,
             current: await kind.view(deps, issue, result.draft),
           });
           return;

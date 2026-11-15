@@ -1,40 +1,60 @@
-// Pieces shared by the PRD and TRD screens: loading and saving a draft, the save bar, the
-// conflict prompt, prose sections and the list of problems.
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+// Pieces shared by the PRD and TRD screens: loading a document, autosaving its draft, committing
+// it to the analytics repo, the save and commit bar, prose sections and the list of problems.
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
-import { api, ApiError, type DocumentView, type Issue } from "../api.ts";
+import { api, ApiError, type DocType, type DocumentView, type Issue } from "../api.ts";
 import IssueTabs from "./IssueTabs.tsx";
 
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+/** How long typing must pause before the draft is saved. */
+const AUTOSAVE_MS = 1000;
 
 export interface DraftDocument<V extends DocumentView, D> {
+  type: DocType;
   issue: Issue | null;
   view: V | null;
   doc: D | null;
   setDoc: (doc: D) => void;
+  /** The document as it will be saved and committed. */
+  markdown: string;
   dirty: boolean;
   saving: boolean;
+  committing: boolean;
   error: string | null;
+  /** Someone else saved the draft since it was loaded. */
   conflict: V | null;
-  save: (version: number) => Promise<void>;
+  /** The file changed in Git since the draft began: its Git text. */
+  gitClash: { markdown: string | null } | null;
+  overwrite: () => Promise<void>;
   takeTheirs: () => void;
+  commit: () => Promise<void>;
+  rebase: (keep: "git" | "mine") => Promise<void>;
   problemsAt: Map<string, string[]>;
 }
 
-/** Load an issue's document draft and keep the edited copy, with conflict-safe saving. */
-export function useDraftDocument<V extends DocumentView, D>(
-  key: string,
-  load: (key: string) => Promise<V>,
-  store: (key: string, version: number, doc: D) => Promise<V>,
-  pick: (view: V) => D,
-  onLoaded?: (view: V) => void,
-): DraftDocument<V, D> {
+/**
+ * Load an issue's document and keep the edited copy. Edits save themselves a moment after typing
+ * stops; nothing reaches Git until the engineer commits.
+ */
+export function useDraftDocument<V extends DocumentView, D>(options: {
+  type: DocType;
+  key: string;
+  load: (key: string) => Promise<V>;
+  store: (key: string, version: number, doc: D, base: string | null) => Promise<V>;
+  pick: (view: V) => D;
+  render: (doc: D, key: string, title: string) => string;
+  onLoaded?: (view: V) => void;
+}): DraftDocument<V, D> {
+  const { type, key, load, store, pick, render } = options;
   const [issue, setIssue] = useState<Issue | null>(null);
   const [view, setView] = useState<V | null>(null);
   const [doc, setDoc] = useState<D | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [conflict, setConflict] = useState<V | null>(null);
+  const [gitClash, setGitClash] = useState<{ markdown: string | null } | null>(null);
   const [saving, setSaving] = useState(false);
+  const [committing, setCommitting] = useState(false);
+  const latest = useRef<{ view: V | null; doc: D | null }>({ view: null, doc: null });
+  latest.current = { view, doc };
 
   useEffect(() => {
     Promise.all([api.issue(key), load(key)])
@@ -42,7 +62,7 @@ export function useDraftDocument<V extends DocumentView, D>(
         setIssue(i);
         setView(v);
         setDoc(pick(v));
-        onLoaded?.(v);
+        options.onLoaded?.(v);
       })
       .catch((err: unknown) =>
         setError(err instanceof ApiError ? err.message : "Loading the document failed."),
@@ -50,13 +70,43 @@ export function useDraftDocument<V extends DocumentView, D>(
     // Load once per issue: the callbacks are module functions and setters that never change.
   }, [key]);
 
-  const dirty = Boolean(view && doc && !same(pick(view), doc));
+  const markdown = issue && doc ? render(doc, issue.key, issue.title) : "";
+  // Compared as rendered Markdown, so spacing the file format drops never counts as a change.
+  const dirty = Boolean(view && doc && markdown !== view.markdown);
+
+  const save = useCallback(
+    async (versionOverride?: number) => {
+      const { view: v, doc: d } = latest.current;
+      if (!issue || !v || !d) return;
+      setSaving(true);
+      try {
+        const version = versionOverride ?? v.draft?.version ?? 0;
+        setView(await store(issue.key, version, d, version === 0 ? v.baseBlobSha : null));
+        setConflict(null);
+        setError(null);
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 409 && err.current) setConflict(err.current as V);
+        setError(err instanceof ApiError ? err.message : "Saving failed.");
+      } finally {
+        setSaving(false);
+      }
+    },
+    [issue, store],
+  );
+
+  // Autosave: one save at a time, a moment after the last edit, never over someone else's save.
   useEffect(() => {
-    if (!dirty) return;
+    if (!dirty || saving || conflict || gitClash) return;
+    const timer = setTimeout(() => void save(), AUTOSAVE_MS);
+    return () => clearTimeout(timer);
+  }, [markdown, dirty, saving, conflict, gitClash, save]);
+
+  useEffect(() => {
+    if (!dirty && !saving) return;
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+  }, [dirty, saving]);
 
   const problemsAt = useMemo(() => {
     const map = new Map<string, string[]>();
@@ -64,32 +114,59 @@ export function useDraftDocument<V extends DocumentView, D>(
     return map;
   }, [view]);
 
-  const save = async (version: number) => {
-    if (!issue || !doc) return;
-    setSaving(true);
+  const commit = async () => {
+    if (!issue || !view?.draft) return;
+    setCommitting(true);
     try {
-      const saved = await store(issue.key, version, doc);
-      setView(saved);
-      setDoc(pick(saved));
-      setConflict(null);
+      setView(await api.commitDocument<V>(type, issue.key, view.draft.version));
       setError(null);
     } catch (err) {
-      if (err instanceof ApiError && err.status === 409 && err.current) setConflict(err.current as V);
-      setError(err instanceof ApiError ? err.message : "Saving failed.");
+      if (err instanceof ApiError && err.status === 409 && err.git !== undefined)
+        setGitClash({ markdown: err.git?.markdown ?? null });
+      setError(err instanceof ApiError ? err.message : "Committing failed.");
     } finally {
-      setSaving(false);
+      setCommitting(false);
     }
   };
 
-  const takeTheirs = () => {
-    if (!conflict) return;
-    setView(conflict);
-    setDoc(pick(conflict));
-    setConflict(null);
-    setError(null);
+  const rebase = async (keep: "git" | "mine") => {
+    if (!issue || !view?.draft) return;
+    try {
+      const next = await api.rebaseDocument<V>(type, issue.key, view.draft.version, keep);
+      setView(next);
+      if (keep === "git") setDoc(pick(next));
+      setGitClash(null);
+      setError(null);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "That did not work.");
+    }
   };
 
-  return { issue, view, doc, setDoc, dirty, saving, error, conflict, save, takeTheirs, problemsAt };
+  return {
+    type,
+    issue,
+    view,
+    doc,
+    setDoc,
+    markdown,
+    dirty,
+    saving,
+    committing,
+    error,
+    conflict,
+    gitClash,
+    overwrite: () => save(conflict?.draft?.version ?? 0),
+    takeTheirs: () => {
+      if (!conflict) return;
+      setView(conflict);
+      setDoc(pick(conflict));
+      setConflict(null);
+      setError(null);
+    },
+    commit,
+    rebase,
+    problemsAt,
+  };
 }
 
 /** The page frame: breadcrumb, title, tabs, then the document and its side panel. */
@@ -115,7 +192,9 @@ export function DocumentPage(props: { issue: Issue; label: string; children: Rea
   );
 }
 
-/** Path, save state and the save button, then the conflict prompt or an error. */
+const when = (iso: string) => new Date(iso).toLocaleString();
+
+/** Path, save and commit state, Commit changes and View Markdown, then any prompt to settle. */
 export function DraftBar<V extends DocumentView, D>({
   state,
   name,
@@ -123,53 +202,107 @@ export function DraftBar<V extends DocumentView, D>({
   state: DraftDocument<V, D>;
   name: string;
 }) {
-  const { view, dirty, saving, conflict, error } = state;
+  const { view, dirty, saving, committing, conflict, gitClash, error } = state;
+  const [showMarkdown, setShowMarkdown] = useState(false);
   if (!view) return null;
+  const { commit } = view;
+  const saveState = saving
+    ? "Saving…"
+    : dirty
+      ? "Unsaved changes"
+      : view.draft
+        ? `Draft saved ${when(view.draft.updatedAt)}`
+        : view.source === "git"
+          ? "As committed in Git"
+          : `New ${name}`;
+  const commitState = commit.lastCommit
+    ? `${commit.uncommitted ? "Changes not committed. " : ""}Last committed to ${commit.branch} by ${commit.lastCommit.by}, ${when(commit.lastCommit.at)}.`
+    : view.source === "git"
+      ? `From ${commit.branch}.`
+      : `Not committed yet. Commits go to ${commit.branch}.`;
+  const canCommit = Boolean(view.draft && commit.uncommitted && !dirty && !saving && !conflict && !gitClash);
+
   return (
     <>
       <div className="row doc-bar">
-        <span className="mono">{view.path}</span>
-        <span className="muted small" role="status">
-          {dirty
-            ? "Unsaved changes"
-            : view.draft
-              ? `Draft saved by ${view.draft.updatedBy}, ${new Date(view.draft.updatedAt).toLocaleString()}. Not committed yet.`
-              : `New ${name}. Nothing saved yet.`}
-        </span>
-        <button
-          type="button"
-          className="button primary"
-          style={{ marginLeft: "auto" }}
-          disabled={!dirty || saving || Boolean(conflict)}
-          onClick={() => void state.save(view.draft?.version ?? 0)}
-        >
-          {saving ? "Saving…" : "Save draft"}
-        </button>
+        <div className="doc-status">
+          <span className="mono">{view.path}</span>
+          <span className="muted small" role="status" aria-live="polite">
+            {saveState}. {commitState}
+          </span>
+        </div>
+        <div className="row" style={{ marginLeft: "auto" }}>
+          <button
+            type="button"
+            className="button"
+            aria-pressed={showMarkdown}
+            onClick={() => setShowMarkdown(!showMarkdown)}
+          >
+            {showMarkdown ? "Hide Markdown" : "View Markdown"}
+          </button>
+          <button
+            type="button"
+            className="button primary"
+            disabled={!canCommit || committing}
+            onClick={() => void state.commit()}
+          >
+            {committing ? "Committing…" : "Commit changes"}
+          </button>
+        </div>
       </div>
       {conflict && (
         <div role="alert" className="conflict">
           <p>
             {conflict.draft?.updatedBy ?? "Someone"} saved this {name} after you opened it. Your changes are
-            still on screen.
+            still on screen and are not saved.
           </p>
           <div className="row">
             <button type="button" className="button" onClick={state.takeTheirs}>
               Discard mine, show theirs
             </button>
-            <button
-              type="button"
-              className="button"
-              onClick={() => void state.save(conflict.draft?.version ?? 0)}
-            >
+            <button type="button" className="button" onClick={() => void state.overwrite()}>
               Save mine over theirs
             </button>
           </div>
         </div>
       )}
-      {error && !conflict && (
+      {gitClash && (
+        <div role="alert" className="conflict">
+          <p>
+            {view.path} was changed in Git since this draft began, so nothing was committed. Choose which
+            version to keep.
+          </p>
+          {gitClash.markdown !== null && (
+            <details>
+              <summary>The version in Git</summary>
+              <pre className="mono">{gitClash.markdown}</pre>
+            </details>
+          )}
+          <div className="row">
+            {gitClash.markdown !== null && (
+              <button type="button" className="button" onClick={() => void state.rebase("git")}>
+                Use the Git version
+              </button>
+            )}
+            <button type="button" className="button" onClick={() => void state.rebase("mine")}>
+              Keep mine, replace Git on commit
+            </button>
+          </div>
+        </div>
+      )}
+      {error && !conflict && !gitClash && (
         <p role="alert" className="error">
           {error}
         </p>
+      )}
+      {showMarkdown && (
+        <section className="markdown-source" aria-label={`${name} Markdown`}>
+          <p className="muted small">
+            The file as it will be committed to <span className="mono">{view.path}</span> on{" "}
+            <span className="mono">{commit.branch}</span>.
+          </p>
+          <pre className="mono">{state.markdown}</pre>
+        </section>
       )}
     </>
   );
@@ -245,7 +378,7 @@ export function ProblemsPanel({ view, gate, ready }: { view: DocumentView; gate:
             {p.message}
           </p>
         ))}
-      <p className="small muted">Checked against the last saved draft.</p>
+      <p className="small muted">Checked against the saved draft.</p>
     </>
   );
 }
