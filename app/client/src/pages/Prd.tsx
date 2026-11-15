@@ -1,8 +1,10 @@
-// The PRD screen (issue #16): edit each section in place and save the draft to Lakebase.
+// The PRD screen (issue #16): edit each section in place; drafts save themselves to Lakebase and
+// are committed to the issue's branch on request (issue #18).
 import {
   nextRequirementId,
   PRD_PROSE_HINTS,
   PRD_SECTIONS,
+  renderPrd,
   type Prd as PrdData,
   type Requirement,
 } from "@grain/core/documents";
@@ -23,13 +25,15 @@ export default function Prd() {
   const { key = "" } = useParams();
   // IDs ever shown in this session, so a removed requirement's ID is not handed out again.
   const [seenIds, setSeenIds] = useState<string[]>([]);
-  const state = useDraftDocument<PrdView, PrdData>(
+  const state = useDraftDocument<PrdView, PrdData>({
+    type: "prd",
     key,
-    api.prd,
-    api.savePrd,
-    (v) => v.prd,
-    (v) => setSeenIds(v.prd.requirements.map((r) => r.id)),
-  );
+    load: api.prd,
+    store: api.savePrd,
+    pick: (v) => v.prd,
+    render: renderPrd,
+    onLoaded: (v) => setSeenIds(v.prd.requirements.map((r) => r.id)),
+  });
   const { issue, view, doc: prd, setDoc: setPrd, problemsAt } = state;
 
   if (state.error && !view) return <LoadFailed error={state.error} />;
