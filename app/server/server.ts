@@ -9,6 +9,7 @@ import { getTheme, isTheme, MIGRATIONS, runMigrations, setTheme, type SqlClient 
 import { buildHello, type DatabaseStatus, type LakebaseCheck } from "./hello.ts";
 import { BodyError, requestJson, signedInUser } from "./identity.ts";
 import { registerDocumentRoutes } from "./documents-api.ts";
+import { registerEventRoutes } from "./events-api.ts";
 import { registerGateRoutes } from "./gates-api.ts";
 import { registerIssueRoutes } from "./issues-api.ts";
 import { databricksModel } from "./model.ts";
@@ -145,6 +146,7 @@ createApp({
       };
       registerDocumentRoutes(app, documentDeps);
       registerGateRoutes(app, documentDeps);
+      registerEventRoutes(app, documentDeps);
 
       app.get("/api/config", (_req, res, next) => {
         readConfig()

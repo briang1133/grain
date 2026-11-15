@@ -15,7 +15,7 @@ Design reference: `docs/design/` screens Board, PRD, TRD.
 - [x] Section-level "revise with agent": send one section plus an instruction to the model and replace that section with the result as a draft. This is the only agent feature in M1 and runs in the app. See decision 36. Prose sections only; requirements and carried criteria are edited by hand.
 - [x] Requirement coverage: parse requirement IDs from the PRD; show, per ID, where the TRD covers it; mark coverage stale when a signed-off PRD changes and reset design approval. See decision 37. Sign-offs that set the baseline are recorded by the next task.
 - [x] Sign-off and approval records in the `gate` table, shown on the issue with who and when. See decision 38.
-- [ ] Audit log view on each issue.
+- [x] Audit log view on each issue. See decision 39.
 
 ## Acceptance criteria
 

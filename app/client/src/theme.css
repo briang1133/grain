@@ -908,3 +908,48 @@ textarea.prose {
 .gates-panel {
   margin-bottom: 16px;
 }
+
+.audit {
+  list-style: none;
+  margin: 12px 0;
+  padding: 0;
+}
+
+.audit li {
+  display: grid;
+  grid-template-columns: 170px minmax(0, 1fr);
+  gap: 4px 16px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.audit li:last-child {
+  border-bottom: 0;
+}
+
+.audit .actor {
+  font-weight: 600;
+}
+
+.audit .actor.agent {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent-t);
+}
+
+.audit .actor.system {
+  color: var(--muted);
+}
+
+.audit-detail {
+  margin-top: 2px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 600px) {
+  .audit li {
+    grid-template-columns: 1fr;
+  }
+}
