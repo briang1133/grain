@@ -577,3 +577,140 @@ textarea.field {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
+
+.tabs {
+  display: flex;
+  gap: 4px;
+  margin: 12px 0 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.tabs a {
+  padding: 10px 14px;
+  color: var(--muted);
+  text-decoration: none;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+}
+
+.tabs a.active {
+  color: var(--text);
+  font-weight: 600;
+  border-bottom-color: var(--accent);
+}
+
+.doc-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 16px;
+  align-items: start;
+  max-width: 1200px;
+}
+
+.doc-bar {
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.doc-section {
+  margin-top: 20px;
+}
+
+.doc-section h2,
+.doc-side h2 {
+  font-size: 15px;
+  margin: 0 0 4px;
+}
+
+.doc-section > p {
+  margin: 0 0 8px;
+}
+
+textarea.prose {
+  min-height: 88px;
+  field-sizing: content;
+  line-height: 1.5;
+}
+
+.requirements {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.requirement {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: start;
+  padding: 12px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.req-id {
+  display: inline-block;
+  padding: 4px 6px;
+  border-radius: 4px;
+  background: var(--active);
+  text-align: center;
+  font-weight: 600;
+}
+
+.req-fields {
+  display: grid;
+  gap: 6px;
+}
+
+.req-fields .field {
+  width: 100%;
+}
+
+.notes {
+  white-space: pre-wrap;
+  margin: 0;
+}
+
+.problem {
+  color: var(--human-t);
+  margin: 0;
+}
+
+.conflict {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 8px;
+  border: 1px solid var(--human);
+  background: var(--human-bg);
+  color: var(--human-t);
+}
+
+.conflict p {
+  margin: 0 0 8px;
+}
+
+.doc-side {
+  position: sticky;
+  top: 16px;
+}
+
+.ok-text {
+  color: var(--ok-t);
+}
+
+@media (max-width: 900px) {
+  .doc-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .doc-side {
+    position: static;
+  }
+
+  .requirement {
+    grid-template-columns: 1fr;
+  }
+}

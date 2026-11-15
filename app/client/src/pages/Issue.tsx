@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { api, ApiError, type Epic, type Issue as IssueData } from "../api.ts";
 import IssueFields, { type IssueDraft } from "../components/IssueFields.tsx";
+import IssueTabs from "../components/IssueTabs.tsx";
 import StageControls from "../components/StageControls.tsx";
 import { useMe } from "../useMe.ts";
 
@@ -90,6 +91,7 @@ export default function Issue() {
         {issue.epicTitle && <span className="tag">Epic: {issue.epicTitle}</span>}
       </div>
 
+      <IssueTabs issueKey={issue.key} />
       <StageControls issue={issue} onMoved={setIssue} />
 
       {draft ? (
