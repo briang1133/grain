@@ -5,8 +5,7 @@ name: Deploy
 
 on:
   push:
-    # TEMPORARY: also deploy from the scaffold branch to test this workflow before merge.
-    branches: [main, claude/m0-05-repo-scaffold]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
