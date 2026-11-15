@@ -34,6 +34,41 @@ const secretName = z
     message: "looks like a secret value; put the value in the secret scope and reference its name here",
   });
 
+/**
+ * Where dev and prod live (issue #11). They may differ by catalog, by schema, or both.
+ * Agents always build in a per-issue dev schema, `<schema_prefix>_<issue>`, never a shared one.
+ */
+const environmentsSchema = z
+  .strictObject({
+    dev: z.strictObject({
+      catalog: ucName,
+      schema_prefix: ucName.max(200).default("grain_dev"),
+    }),
+    prod: z.strictObject({
+      catalog: ucName,
+      /** Set when prod assets live in one schema, for example when dev and prod share a catalog. */
+      schema: ucName.optional(),
+    }),
+  })
+  .superRefine((env, ctx) => {
+    if (env.dev.catalog !== env.prod.catalog) return;
+    const prefix = env.dev.schema_prefix;
+    if (!env.prod.schema) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["prod", "schema"],
+        message:
+          "is required when dev and prod share a catalog, so per-issue dev schemas cannot land on prod",
+      });
+    } else if (env.prod.schema === prefix || env.prod.schema.startsWith(`${prefix}_`)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["prod", "schema"],
+        message: `must not start with the dev schema prefix "${prefix}" when dev and prod share a catalog`,
+      });
+    }
+  });
+
 export const grainConfigSchema = z.strictObject({
   platform: z.literal("databricks"),
   app_database: z
@@ -41,9 +76,8 @@ export const grainConfigSchema = z.strictObject({
     .regex(/^lakebase:\/\/[a-z][a-z0-9-]*\/[a-z][a-z0-9-]*$/, "must look like lakebase://<project>/<branch>")
     .optional(),
   analytical: z.strictObject({
-    dev_catalog: ucName,
-    prod_catalog: ucName,
     warehouse: z.string().min(1),
+    environments: environmentsSchema,
   }),
   engine: z.string().min(1),
   git: z.strictObject({
@@ -68,3 +102,4 @@ export const grainConfigSchema = z.strictObject({
 });
 
 export type GrainConfig = z.output<typeof grainConfigSchema>;
+export type Environments = GrainConfig["analytical"]["environments"];

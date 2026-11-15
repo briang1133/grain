@@ -2,9 +2,13 @@
 platform: databricks
 app_database: lakebase://grain/production
 analytical:
-  dev_catalog: dev
-  prod_catalog: prod
   warehouse: serverless-dev
+  environments:
+    dev:
+      catalog: dev                # agents build in per-issue schemas: grain_dev_<issue>
+      schema_prefix: grain_dev
+    prod:
+      catalog: prod
 engine: lakeflow
 git:
   provider: github

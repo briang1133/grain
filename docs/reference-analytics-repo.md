@@ -24,7 +24,7 @@ Read on 14 November 2026 at commit `a2bdcd0`. Re-read it before relying on these
 | Models as Lakeflow declarative pipeline SQL under `pipelines/` | Base tables are written by a Python generator; there is no declarative pipeline | Leave the generator alone. Grain-built models are new pipeline SQL that reads the generated tables, for example marts over `fact_claim` |
 | One YAML file per metric view under `metric_views/` | YAML embedded in Python | Early M3 task: move the definition to a YAML file that the job reads, through a pull request to that repo |
 | Dashboards under `dashboards/` | Under `databricks/` | Make asset paths configurable in `.grain/grain.yml` instead of moving files |
-| Separate dev and prod catalogs | One catalog, one `dev` target | Support environments that differ by schema, not only by catalog |
+| Separate dev and prod catalogs | One catalog, one `dev` target | Done in M0 (issue #11): environments may differ by schema; see `docs/config.md` |
 | A `.grain/` folder | None | M0 task: add it through a pull request to that repo |
 | Skills | Playbooks in `docs/playbooks/` | Use the playbooks as the source for the first skills and for the default quality gates |
 

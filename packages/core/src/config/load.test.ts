@@ -10,9 +10,10 @@ const example = readFileSync(path.join(repoRoot, "examples/analytics-repo/.grain
 const minimal = `
 platform: databricks
 analytical:
-  dev_catalog: dev
-  prod_catalog: prod
   warehouse: starter
+  environments:
+    dev: { catalog: dev }
+    prod: { catalog: prod }
 engine: lakeflow
 git:
   provider: github
@@ -90,9 +91,36 @@ describe("parseGrainConfig", () => {
   });
 
   it("rejects catalog names that are not plain identifiers", () => {
-    expect(issuesOf(minimal.replace("dev_catalog: dev", "dev_catalog: dev; drop table x"))[0]).toMatchObject({
-      path: "analytical.dev_catalog",
+    expect(
+      issuesOf(minimal.replace("dev: { catalog: dev }", "dev: { catalog: 'dev; drop table x' }"))[0],
+    ).toMatchObject({
+      path: "analytical.environments.dev.catalog",
     });
+  });
+
+  it("defaults the dev schema prefix", () => {
+    const result = parseGrainConfig(minimal, options);
+    expect(result.ok && result.config.analytical.environments.dev.schema_prefix).toBe("grain_dev");
+  });
+
+  it("accepts dev and prod in one catalog, told apart by schema", () => {
+    const sameCatalog = minimal.replace(
+      "    dev: { catalog: dev }\n    prod: { catalog: prod }\n",
+      "    dev: { catalog: workspace }\n    prod: { catalog: workspace, schema: dental_claims }\n",
+    );
+    expect(parseGrainConfig(sameCatalog, options).ok).toBe(true);
+  });
+
+  it("requires a prod schema when dev and prod share a catalog", () => {
+    const issues = issuesOf(minimal.replace("prod: { catalog: prod }", "prod: { catalog: dev }"));
+    expect(issues[0]).toMatchObject({ path: "analytical.environments.prod.schema" });
+  });
+
+  it("rejects a prod schema that per-issue dev schemas could collide with", () => {
+    const issues = issuesOf(
+      minimal.replace("prod: { catalog: prod }", "prod: { catalog: dev, schema: grain_dev_main }"),
+    );
+    expect(issues[0]!.message).toMatch(/must not start with the dev schema prefix/);
   });
 
   it("reports YAML syntax errors", () => {
