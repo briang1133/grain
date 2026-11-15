@@ -37,3 +37,19 @@ export async function readJsonBody(req: AsyncIterable<Buffer | string>, maxBytes
     throw new BodyError(400, "Request body is not valid JSON.");
   }
 }
+
+/**
+ * The JSON body of a request. AppKit's server already runs express.json() on every request with
+ * a JSON content type, which consumes the stream and sets req.body; read the stream only when
+ * nothing has parsed it.
+ */
+export async function requestJson(
+  req: AsyncIterable<Buffer | string> & { body?: unknown },
+  maxBytes = 1024,
+): Promise<unknown> {
+  if (req.body !== undefined) {
+    if (JSON.stringify(req.body).length > maxBytes) throw new BodyError(413, "Request body is too large.");
+    return req.body;
+  }
+  return readJsonBody(req, maxBytes);
+}
