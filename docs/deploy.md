@@ -92,11 +92,21 @@ The first run takes about two to three minutes. It:
 1. runs lint, the format check, the typecheck and the unit tests;
 2. builds the app and stages it prebuilt (decision 24);
 3. creates the Lakebase project `grain` and the app `grain` from `bundle/databricks.yml`, and gives the workspace's `users` group CAN_USE on the app;
-4. starts the app. At startup the app creates its tables in Lakebase (decision 29).
+4. starts the app. At startup the app creates its tables in Lakebase (decision 29), uploads the agent worker to its own workspace folder and creates or updates the job `grain-agent-run`, which runs as the app's service principal (decisions 19 and 44).
 
 The **Start the app with the new build** step's log ends with the app's URL.
 
-## 8. Check it
+## 8. Grant the app its data access
+
+Agents run as the app's service principal. It may create and build in one dev schema per issue and may only read prod. Grain enforces this with Unity Catalog grants, so give them once, after the first deploy, as a workspace admin:
+
+```bash
+bundle/scripts/grant-app.sh
+```
+
+It grants USE CATALOG and CREATE SCHEMA on the dev catalog, and USE SCHEMA and SELECT on the prod schema (defaults `workspace` and `workspace.dental_claims`; pass `app dev-catalog prod-catalog.schema` for others). It stops with a warning if the principal can already write to prod. If you named the secret scope or the key differently in step 3, also set `GRAIN_SECRET_SCOPE` and `GRAIN_GITHUB_APP_KEY_SECRET` as Actions variables and pass them to the deploy: the agent job reads the GitHub App key from there.
+
+## 9. Check it
 
 Open the app URL. Databricks signs you in with your workspace login. You should see the Board (empty until M1) and, under **Setup**, every row marked **Connected**:
 
@@ -127,11 +137,11 @@ Grain runs on Free Edition with these limits (`docs/findings/m0-workspace-limits
 | Setup: Analytics repo **Not configured** | One of the `GRAIN_*` variables was not set when the app was last deployed. Set it and deploy again |
 | Setup: Analytics repo **unreachable** with HTTP 401 or 404 | The key in the scope does not match the GitHub App, or the app is not installed on the analytics repo |
 | Setup: Analytics repo says `.grain/grain.yml not found` | Step 5 is not merged to the analytics repo's default branch yet |
+| Starting an agent says the runner is not available | The message names what is missing. The app logs show the job setup's error |
+| The smoke agent fails with "Could not create the dev schema" or "can write to prod" | Run step 8, or revoke the write grant it names |
 | Setup: App database **Migration failed** | Read the message; the app logs (Compute → Apps → grain → Logs) have the full error |
 | The deploy says a Lakebase project already exists (Free Edition) | See "Free Edition" above |
 
 ## Not covered yet
 
-- Agents running as jobs: arrives in M1. Jobs will run as the app's service principal, created by the app itself (decision 19).
-- Unity Catalog grants for the app's service principal on the dev and prod catalogs: arrives with the first agent that builds (M1, M2).
 - Deploying to an enterprise workspace with account-level identity: open question 19.

@@ -13,6 +13,10 @@ import { registerEventRoutes } from "./events-api.ts";
 import { registerGateRoutes } from "./gates-api.ts";
 import { registerIssueRoutes } from "./issues-api.ts";
 import { databricksModel } from "./model.ts";
+import { ensureAgentJob, readRunnerSettings, reconcileRuns, workspaceApi } from "./agent-jobs.ts";
+import { registerAgentRoutes, type RunnerState } from "./agents-api.ts";
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
 
 const engines = createEngineRegistry([lakeflowEngine]);
 const analyticsRepo = readAnalyticsRepoSettings(process.env);
@@ -25,6 +29,37 @@ const modelEndpoint = process.env.GRAIN_MODEL_ENDPOINT?.trim();
 const model = modelEndpoint
   ? databricksModel(modelEndpoint, (req) => createWorkspaceClient().request(req))
   : null;
+
+// The agent runner (issue #24): the worker files staged next to the server (scripts/stage-app.mjs).
+const workerDir = path.resolve(process.env.GRAIN_WORKER_DIR ?? "worker");
+const workspace = workspaceApi((req) => createWorkspaceClient().request(req));
+let runner: RunnerState = { state: "starting" };
+
+async function startRunner(): Promise<void> {
+  const settings = readRunnerSettings(process.env);
+  if (!settings.ok) {
+    runner = { state: "unavailable", reason: `${settings.missing.join(", ")} not set. See docs/deploy.md.` };
+    return;
+  }
+  const names = ["run.py", "worker.js"];
+  const missing = names.filter((n) => !existsSync(path.join(workerDir, n)));
+  if (missing.length > 0) {
+    runner = {
+      state: "unavailable",
+      reason: `the worker files (${missing.join(", ")}) are not in ${workerDir}.`,
+    };
+    return;
+  }
+  const files = names.map((name) => ({ name, content: readFileSync(path.join(workerDir, name)) }));
+  try {
+    const { jobId, workerDir: uploaded } = await ensureAgentJob(workspace, files, settings.settings);
+    runner = { state: "ready", jobId };
+    console.log(`[grain] agent runner ready: job ${jobId}, worker in ${uploaded}`);
+  } catch (err) {
+    runner = { state: "unavailable", reason: (err as Error).message };
+    console.error("[grain] agent runner setup failed:", err);
+  }
+}
 
 createApp({
   plugins: [server(), lakebase()],
@@ -42,6 +77,20 @@ createApp({
     } finally {
       connection.release();
     }
+
+    // Set up the agent runner's job without holding up the app, then watch for lost runs.
+    void startRunner();
+    setInterval(() => {
+      if (runner.state !== "ready" || database.state !== "ready") return;
+      const db = {
+        query: async <T>(text: string, params?: unknown[]) => ({
+          rows: (await appkit.lakebase.query(text, params)).rows as T[],
+        }),
+      };
+      reconcileRuns(db, workspace)
+        .then((lost) => lost.length > 0 && console.log(`[grain] runs lost by their job: ${lost.join(", ")}`))
+        .catch((err) => console.error("[grain] checking agent runs failed:", err));
+    }, 30_000).unref();
 
     const checkLakebase = async (): Promise<LakebaseCheck> => {
       try {
@@ -110,6 +159,13 @@ createApp({
           .catch((err) =>
             err instanceof BodyError ? res.status(err.status).json({ error: err.message }) : next(err),
           );
+      });
+
+      registerAgentRoutes(app, {
+        db,
+        databaseReady: () => database.state === "ready",
+        runner: () => runner,
+        api: workspace,
       });
 
       registerIssueRoutes(app, {
