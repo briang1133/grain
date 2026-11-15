@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { Stage } from "./index.ts";
-import { availableMoves, checkTransition, type GateType, type TransitionFacts } from "./transitions.ts";
+import {
+  availableMoves,
+  checkTransition,
+  gatesClearedBySendingBack,
+  type GateType,
+  type TransitionFacts,
+} from "./transitions.ts";
 
 const facts = (
   stage: Stage,
@@ -66,5 +72,38 @@ describe("stage transitions", () => {
       "back:inbox:true",
     ]);
     expect(availableMoves(facts("done")).every((m) => m.direction === "back")).toBe(true);
+  });
+});
+
+describe("sending work back", () => {
+  const all = new Set<GateType>(["prd_signoff", "approve_design", "accept_evidence", "approve_pull_request"]);
+
+  it("clears the gates of the target stage and every later stage", () => {
+    expect(gatesClearedBySendingBack(all, "requirements")).toEqual([
+      "prd_signoff",
+      "approve_design",
+      "accept_evidence",
+      "approve_pull_request",
+    ]);
+    expect(gatesClearedBySendingBack(all, "tech_design")).toEqual([
+      "approve_design",
+      "accept_evidence",
+      "approve_pull_request",
+    ]);
+    expect(gatesClearedBySendingBack(all, "build")).toEqual(["accept_evidence", "approve_pull_request"]);
+    expect(gatesClearedBySendingBack(all, "review")).toEqual(["approve_pull_request"]);
+  });
+
+  it("clears only gates that are approved", () => {
+    expect(gatesClearedBySendingBack(new Set(["prd_signoff"]), "tech_design")).toEqual([]);
+  });
+
+  it("says on each move back what it clears", () => {
+    const moves = availableMoves(facts("build", ["prd_signoff", "approve_design"]));
+    expect(moves.filter((m) => m.direction === "back").map((m) => [m.to, m.clears])).toEqual([
+      ["tech_design", ["approve_design"]],
+      ["requirements", ["prd_signoff", "approve_design"]],
+      ["inbox", ["prd_signoff", "approve_design"]],
+    ]);
   });
 });
