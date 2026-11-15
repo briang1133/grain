@@ -99,3 +99,45 @@ describe("issues API", () => {
     expect((await call("GET", "/api/epics")).body.epics).toHaveLength(1);
   });
 });
+
+describe("stage moves API", () => {
+  it("moves an issue and lists its moves", async () => {
+    await call("POST", "/api/issues", { title: "Mart", kind: "model" });
+    const moved = await call("POST", "/api/issues/GR-1/stage", { version: 1, to: "requirements" });
+    expect(moved).toMatchObject({ status: 200, body: { stage: "requirements", version: 2 } });
+    const moves = await call("GET", "/api/issues/GR-1/moves");
+    expect(moves.body).toMatchObject({
+      stage: "requirements",
+      moves: [
+        { to: "tech_design", direction: "forward", check: { allowed: false } },
+        { to: "inbox", direction: "back", check: { allowed: true } },
+      ],
+    });
+  });
+
+  it("returns 422 with the reasons when a rule blocks the move", async () => {
+    await call("POST", "/api/issues", { title: "Mart", kind: "model" });
+    await call("POST", "/api/issues/GR-1/stage", { version: 1, to: "requirements" });
+    const blocked = await call("POST", "/api/issues/GR-1/stage", { version: 2, to: "tech_design" });
+    expect(blocked).toMatchObject({
+      status: 422,
+      body: { reasons: ["The PRD must be signed off before tech design starts."] },
+    });
+  });
+
+  it("rejects unknown stages and stale versions", async () => {
+    await call("POST", "/api/issues", { title: "Mart", kind: "model" });
+    expect((await call("POST", "/api/issues/GR-1/stage", { version: 1, to: "shipping" })).body).toMatchObject(
+      {
+        field: "to",
+      },
+    );
+    await call("POST", "/api/issues/GR-1/stage", { version: 1, to: "requirements" });
+    expect((await call("POST", "/api/issues/GR-1/stage", { version: 1, to: "inbox" })).status).toBe(409);
+  });
+
+  it("refuses stage changes through the edit endpoint", async () => {
+    await call("POST", "/api/issues", { title: "Mart", kind: "model" });
+    expect((await call("PATCH", "/api/issues/GR-1", { version: 1, stage: "build" })).status).toBe(400);
+  });
+});

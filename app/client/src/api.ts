@@ -1,5 +1,5 @@
 // Small typed wrappers over Grain's own API.
-import type { IssueKind, RiskTier, Stage } from "@grain/core/issues";
+import type { IssueKind, RiskTier, Stage, StageMove } from "@grain/core/issues";
 import type { ThemePreference } from "./theme.ts";
 
 export interface Me {
@@ -69,6 +69,12 @@ export interface NewIssue {
 
 export type IssueChanges = Partial<NewIssue>;
 
+export interface Moves {
+  version: number;
+  stage: Stage;
+  moves: StageMove[];
+}
+
 /** An API error. `field` names the bad input; `issue` is the current issue after a conflict. */
 export class ApiError extends Error {
   constructor(
@@ -105,6 +111,9 @@ export const api = {
   createIssue: (input: NewIssue) => send<Issue>("POST", "/api/issues", input),
   updateIssue: (key: string, version: number, changes: IssueChanges) =>
     send<Issue>("PATCH", `/api/issues/${encodeURIComponent(key)}`, { version, ...changes }),
+  moves: (key: string) => getJson<Moves>(`/api/issues/${encodeURIComponent(key)}/moves`),
+  moveIssue: (key: string, version: number, to: Stage) =>
+    send<Issue>("POST", `/api/issues/${encodeURIComponent(key)}/stage`, { version, to }),
   epics: async () => (await getJson<{ epics: Epic[] }>("/api/epics")).epics,
   createEpic: (title: string) => send<Epic>("POST", "/api/epics", { title }),
   async saveTheme(theme: ThemePreference): Promise<Me> {

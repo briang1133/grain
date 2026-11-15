@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { api, ApiError, type Epic, type Issue as IssueData } from "../api.ts";
 import IssueFields, { type IssueDraft } from "../components/IssueFields.tsx";
+import StageControls from "../components/StageControls.tsx";
 import { useMe } from "../useMe.ts";
 
 const toDraft = (issue: IssueData): IssueDraft => ({
@@ -88,6 +89,8 @@ export default function Issue() {
         <span className="tag">{STAGE_LABELS[issue.stage]}</span>
         {issue.epicTitle && <span className="tag">Epic: {issue.epicTitle}</span>}
       </div>
+
+      <StageControls issue={issue} onMoved={setIssue} />
 
       {draft ? (
         <form className="panel" onSubmit={(e) => void save(e)}>

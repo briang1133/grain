@@ -509,3 +509,71 @@ textarea.field {
 .board-toolbar select.field {
   max-width: 260px;
 }
+
+.lifecycle {
+  margin-bottom: 16px;
+}
+
+.strip {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.strip li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.strip .adlc {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.strip li.past {
+  color: var(--text2);
+}
+
+.strip li.current {
+  border-color: var(--accent);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.strip li.current .adlc {
+  color: var(--accent-t);
+}
+
+.lifecycle .actions {
+  margin-top: 12px;
+}
+
+.blocked {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  color: var(--human-t);
+}
+
+.blocked li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+@media (max-width: 700px) {
+  .strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
