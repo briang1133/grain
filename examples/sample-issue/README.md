@@ -43,4 +43,4 @@ That gives the data diff a known answer: the same rows, one metric changed by an
 
 ## Before criterion 2 can be tested
 
-The mart has to be in prod first. Deploying merged models to prod is not yet a Grain task for models: M3 and M4 have deploy tasks for metric views and dashboards, but M2 has none for models. Until it is, the first mart reaches `dental_claims` by merging its pull request and deploying the reference repo's bundle, `databricks bundle deploy` from that repo. That is a manual step for the M2 end-to-end test, recorded in the M2 milestone file.
+The mart has to be in prod first. M2's task "Deploy models to prod after merge" puts it there when the first issue's pull request merges; the change issue then starts from it.

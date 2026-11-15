@@ -21,10 +21,9 @@ Design reference: `docs/design/` screens TRD (model layout) and Verify.
 - [ ] Evidence pack written to `specs/<ISSUE-ID>/evidence.md` and attached to the pull request description.
 - [ ] Reviewer agent: first review on the pull request, as comments.
 - [ ] Dev schema lifecycle: create on first build, drop when the issue closes.
+- [ ] Deploy models to prod after merge: when an issue's pull request merges, deploy its pipeline resources to the prod environment, as the deploy principal and never as the agents' identity, and record the deployment on the issue. Criterion 2 needs the sample mart in prod before its change is made. Added by the owner (decision 41).
 
 ## Acceptance criteria
-
-Criterion 2 needs the sample mart in prod before the change is made. M2 has no task that deploys merged models to prod, so for the M2 end-to-end test the first mart is deployed with the reference repo's own bundle (`examples/sample-issue/README.md`).
 
 1. Starting from a signed-off PRD for a new mart model, with no manual code, Grain produces a pull request containing pipeline SQL, tests and an evidence pack.
 2. The data diff correctly reports a deliberately introduced change to an existing model: row counts and at least one changed metric.
