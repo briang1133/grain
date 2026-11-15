@@ -86,6 +86,30 @@ export interface DocumentView {
 
 export type DocType = "prd" | "trd";
 
+export interface GateRecord {
+  gate: string;
+  decision: "approved" | "cleared";
+  actorType: "user" | "system";
+  decidedBy: string;
+  reason: string;
+  at: string;
+}
+
+export interface GateView {
+  gate: "prd_signoff" | "approve_design" | "accept_evidence" | "approve_pull_request";
+  label: string;
+  required: boolean;
+  state: "approved" | "cleared" | "none";
+  current: GateRecord | null;
+  blockers: string[];
+  changedSince: string[];
+}
+
+export interface Gates {
+  gates: GateView[];
+  history: GateRecord[];
+}
+
 export interface Coverage {
   signedOff: { by: string; at: string } | null;
   requirements: RequirementCoverage[];
@@ -168,6 +192,11 @@ export const api = {
     send<V & { commitUrl?: string }>("POST", `/api/issues/${encodeURIComponent(key)}/${type}/commit`, {
       version,
     }),
+  gates: (key: string) => getJson<Gates>(`/api/issues/${encodeURIComponent(key)}/gates`),
+  approveGate: (key: string, gate: string, reason: string) =>
+    send<Gates>("POST", `/api/issues/${encodeURIComponent(key)}/gates/${gate}/approve`, { reason }),
+  withdrawGate: (key: string, gate: string, reason: string) =>
+    send<Gates>("POST", `/api/issues/${encodeURIComponent(key)}/gates/${gate}/withdraw`, { reason }),
   coverage: (key: string) => getJson<Coverage>(`/api/issues/${encodeURIComponent(key)}/coverage`),
   reviseSection: (type: DocType, key: string, section: string, instruction: string, text: string) =>
     send<{ section: string; text: string; model: string }>(

@@ -102,7 +102,7 @@ async function readGit(deps: DocumentApiDeps, issue: Issue, path: string): Promi
   return repo.readFile(path, issue.branch ?? issueBranch(issue.key));
 }
 
-interface Source {
+export interface Source {
   path: string;
   source: ViewBase["source"];
   markdown: string;
@@ -110,7 +110,8 @@ interface Source {
   draft: Draft | null;
 }
 
-async function resolve(
+/** The document as it stands: the saved draft, else the file on the issue's branch, else empty. */
+export async function resolve(
   deps: DocumentApiDeps,
   issue: Issue,
   type: DocType,
@@ -197,7 +198,7 @@ const trdKind: DocKind<TrdView> = {
 const isVersion = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
 
 /** Requirements of a document's current text, as they would be carried into the TRD. */
-const requirementsOf = (markdown: string): Criterion[] =>
+export const requirementsOf = (markdown: string): Criterion[] =>
   parsePrd(markdown).prd.requirements.map(({ id, text, acceptance }) => ({ id, text, acceptance }));
 
 /**

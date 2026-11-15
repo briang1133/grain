@@ -844,3 +844,67 @@ textarea.prose {
 .coverage-list p {
   line-height: 1.4;
 }
+
+.gates h2 {
+  font-size: 15px;
+  margin: 0 0 8px;
+}
+
+.doc-side .gates {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line-soft);
+}
+
+.gate-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 14px;
+}
+
+.gate {
+  display: grid;
+  gap: 6px;
+}
+
+.gate-head {
+  gap: 6px 12px;
+}
+
+.gate-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--human-t);
+}
+
+.gate-state.given {
+  color: var(--ok-t);
+}
+
+.gate-who,
+.gate p {
+  margin: 0;
+}
+
+.gate-form {
+  display: grid;
+  gap: 6px;
+}
+
+.gate-history {
+  margin-top: 12px;
+}
+
+.gate-history ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  color: var(--text2);
+}
+
+.gates-panel {
+  margin-bottom: 16px;
+}

@@ -7,6 +7,7 @@ import {
   type Trd as TrdData,
 } from "@grain/core/documents";
 import { useParams } from "react-router";
+import GatesPanel from "../components/GatesPanel.tsx";
 import { api, type TrdView } from "../api.ts";
 import {
   DocumentPage,
@@ -47,6 +48,11 @@ export default function Trd() {
             view={view}
             gate="design approval"
             ready="Every section is filled in and the criteria match the PRD."
+          />
+          <GatesPanel
+            issueKey={issue.key}
+            only={["approve_design"]}
+            refresh={view.draft ? `${view.draft.version}:${view.commit.lastCommit?.sha}` : view.source}
           />
           <CoveragePanel issueKey={issue.key} version={view.draft?.version} showTrdLink={false} />
         </>

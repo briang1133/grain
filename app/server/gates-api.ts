@@ -1,0 +1,224 @@
+// Sign-offs and approvals (issue #21). A person gives or withdraws a gate; each decision is kept in
+// grain.gate with what was approved and goes to the audit log. Stage rules (#15) and coverage
+// (#20) read these records.
+import type { Application, NextFunction, Request, Response } from "express";
+import { changedRequirements, checkPrd, checkTrd, coverage, parsePrd, parseTrd } from "@grain/core/documents";
+import {
+  DEFAULT_POLICY_GATES,
+  GATE_LABELS,
+  GATE_TYPES,
+  isGateType,
+  parseIssueKey,
+  type GateType,
+} from "@grain/core/issues";
+import {
+  approveGate,
+  approvedGates,
+  clearGates,
+  gateHistory,
+  getDraft,
+  getIssue,
+  lastPrdSignOff,
+  type GateRecord,
+  type Issue,
+} from "@grain/db";
+import { requirementsOf, resolve, type DocumentApiDeps, type Source } from "./documents-api.ts";
+import { BodyError, requestJson, signedInUser } from "./identity.ts";
+
+export interface GateView {
+  gate: GateType;
+  label: string;
+  /** Whether policy requires a person to give this gate for the issue's risk tier. */
+  required: boolean;
+  state: "approved" | "cleared" | "none";
+  /** The newest decision on this gate. */
+  current: GateRecord | null;
+  /** What must happen before the gate can be given. Empty when it can be given now. */
+  blockers: string[];
+  /** For a given PRD sign-off: requirements changed since, so it can be signed off again. */
+  changedSince: string[];
+}
+
+const MAX_REASON = 500;
+
+/** Content problems, then whether the document is committed: the version approved must be in Git. */
+function documentBlockers(name: string, source: Source, errors: string[]): string[] {
+  if (source.source === "new") return [`Write the ${name} first.`];
+  const blockers = errors.slice(0, 5);
+  if (errors.length > 5) blockers.push(`and ${errors.length - 5} more problems in the ${name}`);
+  const d = source.draft;
+  if (d && d.committedVersion !== d.version)
+    blockers.push(`Commit the ${name} first, so the version approved is in Git.`);
+  return blockers;
+}
+
+/** What a gate's record keeps about the document approved. */
+const committed = (source: Source) => ({
+  path: source.path,
+  commit: source.draft?.committedCommitSha ?? null,
+  blob: source.draft?.baseBlobSha ?? source.baseBlobSha,
+});
+
+interface Assessment {
+  views: GateView[];
+  prd: Source;
+  trd: Source;
+}
+
+async function assess(deps: DocumentApiDeps, issue: Issue): Promise<Assessment> {
+  const prd = await resolve(deps, issue, "prd", await getDraft(deps.db, issue.id, "prd"), "");
+  const trd = await resolve(deps, issue, "trd", await getDraft(deps.db, issue.id, "trd"), "");
+  const approved = await approvedGates(deps.db, issue.id);
+  const history = await gateHistory(deps.db, issue.id);
+  const requirements = requirementsOf(prd.markdown);
+  const signOff = await lastPrdSignOff(deps.db, issue.id);
+  const policy = DEFAULT_POLICY_GATES[issue.riskTier];
+
+  const blockersFor = (gate: GateType): string[] => {
+    if (gate === "prd_signoff") {
+      const errors = checkPrd(parsePrd(prd.markdown).prd)
+        .filter((p) => p.severity === "error")
+        .map((p) => p.message);
+      return documentBlockers("PRD", prd, errors);
+    }
+    if (gate === "approve_design") {
+      const blockers: string[] = [];
+      if (!approved.has("prd_signoff")) blockers.push("Sign off the PRD first.");
+      const parsed = parseTrd(trd.markdown).trd;
+      const errors = checkTrd(parsed, requirements)
+        .filter((p) => p.severity === "error")
+        .map((p) => p.message);
+      blockers.push(...documentBlockers("TRD", trd, errors));
+      for (const r of coverage(requirements, parsed, signOff?.requirements ?? null)) {
+        if (r.state === "open") blockers.push(`${r.id} is not covered by the TRD.`);
+        if (r.state === "decision") blockers.push(`${r.id} has an open decision in the TRD.`);
+        if (r.state === "stale") blockers.push(`${r.id} is stale: ${r.staleReasons.join(" ")}`);
+      }
+      return [...new Set(blockers)];
+    }
+    return ["Arrives with Verify and pull requests in M2."];
+  };
+
+  const changedSince = signOff ? changedRequirements(signOff.requirements, requirements) : [];
+  const views = GATE_TYPES.map((gate): GateView => {
+    const current = history.find((h) => h.gate === gate) ?? null;
+    const given = current?.decision === "approved";
+    const again = gate === "prd_signoff" && given ? changedSince : [];
+    return {
+      gate,
+      label: GATE_LABELS[gate],
+      required: gate === "prd_signoff" || policy.includes(gate),
+      state: current ? current.decision : "none",
+      current,
+      blockers: given && again.length === 0 ? [] : blockersFor(gate),
+      changedSince: again,
+    };
+  });
+  return { views, prd, trd };
+}
+
+const gateParam = (req: Request, res: Response): GateType | null => {
+  const gate = String(req.params.gate ?? "");
+  if (!isGateType(gate)) {
+    res.status(404).json({ error: "No such gate." });
+    return null;
+  }
+  return gate;
+};
+
+const reasonOf = (body: unknown, required: boolean): string | null => {
+  const reason = (body as { reason?: unknown } | null)?.reason ?? "";
+  if (typeof reason !== "string" || reason.length > MAX_REASON) return null;
+  if (required && !reason.trim()) return null;
+  return reason.trim();
+};
+
+export function registerGateRoutes(app: Application, deps: DocumentApiDeps): void {
+  const route =
+    (handler: (req: Request, res: Response, user: string, issue: Issue) => Promise<void>) =>
+    (req: Request, res: Response, next: NextFunction): void => {
+      const user = signedInUser(req.headers);
+      if (!user) {
+        res.status(401).json({ error: "Not signed in through the workspace." });
+        return;
+      }
+      if (!deps.databaseReady()) {
+        res.status(503).json({ error: "The app database is not ready. Setup shows why." });
+        return;
+      }
+      const id = parseIssueKey(String(req.params.key ?? ""));
+      (async () => {
+        const issue = id === null ? null : await getIssue(deps.db, id);
+        if (!issue) {
+          res.status(404).json({ error: "No such issue." });
+          return;
+        }
+        await handler(req, res, user, issue);
+      })().catch((err: unknown) => {
+        if (err instanceof BodyError) res.status(err.status).json({ error: err.message });
+        else next(err);
+      });
+    };
+
+  app.get(
+    "/api/issues/:key/gates",
+    route(async (_req, res, _user, issue) => {
+      res.json({ gates: (await assess(deps, issue)).views, history: await gateHistory(deps.db, issue.id) });
+    }),
+  );
+
+  app.post(
+    "/api/issues/:key/gates/:gate/approve",
+    route(async (req, res, user, issue) => {
+      const gate = gateParam(req, res);
+      if (!gate) return;
+      const reason = reasonOf(await requestJson(req), false);
+      if (reason === null) {
+        res
+          .status(400)
+          .json({ error: `reason: optional text of at most ${MAX_REASON} characters`, field: "reason" });
+        return;
+      }
+      const { views, prd, trd } = await assess(deps, issue);
+      const view = views.find((v) => v.gate === gate)!;
+      const again = view.state === "approved" && view.changedSince.length > 0;
+      if (view.state === "approved" && !again) {
+        res.status(409).json({ error: `${view.label} is already given.` });
+        return;
+      }
+      if (view.blockers.length > 0) {
+        res.status(422).json({ error: `${view.label} cannot be given yet.`, blockers: view.blockers });
+        return;
+      }
+      const snapshot =
+        gate === "prd_signoff"
+          ? { ...committed(prd), requirements: requirementsOf(prd.markdown), required: view.required }
+          : { ...committed(trd), required: view.required };
+      await approveGate(deps.db, issue.id, gate, user, reason, snapshot, again);
+      res.json({ gates: (await assess(deps, issue)).views, history: await gateHistory(deps.db, issue.id) });
+    }),
+  );
+
+  app.post(
+    "/api/issues/:key/gates/:gate/withdraw",
+    route(async (req, res, user, issue) => {
+      const gate = gateParam(req, res);
+      if (!gate) return;
+      const reason = reasonOf(await requestJson(req), true);
+      if (reason === null) {
+        res
+          .status(400)
+          .json({ error: `reason: say why, in at most ${MAX_REASON} characters`, field: "reason" });
+        return;
+      }
+      const cleared = await clearGates(deps.db, issue.id, [gate], user, reason);
+      if (cleared.length === 0) {
+        res
+          .status(409)
+          .json({ error: `${GATE_LABELS[gate]} is not given, so there is nothing to withdraw.` });
+        return;
+      }
+      res.json({ gates: (await assess(deps, issue)).views, history: await gateHistory(deps.db, issue.id) });
+    }),
+  );
+}
