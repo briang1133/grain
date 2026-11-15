@@ -38,6 +38,7 @@ Not in the MVP: dbt, Snowflake and Dynamic Tables, the Production (operate and o
 | `worker/` | The agent runner that executes as a Lakeflow job |
 | `engines/` | One folder per transformation engine; the MVP has `lakeflow` |
 | `packages/core/` | Code shared by the app, the worker and the engines: the engine interface and the `.grain/grain.yml` schema |
+| `packages/db/` | Lakebase migrations and the runner the app uses at startup |
 | `packages/github/` | The GitHub App client: installation tokens and reading files from the analytics repo |
 | `bundle/` | The bundle that declares the app and the Lakebase project |
 | `scripts/` | Build helpers, such as staging the app for deployment |
