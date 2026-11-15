@@ -48,9 +48,10 @@ These feed `docs/deploy.md` (issue #12).
 3. Generate an OAuth secret for it, and copy the secret immediately: it is shown once.
 4. In GitHub, add the Actions secrets `DATABRICKS_CLIENT_ID` (the principal's application ID, not its numeric ID) and `DATABRICKS_CLIENT_SECRET`, and `DATABRICKS_HOST` as a variable or a secret.
 5. Free Edition only: make sure the account has no other Lakebase project, because the limit is one per account.
-6. Push to the deploy branch, or run the workflow.
-7. Give the people who will use Grain `CAN_USE` on the app. The spike did not declare app permissions; the real bundle should, for example for the `users` group.
-8. Free Edition only: restart the app after its 24-hour auto-stop (open question 16 in `docs/findings/m0-workspace-limits.md`).
+6. Grant the deploy service principal MANAGE on the secret scope, so the bundle can attach the GitHub App key to the app (decision 27): `databricks secrets put-acl grain <deploy-principal-application-id> MANAGE`.
+7. Push to the deploy branch, or run the workflow.
+8. Give the people who will use Grain `CAN_USE` on the app. The spike did not declare app permissions; the real bundle should, for example for the `users` group.
+9. Free Edition only: restart the app after its 24-hour auto-stop (open question 16 in `docs/findings/m0-workspace-limits.md`).
 
 ## Docs differences
 
