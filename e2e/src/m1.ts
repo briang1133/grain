@@ -47,6 +47,21 @@ const api = async <T>(
   if (!res.ok()) throw new Error(`${method} ${path}: HTTP ${res.status()} ${await res.text()}`);
   return (await res.json()) as T;
 };
+/**
+ * Make sure the app knows who we are. After the app restarts, or when its session cookie expires,
+ * its API answers 401; loading a page usually signs back in silently through the workspace.
+ */
+async function ensureSignedIn(page: Page): Promise<void> {
+  const me = () => page.request.get(url("/api/me"), { failOnStatusCode: false }).catch(() => null);
+  if ((await me())?.ok()) return;
+  await page.goto(env.appUrl);
+  await page.waitForLoadState("networkidle").catch(() => undefined);
+  if ((await me())?.ok()) return;
+  throw new Error(
+    "The app no longer accepts the saved session. Run `npm run e2e:login` again, then re-run the test.",
+  );
+}
+
 const draftSaved = (page: Page) => page.waitForSelector("text=/Draft saved/", { timeout: 15_000 });
 const tab = async (page: Page, name: string) => {
   await page.click(`nav.tabs >> text=${name}`);
@@ -308,7 +323,16 @@ async function checkRestart(page: Page, drafts: { key: string; draftText: string
   }
   const deadline = Date.now() + 10 * 60_000;
   for (;;) {
-    const res = await page.request.get(url("/api/hello"), { failOnStatusCode: false }).catch(() => null);
+    let res = await page.request.get(url("/api/hello"), { failOnStatusCode: false }).catch(() => null);
+    if (res?.status() === 401) {
+      try {
+        await ensureSignedIn(page);
+      } catch (err) {
+        record("4. Drafts survive a restart", false, `after the restart: ${(err as Error).message}`);
+        return;
+      }
+      res = await page.request.get(url("/api/hello"), { failOnStatusCode: false }).catch(() => null);
+    }
     if (res?.ok() && ((await res.json()) as { database?: { state?: string } }).database?.state === "ready")
       break;
     if (Date.now() > deadline) {
@@ -363,6 +387,7 @@ async function main() {
   page.setDefaultTimeout(30_000);
   let originalTheme: string | null = null;
   try {
+    await ensureSignedIn(page);
     const me = await api<{ email: string; theme: string }>(page, "GET", "/api/me");
     originalTheme = me.theme;
     const config = await api<{ state: string; repo?: string }>(page, "GET", "/api/config");
