@@ -30,7 +30,7 @@ Confirmed in M0 (issue #4; decisions 21 to 23):
 - `app/` is one AppKit package: `app/server/` (API, Express routes added with `server.extend()`) and `app/client/` (React). `worker/` is the agent runner that executes as a Lakeflow job; it is TypeScript and brings its own Node (see `docs/findings/m0-04-stack.md`). `engines/` holds one folder per transformation engine. `bundle/` is the bundle that declares the app, the Lakebase project and the jobs.
 - Shared code lives in `packages/` (for example `packages/core/`, which holds the engine interface). The app is deployed prebuilt with these packages compiled in (decision 24); run `npm run check` before every pull request.
 - Engines are plug-ins behind one interface (see `docs/architecture.md`). The MVP ships one engine, Lakeflow pipelines. Do not add dbt or Snowflake code paths; leave the interface ready for them.
-- The model provider sits behind an interface too. Which provider to use is an open question.
+- The model provider sits behind an interface too (`ModelProvider` in `packages/core`). Agents use Databricks-hosted Foundation Model API endpoints (decision 36).
 
 ## Testing
 

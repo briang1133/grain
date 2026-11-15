@@ -757,3 +757,39 @@ textarea.prose {
 .conflict details {
   margin-bottom: 8px;
 }
+
+.revise {
+  margin-top: 6px;
+  display: grid;
+  gap: 6px;
+}
+
+.revise-input {
+  flex: 1 1 280px;
+}
+
+.link-button {
+  justify-self: start;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--accent-t);
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.button.agent {
+  border-color: var(--accent);
+  color: var(--accent-t);
+}
+
+.agent-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--accent-t);
+}

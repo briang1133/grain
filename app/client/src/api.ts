@@ -163,6 +163,12 @@ export const api = {
     send<V & { commitUrl?: string }>("POST", `/api/issues/${encodeURIComponent(key)}/${type}/commit`, {
       version,
     }),
+  reviseSection: (type: DocType, key: string, section: string, instruction: string, text: string) =>
+    send<{ section: string; text: string; model: string }>(
+      "POST",
+      `/api/issues/${encodeURIComponent(key)}/${type}/revise`,
+      { section, instruction, text },
+    ),
   rebaseDocument: <V>(type: DocType, key: string, version: number, keep: "git" | "mine") =>
     send<V>("POST", `/api/issues/${encodeURIComponent(key)}/${type}/rebase`, { version, keep }),
   trd: (key: string) => getJson<TrdView>(`/api/issues/${encodeURIComponent(key)}/trd`),

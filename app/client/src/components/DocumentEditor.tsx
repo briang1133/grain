@@ -28,6 +28,8 @@ export interface DraftDocument<V extends DocumentView, D> {
   takeTheirs: () => void;
   commit: () => Promise<void>;
   rebase: (keep: "git" | "mine") => Promise<void>;
+  /** Ask the agent to revise one prose section; resolves to the revised text. */
+  revise: (section: string, instruction: string, text: string) => Promise<string>;
   problemsAt: Map<string, string[]>;
 }
 
@@ -165,6 +167,10 @@ export function useDraftDocument<V extends DocumentView, D>(options: {
     },
     commit,
     rebase,
+    revise: async (section, instruction, text) => {
+      if (!issue) throw new Error("The issue is not loaded.");
+      return (await api.reviseSection(type, issue.key, section, instruction, text)).text;
+    },
     problemsAt,
   };
 }
@@ -315,8 +321,34 @@ export function ProseSection(props: {
   value: string;
   problems?: string[];
   onChange: (value: string) => void;
+  /** Revise this section with the agent; resolves to the revised text. */
+  onRevise?: (instruction: string, text: string) => Promise<string>;
 }) {
-  const { id, heading, hint, value } = props;
+  const { id, heading, hint, value, onRevise } = props;
+  const [asking, setAsking] = useState(false);
+  const [instruction, setInstruction] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [reviseError, setReviseError] = useState<string | null>(null);
+  // The text before the agent's revision, so the engineer can undo it.
+  const [before, setBefore] = useState<string | null>(null);
+
+  const revise = async () => {
+    if (!onRevise || !instruction.trim()) return;
+    setBusy(true);
+    setReviseError(null);
+    try {
+      const revised = await onRevise(instruction, value);
+      setBefore(value);
+      props.onChange(revised);
+      setAsking(false);
+      setInstruction("");
+    } catch (err) {
+      setReviseError(err instanceof Error ? err.message : "The agent could not revise this section.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <section className="doc-section" aria-labelledby={`sec-${id}`}>
       <h2 id={`sec-${id}`}>
@@ -331,8 +363,76 @@ export function ProseSection(props: {
         rows={4}
         aria-describedby={`hint-${id}`}
         value={value}
-        onChange={(e) => props.onChange(e.target.value)}
+        readOnly={busy}
+        onChange={(e) => {
+          setBefore(null);
+          props.onChange(e.target.value);
+        }}
       />
+      {onRevise && (
+        <div className="revise">
+          {before !== null && !asking && (
+            <p className="agent-note small" role="status">
+              <span className="dot agent" aria-hidden="true" /> Revised by the agent. It is a draft: read it
+              before you commit.{" "}
+              <button
+                type="button"
+                className="link-button"
+                onClick={() => {
+                  props.onChange(before);
+                  setBefore(null);
+                }}
+              >
+                Undo
+              </button>
+            </p>
+          )}
+          {asking ? (
+            <div className="row">
+              <label className="sr-only" htmlFor={`revise-${id}`}>
+                Tell the agent what to change in {heading}
+              </label>
+              <input
+                id={`revise-${id}`}
+                className="field revise-input"
+                placeholder="Tell the agent what to change in this section"
+                maxLength={1000}
+                value={instruction}
+                disabled={busy}
+                autoFocus
+                onChange={(e) => setInstruction(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    void revise();
+                  }
+                  if (e.key === "Escape") setAsking(false);
+                }}
+              />
+              <button
+                type="button"
+                className="button agent"
+                disabled={busy || !instruction.trim()}
+                onClick={() => void revise()}
+              >
+                {busy ? "The agent is revising…" : "Revise"}
+              </button>
+              <button type="button" className="button" disabled={busy} onClick={() => setAsking(false)}>
+                Cancel
+              </button>
+            </div>
+          ) : (
+            <button type="button" className="link-button small" onClick={() => setAsking(true)}>
+              Revise with agent
+            </button>
+          )}
+          {reviseError && (
+            <p role="alert" className="error small">
+              {reviseError}
+            </p>
+          )}
+        </div>
+      )}
     </section>
   );
 }

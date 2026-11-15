@@ -4,3 +4,4 @@ export * from "./runner.ts";
 export * from "./issues.ts";
 export * from "./stages.ts";
 export * from "./documents.ts";
+export * from "./events.ts";

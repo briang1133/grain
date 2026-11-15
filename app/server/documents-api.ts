@@ -1,8 +1,12 @@
-// Spec documents API: PRD (issue #16) and TRD (issue #17) drafts, and committing them to the
-// issue's branch in the analytics repo (issue #18).
+// Spec documents API: PRD (issue #16) and TRD (issue #17) drafts, committing them to the issue's
+// branch in the analytics repo (issue #18), and revising one section with the model (issue #19).
+import { randomBytes } from "node:crypto";
 import type { Application, NextFunction, Request, Response } from "express";
+import { ModelError, type ModelProvider } from "@grain/core";
 import {
+  checkReviseInput,
   checkTrd,
+  cleanRevision,
   emptyPrd,
   emptyTrd,
   parsePrd,
@@ -11,7 +15,10 @@ import {
   readTrdInput,
   renderPrd,
   renderTrd,
+  revisePrompt,
+  PRD_SECTIONS,
   specPath,
+  TRD_SECTIONS,
   type Criterion,
   type Prd,
   type PrdProblem,
@@ -23,6 +30,7 @@ import {
   getIssue,
   rebaseDraft,
   recordCommit,
+  recordEvent,
   saveDraft,
   type DocType,
   type Draft,
@@ -39,7 +47,12 @@ export interface DocumentApiDeps {
   specsDir: () => Promise<string>;
   /** The analytics repo through the GitHub App, or null when it is not configured. */
   specRepo: () => SpecRepo | null;
+  /** The model that revises sections, or null when none is configured. */
+  model: () => ModelProvider | null;
 }
+
+/** The agent's name in the audit log. */
+export const REVISE_AGENT = "revise-agent";
 
 /** A draft is at most 200 KB of Markdown; the JSON form is a little larger. */
 const MAX_BODY = 256 * 1024;
@@ -131,6 +144,8 @@ interface DocKind<V> {
   /** The request body field holding the document. */
   field: "prd" | "trd";
   label: string;
+  /** Prose sections the agent may revise, by key, with their headings. */
+  prose: Map<string, string>;
   read: (value: unknown) => unknown;
   render: (doc: never, key: string, title: string) => string;
   view: (deps: DocumentApiDeps, issue: Issue, draft: Draft | null) => Promise<V>;
@@ -140,6 +155,7 @@ const prdKind: DocKind<PrdView> = {
   type: "prd",
   field: "prd",
   label: "PRD",
+  prose: new Map(PRD_SECTIONS.filter((x) => x.key !== "requirements").map((x) => [x.key, x.heading])),
   read: readPrdInput,
   render: renderPrd as (doc: never, key: string, title: string) => string,
   async view(deps, issue, draft) {
@@ -153,6 +169,7 @@ const trdKind: DocKind<TrdView> = {
   type: "trd",
   field: "trd",
   label: "TRD",
+  prose: new Map(TRD_SECTIONS.filter((x) => x.key !== "criteria").map((x) => [x.key, x.heading])),
   read: readTrdInput,
   render: renderTrd as (doc: never, key: string, title: string) => string,
   async view(deps, issue, draft) {
@@ -199,7 +216,8 @@ export function registerDocumentRoutes(app: Application, deps: DocumentApiDeps):
       })().catch((err: unknown) => {
         if (err instanceof BodyError) res.status(err.status).json({ error: err.message });
         // GitHub's own response is never passed on; the message names the step and the status.
-        else if (err instanceof GitHubError) res.status(502).json({ error: err.message });
+        else if (err instanceof GitHubError || err instanceof ModelError)
+          res.status(502).json({ error: err.message });
         else next(err);
       });
     };
@@ -324,6 +342,68 @@ export function registerDocumentRoutes(app: Application, deps: DocumentApiDeps):
         });
         const fresh = (await getIssue(deps.db, issue.id)) ?? issue;
         res.json({ ...(await kind.view(deps, fresh, saved)), commitUrl: written.commitUrl });
+      }),
+    );
+
+    // Revise one prose section with the model. The result goes back to the editor, which puts it in
+    // the section as a draft; nothing is saved or committed here.
+    app.post(
+      `${path}/revise`,
+      route(async (req, res, user, issue) => {
+        const body = (await requestJson(req, 64 * 1024)) as Record<string, unknown> | null;
+        const section = typeof body?.section === "string" ? body.section : "";
+        const heading = kind.prose.get(section);
+        if (!heading) {
+          res
+            .status(400)
+            .json({ error: `section: one of ${[...kind.prose.keys()].join(", ")}`, field: "section" });
+          return;
+        }
+        const problem = checkReviseInput({ instruction: body?.instruction, text: body?.text });
+        if (problem) {
+          res.status(400).json({ error: problem });
+          return;
+        }
+        const model = deps.model();
+        if (!model) {
+          res.status(409).json({ error: "No model is configured for Grain. See Setup." });
+          return;
+        }
+        const instruction = String(body!.instruction).trim();
+        const text = String(body!.text);
+        const audit = {
+          doc: kind.type,
+          section,
+          instruction,
+          requested_by: user,
+          model: model.id,
+          chars_before: text.length,
+        };
+        const prompt = revisePrompt(
+          { document: kind.label, heading, instruction, text },
+          randomBytes(6).toString("hex"),
+        );
+        let revised: string;
+        try {
+          revised = cleanRevision((await model.complete(prompt)).text, heading);
+        } catch (err) {
+          await recordEvent(deps.db, {
+            issueId: issue.id,
+            actorType: "agent",
+            actor: REVISE_AGENT,
+            type: "agent.revise_failed",
+            payload: { ...audit, error: (err as Error).message },
+          });
+          throw err;
+        }
+        await recordEvent(deps.db, {
+          issueId: issue.id,
+          actorType: "agent",
+          actor: REVISE_AGENT,
+          type: "agent.revised_section",
+          payload: { ...audit, chars_after: revised.length },
+        });
+        res.json({ section, text: revised, model: model.id });
       }),
     );
 

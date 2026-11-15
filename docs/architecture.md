@@ -11,7 +11,8 @@ Written 14 November 2026. Items marked "proposed" have not been confirmed by a s
 | Stage runs | Lakeflow jobs | One job run per agent stage: design, build, test, data diff, review |
 | Analytical data | Unity Catalog | Per-issue dev schemas; prod catalog read-only to agents; lineage for risk scoring |
 | Compute for SQL | SQL warehouse | Builds, tests, data diffs, user queries from the Verify page |
-| Key store | Databricks secret scope | GitHub App key, model provider key |
+| Key store | Databricks secret scope | GitHub App key |
+| Model | Foundation Model API serving endpoint | Section revisions in M1, agents later; queried as the app's service principal (decision 36) |
 | Git | GitHub App | Branches, commits from the editor, pull requests, CI status |
 | Deployment | Databricks Asset Bundle + GitHub Actions | Declares the app, database and jobs; deploys on merge |
 

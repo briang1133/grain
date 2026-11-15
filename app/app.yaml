@@ -7,3 +7,6 @@ env:
   # The GitHub App's private key, from the secret scope through the app's secret resource.
   - name: GITHUB_APP_PRIVATE_KEY
     valueFrom: github-app-key
+  # The serving endpoint's name, from the app's model resource (decision 36).
+  - name: GRAIN_MODEL_ENDPOINT
+    valueFrom: model

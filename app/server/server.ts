@@ -1,6 +1,6 @@
 // Grain server entry. AppKit serves the React client and the API; routes are added with
 // server.extend().
-import { createApp, lakebase, server } from "@databricks/appkit";
+import { createApp, createWorkspaceClient, lakebase, server } from "@databricks/appkit";
 import { createEngineRegistry } from "@grain/core";
 import { lakeflowEngine } from "@grain/engine-lakeflow";
 import { githubFileSource, githubSpecRepo, InstallationTokens } from "@grain/github";
@@ -10,11 +10,19 @@ import { buildHello, type DatabaseStatus, type LakebaseCheck } from "./hello.ts"
 import { BodyError, requestJson, signedInUser } from "./identity.ts";
 import { registerDocumentRoutes } from "./documents-api.ts";
 import { registerIssueRoutes } from "./issues-api.ts";
+import { databricksModel } from "./model.ts";
 
 const engines = createEngineRegistry([lakeflowEngine]);
 const analyticsRepo = readAnalyticsRepoSettings(process.env);
 const tokens = analyticsRepo.ok ? new InstallationTokens(analyticsRepo.settings) : null;
 let database: DatabaseStatus = { state: "pending" };
+
+// The model that revises sections (decision 36): a Databricks serving endpoint the bundle grants
+// the app CAN_QUERY on, called as the app's service principal.
+const modelEndpoint = process.env.GRAIN_MODEL_ENDPOINT?.trim();
+const model = modelEndpoint
+  ? databricksModel(modelEndpoint, (req) => createWorkspaceClient().request(req))
+  : null;
 
 createApp({
   plugins: [server(), lakebase()],
@@ -132,6 +140,7 @@ createApp({
         databaseReady: () => database.state === "ready",
         specsDir,
         specRepo: () => specRepo,
+        model: () => model,
       });
 
       app.get("/api/config", (_req, res, next) => {

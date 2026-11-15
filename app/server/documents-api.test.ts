@@ -3,6 +3,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { emptyPrd, type Prd } from "@grain/core/documents";
 import { createIssue, MIGRATIONS, runMigrations, type SqlClient } from "@grain/db";
 import type { SpecRepo, WriteRequest } from "@grain/github";
+import { ModelError, type CompletionRequest, type ModelProvider } from "@grain/core";
 import express from "express";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { registerDocumentRoutes } from "./documents-api.ts";
@@ -11,6 +12,8 @@ const ANA = "ana@example.com";
 let base: string;
 let close: () => void;
 let git: ReturnType<typeof memoryRepo>;
+let model: ModelProvider | null;
+let prompts: CompletionRequest[];
 let dbHandle: PGlite;
 
 /** The analytics repo in memory: branches, files with blob SHAs, and the commits made. */
@@ -59,11 +62,23 @@ beforeEach(async () => {
   const app = express();
   app.use(express.json({ limit: "1mb" }));
   git = memoryRepo();
+  prompts = [];
+  model = {
+    id: "fake:model",
+    async complete(request) {
+      prompts.push(request);
+      return {
+        text: "```\n## Business case\nFinance cannot compare payers, so analysts rebuild it monthly.\n```",
+        model: "fake",
+      };
+    },
+  };
   registerDocumentRoutes(app, {
     db: client,
     databaseReady: () => true,
     specsDir: async () => "specs",
     specRepo: () => git.repo,
+    model: () => model,
   });
   const server = app.listen(0);
   await new Promise((resolve) => server.once("listening", resolve));
@@ -285,5 +300,97 @@ describe("committing documents", () => {
 
   it("rejects a malformed base blob", async () => {
     expect((await call("PUT", "/api/issues/GR-1/prd", { version: 0, base: "../x", prd })).status).toBe(400);
+  });
+});
+
+describe("revise with agent", () => {
+  const ask = (body: Record<string, unknown>) => call("POST", "/api/issues/GR-1/prd/revise", body);
+
+  it("returns the revised section, cleaned, and logs the agent action", async () => {
+    const res = await ask({
+      section: "businessCase",
+      instruction: "One sentence.",
+      text: "Finance cannot compare payers. Analysts rebuild it.",
+    });
+    expect(res).toMatchObject({
+      status: 200,
+      body: {
+        section: "businessCase",
+        text: "Finance cannot compare payers, so analysts rebuild it monthly.",
+        model: "fake:model",
+      },
+    });
+    expect(prompts[0]!.user).toContain("Section: Business case\nInstruction: One sentence.");
+    const { rows } = await dbHandle.query<{
+      actor_type: string;
+      actor: string;
+      type: string;
+      payload: Record<string, unknown>;
+    }>("select actor_type, actor, type, payload from grain.event where type like 'agent.%'");
+    expect(rows).toEqual([
+      {
+        actor_type: "agent",
+        actor: "revise-agent",
+        type: "agent.revised_section",
+        payload: expect.objectContaining({
+          doc: "prd",
+          section: "businessCase",
+          instruction: "One sentence.",
+          requested_by: ANA,
+          model: "fake:model",
+        }),
+      },
+    ]);
+  });
+
+  it("saves nothing: the editor puts the result in the section as a draft", async () => {
+    await ask({ section: "businessCase", instruction: "x", text: "t" });
+    expect((await call("GET", "/api/issues/GR-1/prd")).body.source).toBe("new");
+  });
+
+  it("revises prose sections only, of the document named", async () => {
+    expect((await ask({ section: "requirements", instruction: "x", text: "t" })).status).toBe(400);
+    expect(
+      (
+        await call("POST", "/api/issues/GR-1/trd/revise", {
+          section: "verification",
+          instruction: "x",
+          text: "t",
+        })
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await call("POST", "/api/issues/GR-1/trd/revise", {
+          section: "businessCase",
+          instruction: "x",
+          text: "t",
+        })
+      ).status,
+    ).toBe(400);
+  });
+
+  it("logs a failed call and reports it without the provider's details", async () => {
+    model = {
+      id: "fake:model",
+      complete: async () => {
+        throw new ModelError("The model m refused the request (HTTP 429).");
+      },
+    };
+    const res = await ask({ section: "metric", instruction: "x", text: "t" });
+    expect(res).toMatchObject({
+      status: 502,
+      body: { error: "The model m refused the request (HTTP 429)." },
+    });
+    const { rows } = await dbHandle.query<{ type: string }>(
+      "select type from grain.event where type like 'agent.%'",
+    );
+    expect(rows.map((r) => r.type)).toEqual(["agent.revise_failed"]);
+  });
+
+  it("explains when no model is configured, and checks the request", async () => {
+    model = null;
+    expect((await ask({ section: "metric", instruction: "x", text: "t" })).status).toBe(409);
+    expect((await ask({ section: "metric", instruction: "", text: "t" })).status).toBe(400);
   });
 });

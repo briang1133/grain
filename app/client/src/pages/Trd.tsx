@@ -100,6 +100,7 @@ export default function Trd() {
             heading={heading}
             hint={TRD_PROSE_HINTS[k]}
             value={trd[k]}
+            onRevise={(instruction, text) => state.revise(k, instruction, text)}
             onChange={(value) => setTrd({ ...trd, [k]: value })}
           />
         ),
