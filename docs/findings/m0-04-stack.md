@@ -26,12 +26,12 @@ What the hello-world proves:
 
 ## Differences from what this repo assumed
 
-1. **Layout.** AppKit expects one Node package with `server/` and `client/` inside it, deployed as one app with one `package.json`. The layout proposed in `CLAUDE.md` has `app/` (frontend) and `server/` (API) as separate top-level folders. Proposal: `app/` is the one AppKit package, holding `app/server/` and `app/client/`. `worker/`, `engines/` and `bundle/` stay top-level. Shared code between the app and the worker goes in a package both import (decided in issue #5).
+1. **Layout (decision 22).** AppKit expects one Node package with `server/` and `client/` inside it, deployed as one app with one `package.json`. The layout proposed in `CLAUDE.md` has `app/` (frontend) and `server/` (API) as separate top-level folders. Proposal: `app/` is the one AppKit package, holding `app/server/` and `app/client/`. `worker/`, `engines/` and `bundle/` stay top-level. Shared code between the app and the worker needs a way into the app's deployed build, because Databricks Apps installs and builds only the app's own folder (open question 22, decided in issue #5).
 2. **Build dependencies.** The Apps docs say packages needed by the build step belong in `dependencies`, not `devDependencies`, because devDependencies are skipped when `NODE_ENV=production`. The template keeps them in `devDependencies`. This hello-world follows the docs.
 3. **The app needs `DATABRICKS_HOST` to start.** AppKit fails at startup without it, so local runs need workspace credentials (`databricks auth login`). Unit tests must not start the full app.
 4. **Bundles were renamed** "Declarative Automation Bundles" (open question 20). AppKit's template uses a bundle (`databricks.yml`) with `lifecycle.started: true`, which starts the app on deploy.
 
-## Node for the worker (open question 17)
+## Node for the worker (decision 23)
 
 S1 found that serverless job compute is aarch64 and its preinstalled `node` is an x86-64 binary, so a TypeScript worker must bring its own Node. Three ways were measured in fresh serverless jobs, each producing a working `v22.11.0 arm64`:
 

@@ -24,10 +24,11 @@ Grain is an AI-driven developer hub for the analytics development lifecycle, dep
 
 ## Shape of the code
 
-Proposed, to be confirmed by the first M0 task:
+Confirmed in M0 (issue #4; decisions 21 to 23):
 
 - TypeScript throughout, built on Databricks AppKit with a React frontend.
-- `app/` web frontend, `server/` API, `worker/` the agent runner that executes as a Lakeflow job, `engines/` one folder per transformation engine, `bundle/` the Databricks Asset Bundle that declares the app, the Lakebase database and the jobs.
+- `app/` is one AppKit package: `app/server/` (API, Express routes added with `server.extend()`) and `app/client/` (React). `worker/` is the agent runner that executes as a Lakeflow job; it is TypeScript and brings its own Node (see `docs/findings/m0-04-stack.md`). `engines/` holds one folder per transformation engine. `bundle/` is the bundle that declares the app, the Lakebase project and the jobs.
+- Code shared by the app and the worker must reach the app's deployed build; how is settled in the repo scaffold (open question 22).
 - Engines are plug-ins behind one interface (see `docs/architecture.md`). The MVP ships one engine, Lakeflow pipelines. Do not add dbt or Snowflake code paths; leave the interface ready for them.
 - The model provider sits behind an interface too. Which provider to use is an open question.
 
