@@ -64,3 +64,74 @@ export async function clearGates(
   );
   return rows.map((r) => r.gate_type as GateType);
 }
+
+export interface GateRecord {
+  gate: GateType;
+  decision: "approved" | "cleared";
+  actorType: "user" | "system";
+  decidedBy: string;
+  reason: string;
+  snapshot: Record<string, unknown> | null;
+  at: string;
+}
+
+/** Every decision on an issue's gates, newest first. */
+export async function gateHistory(client: SqlClient, issueId: number): Promise<GateRecord[]> {
+  const { rows } = await client.query<{
+    gate_type: GateType;
+    decision: "approved" | "cleared";
+    actor_type: "user" | "system";
+    decided_by: string;
+    reason: string;
+    snapshot: Record<string, unknown> | null;
+    created_at: Date | string;
+  }>(
+    "select gate_type, decision, actor_type, decided_by, reason, snapshot, created_at from grain.gate where issue_id = $1 order by id desc",
+    [issueId],
+  );
+  return rows.map((r) => ({
+    gate: r.gate_type,
+    decision: r.decision,
+    actorType: r.actor_type,
+    decidedBy: r.decided_by,
+    reason: r.reason,
+    snapshot: r.snapshot,
+    at: (r.created_at instanceof Date ? r.created_at : new Date(r.created_at)).toISOString(),
+  }));
+}
+
+/**
+ * Record a person's approval of a gate, with what they approved, and its audit event, in one
+ * statement. Refuses (returns null) when the gate is already approved, unless `again`.
+ */
+export async function approveGate(
+  client: SqlClient,
+  issueId: number,
+  gate: GateType,
+  actor: string,
+  reason: string,
+  snapshot: Record<string, unknown>,
+  /** Record a new approval over an existing one, for example a PRD signed off again after a change. */
+  again = false,
+): Promise<GateRecord | null> {
+  if (!isGateType(gate)) throw new Error("Unknown gate type.");
+  if (!/^[^\s@]+@[^\s@]+$/.test(actor)) throw new Error("A signed-in workspace identity is required.");
+  const { rows } = await client.query<{ id: string }>(
+    `with current as (
+       select decision from grain.gate where issue_id = $1 and gate_type = $2 order by id desc limit 1
+     ), g as (
+       insert into grain.gate (issue_id, gate_type, decision, actor_type, decided_by, reason, snapshot)
+       select $1, $2, 'approved', 'user', $3, $4, $5::jsonb
+       where $6 or coalesce((select decision from current), 'none') <> 'approved'
+       returning id
+     ), ev as (
+       insert into grain.event (issue_id, actor_type, actor, type, payload)
+       select $1, 'user', $3, 'gate.approved', jsonb_build_object('gate', $2::text, 'reason', $4::text) || ($5::jsonb - 'requirements')
+       from g
+     )
+     select id from g`,
+    [issueId, gate, actor, reason, JSON.stringify(snapshot), again],
+  );
+  if (rows.length === 0) return null;
+  return (await gateHistory(client, issueId))[0]!;
+}

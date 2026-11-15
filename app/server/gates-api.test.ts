@@ -1,0 +1,244 @@
+import type { AddressInfo } from "node:net";
+import type { PGlite } from "@electric-sql/pglite";
+import { emptyPrd, type Prd } from "@grain/core/documents";
+import express from "express";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { registerDocumentRoutes } from "./documents-api.ts";
+import { registerGateRoutes } from "./gates-api.ts";
+import { registerIssueRoutes } from "./issues-api.ts";
+import { memoryDatabase, memoryRepo } from "./testing.ts";
+
+const ANA = "ana@example.com";
+let base: string;
+let close: () => void;
+let db: PGlite;
+let git: ReturnType<typeof memoryRepo>;
+
+beforeEach(async () => {
+  const mem = await memoryDatabase();
+  db = mem.db;
+  git = memoryRepo();
+  const deps = {
+    db: mem.client,
+    databaseReady: () => true,
+    specsDir: async () => "specs",
+    specRepo: () => git.repo,
+    model: () => null,
+  };
+  const app = express();
+  app.use(express.json({ limit: "1mb" }));
+  registerIssueRoutes(app, { db: mem.client, databaseReady: () => true, analyticsRepo: "acme/analytics" });
+  registerDocumentRoutes(app, deps);
+  registerGateRoutes(app, deps);
+  const server = app.listen(0);
+  await new Promise((resolve) => server.once("listening", resolve));
+  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  close = () => server.close();
+});
+
+afterEach(() => close());
+
+const call = async (method: string, path: string, body?: unknown) => {
+  const res = await fetch(base + path, {
+    method,
+    headers: {
+      "x-forwarded-email": ANA,
+      ...(body === undefined ? {} : { "content-type": "application/json" }),
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+};
+
+const prd: Prd = {
+  ...emptyPrd(),
+  businessCase: "Finance cannot compare payers.",
+  users: "Finance lead",
+  metric: "Days to payment",
+  outOfScope: "Denied claims",
+  questions: "Median, not average.",
+  requirements: [
+    { id: "R1", text: "One row per payer, plan and month", acceptance: "no duplicates", notes: "" },
+    { id: "R2", text: "Voids excluded", acceptance: "counts match", notes: "" },
+    { id: "R3", text: "Median days", acceptance: "spot check", notes: "" },
+  ],
+};
+
+const trd = (criteria: unknown) => ({
+  summary: "A monthly mart.",
+  criteria,
+  changes: "- new mart [R1, R3]\n- fact excludes voids [R2]",
+  verification: "- unique key [R1]\n- reconciliation [R2]\n- spot check [R3]",
+  maintenance: "Data team owns it.",
+  decisions: "None.",
+  tasks: "1. Build",
+  extra: [],
+});
+
+type Gates = {
+  gate: string;
+  state: string;
+  required: boolean;
+  blockers: string[];
+  current: { decidedBy: string } | null;
+}[];
+const gates = async () => (await call("GET", "/api/issues/GR-1/gates")).body.gates as Gates;
+const gate = async (name: string) => (await gates()).find((g) => g.gate === name)!;
+const move = async (to: string) => {
+  const issue = (await call("GET", "/api/issues/GR-1")).body;
+  return call("POST", "/api/issues/GR-1/stage", { version: issue.version, to });
+};
+
+/** Write, commit and sign off the PRD, then write and commit the TRD. */
+async function preparedIssue() {
+  await call("POST", "/api/issues", { title: "Payer mart", kind: "model" });
+  await call("PUT", "/api/issues/GR-1/prd", { version: 0, prd });
+  await call("POST", "/api/issues/GR-1/prd/commit", { version: 1 });
+}
+
+describe("sign-offs and approvals", () => {
+  it("runs the lifecycle by hand: PRD sign-off, tech design, design approval, build (criterion 1)", async () => {
+    await preparedIssue();
+    expect((await move("requirements")).status).toBe(200);
+    expect((await move("tech_design")).status).toBe(422);
+
+    const signed = await call("POST", "/api/issues/GR-1/gates/prd_signoff/approve", {
+      reason: "Finance lead agreed in review",
+    });
+    expect(signed.status).toBe(200);
+    expect(await gate("prd_signoff")).toMatchObject({ state: "approved", current: { decidedBy: ANA } });
+    expect((await move("tech_design")).status).toBe(200);
+
+    const carried = (await call("GET", "/api/issues/GR-1/trd")).body.prdRequirements;
+    await call("PUT", "/api/issues/GR-1/trd", { version: 0, trd: trd(carried) });
+    expect((await gate("approve_design")).blockers).toEqual([
+      "Commit the TRD first, so the version approved is in Git.",
+    ]);
+    await call("POST", "/api/issues/GR-1/trd/commit", { version: 1 });
+    expect((await gate("approve_design")).blockers).toEqual([]);
+    expect((await move("build")).status).toBe(422);
+
+    expect((await call("POST", "/api/issues/GR-1/gates/approve_design/approve", {})).status).toBe(200);
+    expect((await move("build")).status).toBe(200);
+
+    const { rows } = await db.query<{ type: string }>(
+      "select type from grain.event where type like 'gate.%' order by id",
+    );
+    expect(rows.map((r) => r.type)).toEqual(["gate.approved", "gate.approved"]);
+  });
+
+  it("records what was signed off: the committed requirements", async () => {
+    await preparedIssue();
+    await call("POST", "/api/issues/GR-1/gates/prd_signoff/approve", {});
+    const { rows } = await db.query<{ snapshot: { path: string; commit: string; requirements: unknown[] } }>(
+      "select snapshot from grain.gate where gate_type = 'prd_signoff'",
+    );
+    expect(rows[0]!.snapshot).toMatchObject({ path: "specs/GR-1/prd.md", commit: expect.any(String) });
+    expect(rows[0]!.snapshot.requirements).toHaveLength(3);
+  });
+
+  it("refuses a sign-off while the PRD has problems or uncommitted changes, naming them", async () => {
+    await call("POST", "/api/issues", { title: "Payer mart", kind: "model" });
+    expect((await gate("prd_signoff")).blockers).toEqual(["Write the PRD first."]);
+    await call("PUT", "/api/issues/GR-1/prd", { version: 0, prd: { ...prd, metric: "" } });
+    const refused = await call("POST", "/api/issues/GR-1/gates/prd_signoff/approve", {});
+    expect(refused).toMatchObject({
+      status: 422,
+      body: {
+        blockers: ["Metric definition is empty.", "Commit the PRD first, so the version approved is in Git."],
+      },
+    });
+  });
+
+  it("needs every requirement covered before design approval", async () => {
+    await preparedIssue();
+    await call("POST", "/api/issues/GR-1/gates/prd_signoff/approve", {});
+    const carried = (await call("GET", "/api/issues/GR-1/trd")).body.prdRequirements;
+    await call("PUT", "/api/issues/GR-1/trd", {
+      version: 0,
+      trd: {
+        ...trd(carried),
+        changes: "- new mart [R1]",
+        verification: "- unique key [R1]",
+        decisions: "- first or final payment? [R3]",
+      },
+    });
+    await call("POST", "/api/issues/GR-1/trd/commit", { version: 1 });
+    expect((await gate("approve_design")).blockers).toEqual([
+      "R2 is not covered by the TRD.",
+      "R3 has an open decision in the TRD.",
+    ]);
+  });
+
+  it("clears design approval when a signed-off requirement changes, and re-signing sets a new baseline (criterion 2)", async () => {
+    await preparedIssue();
+    await call("POST", "/api/issues/GR-1/gates/prd_signoff/approve", {});
+    const carried = (await call("GET", "/api/issues/GR-1/trd")).body.prdRequirements;
+    await call("PUT", "/api/issues/GR-1/trd", { version: 0, trd: trd(carried) });
+    await call("POST", "/api/issues/GR-1/trd/commit", { version: 1 });
+    await call("POST", "/api/issues/GR-1/gates/approve_design/approve", {});
+
+    const edited = {
+      ...prd,
+      requirements: prd.requirements.map((r) =>
+        r.id === "R2" ? { ...r, acceptance: "counts match after exclusions" } : r,
+      ),
+    };
+    await call("PUT", "/api/issues/GR-1/prd", { version: 1, prd: edited });
+    expect(await gate("approve_design")).toMatchObject({ state: "cleared" });
+    expect(await gate("prd_signoff")).toMatchObject({ state: "approved" });
+
+    // The PRD can be signed off again in one step once the change is committed.
+    expect(await gate("prd_signoff")).toMatchObject({
+      changedSince: ["R2"],
+      blockers: ["Commit the PRD first, so the version approved is in Git."],
+    });
+    await call("POST", "/api/issues/GR-1/prd/commit", { version: 2 });
+    const again = await call("POST", "/api/issues/GR-1/gates/prd_signoff/approve", {
+      reason: "Finance agreed to the new check",
+    });
+    expect(again.status).toBe(200);
+    expect(await gate("prd_signoff")).toMatchObject({ state: "approved", changedSince: [] });
+    const cov = (await call("GET", "/api/issues/GR-1/coverage")).body.requirements as {
+      id: string;
+      state: string;
+    }[];
+    expect(cov.find((r) => r.id === "R2")!.state).toBe("stale"); // the TRD still carries the old R2
+    expect((await gate("approve_design")).blockers).toContain(
+      "R2 is stale: The TRD carries an older version of it.",
+    );
+    expect((await call("POST", "/api/issues/GR-1/gates/prd_signoff/approve", {})).status).toBe(409);
+  });
+
+  it("withdraws a gate with a reason, and refuses one with no reason or nothing to withdraw", async () => {
+    await preparedIssue();
+    expect((await call("POST", "/api/issues/GR-1/gates/prd_signoff/withdraw", { reason: "x" })).status).toBe(
+      409,
+    );
+    await call("POST", "/api/issues/GR-1/gates/prd_signoff/approve", {});
+    expect((await call("POST", "/api/issues/GR-1/gates/prd_signoff/withdraw", {})).status).toBe(400);
+    expect(
+      (
+        await call("POST", "/api/issues/GR-1/gates/prd_signoff/withdraw", {
+          reason: "Finance asked for a change",
+        })
+      ).status,
+    ).toBe(200);
+    expect(await gate("prd_signoff")).toMatchObject({ state: "cleared" });
+  });
+
+  it("shows which gates policy requires, and that evidence and pull request gates wait for M2", async () => {
+    await call("POST", "/api/issues", { title: "Payer mart", kind: "model" });
+    const all = await gates();
+    expect(all.map((g) => [g.gate, g.required])).toEqual([
+      ["prd_signoff", true],
+      ["approve_design", true],
+      ["accept_evidence", true],
+      ["approve_pull_request", true],
+    ]);
+    expect(all.find((g) => g.gate === "accept_evidence")!.blockers).toEqual([
+      "Arrives with Verify and pull requests in M2.",
+    ]);
+    expect((await call("POST", "/api/issues/GR-1/gates/nope/approve", {})).status).toBe(404);
+  });
+});

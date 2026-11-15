@@ -10,6 +10,7 @@ import {
 } from "@grain/core/documents";
 import { useState } from "react";
 import { useParams } from "react-router";
+import GatesPanel from "../components/GatesPanel.tsx";
 import { api, type PrdView } from "../api.ts";
 import {
   DocumentPage,
@@ -58,6 +59,11 @@ export default function Prd() {
             view={view}
             gate="sign-off"
             ready="Every section is filled in and every requirement has an acceptance check."
+          />
+          <GatesPanel
+            issueKey={issue.key}
+            only={["prd_signoff"]}
+            refresh={view.draft ? `${view.draft.version}:${view.commit.lastCommit?.sha}` : view.source}
           />
           <CoveragePanel issueKey={issue.key} version={view.draft?.version} showTrdLink={true} />
         </>

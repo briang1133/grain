@@ -4,6 +4,7 @@ import { Link, useParams } from "react-router";
 import { api, ApiError, type Epic, type Issue as IssueData } from "../api.ts";
 import IssueFields, { type IssueDraft } from "../components/IssueFields.tsx";
 import IssueTabs from "../components/IssueTabs.tsx";
+import GatesPanel from "../components/GatesPanel.tsx";
 import StageControls from "../components/StageControls.tsx";
 import { useMe } from "../useMe.ts";
 
@@ -24,6 +25,8 @@ export default function Issue() {
   const [draft, setDraft] = useState<IssueDraft | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
   const [saving, setSaving] = useState(false);
+  // Bumped when a sign-off or approval changes, so the stage moves are checked again.
+  const [gatesChanged, setGatesChanged] = useState(0);
 
   useEffect(() => {
     api
@@ -92,7 +95,10 @@ export default function Issue() {
       </div>
 
       <IssueTabs issueKey={issue.key} />
-      <StageControls issue={issue} onMoved={setIssue} />
+      <StageControls issue={issue} onMoved={setIssue} refresh={gatesChanged} />
+      <div className="panel gates-panel">
+        <GatesPanel issueKey={issue.key} onChange={() => setGatesChanged((n) => n + 1)} showHistory />
+      </div>
 
       {draft ? (
         <form className="panel" onSubmit={(e) => void save(e)}>

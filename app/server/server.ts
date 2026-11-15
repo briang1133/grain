@@ -9,6 +9,7 @@ import { getTheme, isTheme, MIGRATIONS, runMigrations, setTheme, type SqlClient 
 import { buildHello, type DatabaseStatus, type LakebaseCheck } from "./hello.ts";
 import { BodyError, requestJson, signedInUser } from "./identity.ts";
 import { registerDocumentRoutes } from "./documents-api.ts";
+import { registerGateRoutes } from "./gates-api.ts";
 import { registerIssueRoutes } from "./issues-api.ts";
 import { databricksModel } from "./model.ts";
 
@@ -135,13 +136,15 @@ createApp({
 
       const specRepo =
         analyticsRepo.ok && tokens ? githubSpecRepo(tokens, analyticsRepo.settings.repo) : null;
-      registerDocumentRoutes(app, {
+      const documentDeps = {
         db,
         databaseReady: () => database.state === "ready",
         specsDir,
         specRepo: () => specRepo,
         model: () => model,
-      });
+      };
+      registerDocumentRoutes(app, documentDeps);
+      registerGateRoutes(app, documentDeps);
 
       app.get("/api/config", (_req, res, next) => {
         readConfig()

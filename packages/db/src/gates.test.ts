@@ -1,6 +1,6 @@
 import { PGlite } from "@electric-sql/pglite";
 import { beforeEach, describe, expect, it } from "vitest";
-import { clearGates, lastPrdSignOff } from "./gates.ts";
+import { approveGate, clearGates, gateHistory, lastPrdSignOff } from "./gates.ts";
 import { createIssue } from "./issues.ts";
 import { MIGRATIONS } from "./migrations/index.ts";
 import { runMigrations, type SqlClient } from "./runner.ts";
@@ -78,5 +78,45 @@ describe("clearing gates", () => {
       "select count(*)::int as n from grain.event where type = 'gates.cleared'",
     );
     expect(rows).toEqual([{ n: 0 }]);
+  });
+});
+
+describe("approving gates", () => {
+  it("records who approved what, with an audit event, newest first in the history", async () => {
+    const requirements = [{ id: "R1", text: "t", acceptance: "a" }];
+    const record = await approveGate(client, issueId, "prd_signoff", ANA, "Finance lead agreed in review", {
+      commit: "c1",
+      requirements,
+    });
+    expect(record).toMatchObject({
+      gate: "prd_signoff",
+      decision: "approved",
+      decidedBy: ANA,
+      reason: "Finance lead agreed in review",
+    });
+    expect(await approvedGates(client, issueId)).toEqual(new Set(["prd_signoff"]));
+    expect(await lastPrdSignOff(client, issueId)).toMatchObject({ requirements });
+    const { rows } = await db.query(
+      "select actor, type, payload from grain.event where type = 'gate.approved'",
+    );
+    expect(rows).toEqual([
+      {
+        actor: ANA,
+        type: "gate.approved",
+        payload: { gate: "prd_signoff", reason: "Finance lead agreed in review", commit: "c1" },
+      },
+    ]);
+  });
+
+  it("refuses to approve a gate that is already approved, and allows it again after clearing", async () => {
+    await approveGate(client, issueId, "approve_design", ANA, "", {});
+    expect(await approveGate(client, issueId, "approve_design", ANA, "", {})).toBeNull();
+    await clearGates(client, issueId, ["approve_design"], ANA, "withdrawn");
+    expect(await approveGate(client, issueId, "approve_design", ANA, "", {})).not.toBeNull();
+    expect((await gateHistory(client, issueId)).map((g) => g.decision)).toEqual([
+      "approved",
+      "cleared",
+      "approved",
+    ]);
   });
 });

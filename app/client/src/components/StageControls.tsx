@@ -6,9 +6,11 @@ import { api, ApiError, type Issue, type Moves } from "../api.ts";
 interface Props {
   issue: Issue;
   onMoved: (issue: Issue) => void;
+  /** Changes when something the rules read changed, such as a sign-off. */
+  refresh?: unknown;
 }
 
-export default function StageControls({ issue, onMoved }: Props) {
+export default function StageControls({ issue, onMoved, refresh }: Props) {
   const [moves, setMoves] = useState<Moves | null>(null);
   const [back, setBack] = useState<Stage | "">("");
   const [error, setError] = useState<string | null>(null);
@@ -19,7 +21,7 @@ export default function StageControls({ issue, onMoved }: Props) {
       .moves(issue.key)
       .then(setMoves)
       .catch(() => setMoves(null));
-  }, [issue.key, issue.version]);
+  }, [issue.key, issue.version, refresh]);
 
   const move = async (to: Stage) => {
     setBusy(true);
