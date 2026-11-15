@@ -1,0 +1,56 @@
+# End-to-end tests
+
+One test per milestone, run against the real dev workspace (see `CLAUDE.md`). They drive the deployed app in a real browser, signed in as you. Workspace details come from environment variables; nothing about the workspace is committed.
+
+## M1: board and documents
+
+`src/m1.ts` checks the five M1 acceptance criteria in `docs/backlog/M1-board-and-documents.md`, once in light mode and once in dark:
+
+1. It creates an issue, writes a PRD with three requirements, commits and signs it off, writes a TRD that covers them, and sees all three as covered. It then commits the TRD, approves the design and moves the issue to Build.
+2. It edits a signed-off requirement and sees that requirement's coverage go stale and design approval cleared.
+3. It checks on GitHub that both documents are on the issue's branch `grain/gr-<n>`, committed with you as author.
+4. It leaves a change saved only as a draft, restarts the app with the Databricks CLI, and checks that the draft is still there.
+5. It checks that 1 and 2 pass in both modes, with no errors in the page.
+
+It also checks that "Revise with agent" reaches the model from the deployed app. That isn't an M1 criterion.
+
+**It writes to the real analytics repo.** Each run creates two issues titled `E2E M1 light <time>` and `E2E M1 dark <time>`, and their branches `grain/gr-<n>`, in the analytics repo. Grain has no way to delete issues yet. Delete the branches on GitHub when you no longer need them.
+
+### What you need
+
+- Node 22 and this repo with `npm ci` run.
+- Playwright's Chromium: `npx playwright install chromium`, once.
+- The Databricks CLI, signed in to the workspace with permission to stop and start the app (you deployed it, so you have it). Set `DATABRICKS_CONFIG_PROFILE` if it isn't your default profile.
+- Read access to the analytics repo for criterion 3: either `gh auth login`, or `GITHUB_TOKEN` set to a token that can read it.
+
+### Run it
+
+1. Set the app's URL (Compute → Apps → grain):
+
+   ```bash
+   export GRAIN_E2E_APP_URL=https://grain-1234567890.aws.databricksapps.com
+   ```
+
+2. Sign in once. A browser opens; sign in as usual. The session is saved to `~/.grain-e2e/session.json`, outside the repo; set `GRAIN_E2E_STATE` to keep it elsewhere. It's your session, so delete it when you're done.
+
+   ```bash
+   npm run e2e:login
+   ```
+
+3. Run the test. It takes about five minutes, most of it the restart. Set `GRAIN_E2E_HEADED=1` to watch.
+
+   ```bash
+   npm run e2e:m1
+   ```
+
+It prints each check as it goes and ends with a report and screenshots in `e2e/results/m1-<time>/` (not committed). It exits with 0 only when every criterion passed.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `GRAIN_E2E_APP_URL` | required | The deployed app's URL |
+| `GRAIN_E2E_STATE` | `~/.grain-e2e/session.json` | The signed-in session from `e2e:login` |
+| `GRAIN_E2E_APP_NAME` | `grain` | The app to restart |
+| `DATABRICKS_CONFIG_PROFILE` | the CLI's default | The CLI profile for the restart |
+| `GITHUB_TOKEN` | from `gh auth token` | Read access to the analytics repo |
+| `GRAIN_E2E_HEADED` | off | `1` shows the browser |
+| `GRAIN_E2E_SKIP_RESTART` | off | `1` skips the restart, for trying the script against a local server; criterion 4 then fails as "not checked" |

@@ -19,6 +19,8 @@ Design reference: `docs/design/` screens Board, PRD, TRD.
 
 ## Acceptance criteria
 
+Checked by `npm run e2e:m1` against the dev workspace; see `e2e/README.md`.
+
 1. An engineer creates an issue, writes a PRD with three requirements, signs it off, writes a TRD that covers them, and sees all three as covered.
 2. Editing a signed-off requirement marks the matching TRD coverage stale and clears design approval.
 3. Every committed document exists in the analytics repo on a branch named for the issue, with the engineer shown as author.
