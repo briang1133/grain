@@ -1,6 +1,8 @@
 # Deploys Grain to the configured Databricks workspace on every merge to main, as the deploy
 # service principal (decision 18). Needs DATABRICKS_CLIENT_ID and DATABRICKS_CLIENT_SECRET as
-# Actions secrets, and DATABRICKS_HOST as a variable or secret.
+# Actions secrets, and DATABRICKS_HOST as a variable or secret. The analytics repo settings
+# (GRAIN_ANALYTICS_REPO, GRAIN_GITHUB_APP_CLIENT_ID, GRAIN_GITHUB_APP_INSTALLATION_ID) are
+# Actions variables; none of them is secret.
 name: Deploy
 
 on:
@@ -25,6 +27,9 @@ jobs:
       DATABRICKS_CLIENT_SECRET: ${{ secrets.DATABRICKS_CLIENT_SECRET }}
       DATABRICKS_AUTH_TYPE: oauth-m2m
       GRAIN_GIT_SHA: ${{ github.sha }}
+      GRAIN_ANALYTICS_REPO: ${{ vars.GRAIN_ANALYTICS_REPO }}
+      GRAIN_GITHUB_APP_CLIENT_ID: ${{ vars.GRAIN_GITHUB_APP_CLIENT_ID }}
+      GRAIN_GITHUB_APP_INSTALLATION_ID: ${{ vars.GRAIN_GITHUB_APP_INSTALLATION_ID }}
     defaults:
       run:
         shell: bash -euo pipefail {0}

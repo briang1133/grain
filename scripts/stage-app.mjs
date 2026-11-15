@@ -6,7 +6,8 @@
 // starts the app; there is no build step on the platform.
 //
 // Usage: npm run build && node scripts/stage-app.mjs [outDir]
-// GRAIN_GIT_SHA, if set, is written into the staged app.yaml so the app can report its commit.
+// GRAIN_GIT_SHA and the analytics repo settings (see DEPLOY_SETTINGS), if set, are written into
+// the staged app.yaml.
 import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -42,12 +43,23 @@ rmSync(outDir, { recursive: true, force: true });
 cpSync(path.join(appDir, "dist"), path.join(outDir, "dist"), { recursive: true });
 cpSync(path.join(appDir, "client/dist"), path.join(outDir, "client/dist"), { recursive: true });
 
+// Deploy-time settings copied into the app's environment when set. None of them is secret:
+// the GitHub App's private key reaches the app from the secret scope, never through here.
+const DEPLOY_SETTINGS = {
+  GRAIN_GIT_SHA: /^[0-9a-f]{7,40}$/,
+  GRAIN_ANALYTICS_REPO: /^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/,
+  GRAIN_GITHUB_APP_CLIENT_ID: /^Iv[0-9A-Za-z.]{8,40}$/,
+  GRAIN_GITHUB_APP_INSTALLATION_ID: /^[0-9]{1,20}$/,
+};
 let appYaml = readFileSync(path.join(appDir, "app.yaml"), "utf8");
-const sha = process.env.GRAIN_GIT_SHA;
-if (sha) {
-  if (!/^[0-9a-f]{7,40}$/.test(sha)) fail("GRAIN_GIT_SHA must be a git commit hash.");
-  appYaml = appYaml.replace(/^env:\n/m, `env:\n  - name: GRAIN_GIT_SHA\n    value: "${sha}"\n`);
+const settingLines = [];
+for (const [name, pattern] of Object.entries(DEPLOY_SETTINGS)) {
+  const value = process.env[name]?.trim();
+  if (!value) continue;
+  if (!pattern.test(value)) fail(`${name} has an unexpected format.`);
+  settingLines.push(`  - name: ${name}\n    value: "${value}"\n`);
 }
+appYaml = appYaml.replace(/^env:\n/m, `env:\n${settingLines.join("")}`);
 writeFileSync(path.join(outDir, "app.yaml"), appYaml);
 
 writeFileSync(
