@@ -72,8 +72,16 @@ async function lifecycle(page: Page, theme: Theme): Promise<{ key: string; draft
 
   await page.goto(url("/issues/new"));
   await page.waitForSelector("#issue-title");
-  const applied = await page.evaluate(() => document.documentElement.dataset.theme);
-  if (applied !== theme) throw new Error(`the page is in ${applied} mode, expected ${theme}`);
+  // The page first paints with the theme this browser last saw, then switches to the saved choice
+  // once /api/me answers (decision 30). Wait for the switch.
+  try {
+    await page.waitForFunction((t) => document.documentElement.dataset.theme === t, theme, {
+      timeout: 10_000,
+    });
+  } catch {
+    const applied = await page.evaluate(() => document.documentElement.dataset.theme);
+    throw new Error(`the page stayed in ${applied} mode for 10 s after choosing ${theme}`);
+  }
   await page.fill("#issue-title", `E2E M1 ${theme} ${stamp}`);
   await page.click("button:has-text('Create issue')");
   await page.waitForURL(/\/issues\/GR-\d+$/);
