@@ -447,7 +447,7 @@ describe("requirement coverage", () => {
     ]);
   });
 
-  it("marks coverage stale and clears design approval when a signed-off requirement changes (criterion 2)", async () => {
+  it("marks coverage stale and clears design approval only when a signed-off requirement changes (criterion 2)", async () => {
     await call("PUT", "/api/issues/GR-1/prd", { version: 0, prd: three });
     const carried = (await call("GET", "/api/issues/GR-1/trd")).body.prdRequirements;
     await call("PUT", "/api/issues/GR-1/trd", { version: 0, trd: trdFor(carried) });
@@ -460,7 +460,7 @@ describe("requirement coverage", () => {
       ),
     };
     const saved = await call("PUT", "/api/issues/GR-1/prd", { version: 1, prd: edited });
-    expect(saved.body.cleared).toEqual(["approve_design", "prd_signoff"]);
+    expect(saved.body.cleared).toEqual(["approve_design"]);
 
     const res = await call("GET", "/api/issues/GR-1/coverage");
     expect((res.body.requirements as { id: string; state: string }[]).map((r) => [r.id, r.state])).toEqual([
@@ -475,7 +475,7 @@ describe("requirement coverage", () => {
     expect(rows).toEqual([
       {
         payload: {
-          gates: ["approve_design", "prd_signoff"],
+          gates: ["approve_design"],
           reason: "R2 changed after the PRD was signed off",
           changed: ["R2"],
         },

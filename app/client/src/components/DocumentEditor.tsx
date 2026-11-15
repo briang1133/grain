@@ -269,7 +269,7 @@ export function DraftBar<V extends DocumentView, D>({
         <p role="alert" className="needs-person">
           <span className="dot waiting" aria-hidden="true" /> A signed-off requirement changed, so{" "}
           {state.cleared.map((g) => inSentence(GATE_LABELS[g as GateType] ?? g)).join(" and ")}{" "}
-          {state.cleared.length === 1 ? "was" : "were"} cleared. They must be given again.
+          {state.cleared.length === 1 ? "was cleared. It must" : "were cleared. They must"} be given again.
         </p>
       )}
       {conflict && (
