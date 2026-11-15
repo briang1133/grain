@@ -1,4 +1,5 @@
 // Small typed wrappers over Grain's own API.
+import type { Prd, PrdProblem } from "@grain/core/documents";
 import type { IssueKind, RiskTier, Stage, StageMove } from "@grain/core/issues";
 import type { ThemePreference } from "./theme.ts";
 
@@ -69,6 +70,15 @@ export interface NewIssue {
 
 export type IssueChanges = Partial<NewIssue>;
 
+export interface PrdView {
+  path: string;
+  source: "draft" | "new";
+  markdown: string;
+  prd: Prd;
+  problems: PrdProblem[];
+  draft: { version: number; updatedBy: string; updatedAt: string } | null;
+}
+
 export interface Moves {
   version: number;
   stage: Stage;
@@ -82,6 +92,7 @@ export class ApiError extends Error {
     message: string,
     readonly field?: string,
     readonly issue?: Issue,
+    readonly current?: unknown,
   ) {
     super(message);
     this.name = "ApiError";
@@ -94,9 +105,20 @@ async function send<T>(method: string, path: string, body?: unknown): Promise<T>
     headers: body === undefined ? undefined : { "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  const data = (await res.json().catch(() => ({}))) as { error?: string; field?: string; issue?: Issue };
+  const data = (await res.json().catch(() => ({}))) as {
+    error?: string;
+    field?: string;
+    issue?: Issue;
+    current?: unknown;
+  };
   if (!res.ok)
-    throw new ApiError(res.status, data.error ?? `${path}: HTTP ${res.status}`, data.field, data.issue);
+    throw new ApiError(
+      res.status,
+      data.error ?? `${path}: HTTP ${res.status}`,
+      data.field,
+      data.issue,
+      data.current,
+    );
   return data as T;
 }
 
@@ -114,6 +136,9 @@ export const api = {
   moves: (key: string) => getJson<Moves>(`/api/issues/${encodeURIComponent(key)}/moves`),
   moveIssue: (key: string, version: number, to: Stage) =>
     send<Issue>("POST", `/api/issues/${encodeURIComponent(key)}/stage`, { version, to }),
+  prd: (key: string) => getJson<PrdView>(`/api/issues/${encodeURIComponent(key)}/prd`),
+  savePrd: (key: string, version: number, prd: Prd) =>
+    send<PrdView>("PUT", `/api/issues/${encodeURIComponent(key)}/prd`, { version, prd }),
   epics: async () => (await getJson<{ epics: Epic[] }>("/api/epics")).epics,
   createEpic: (title: string) => send<Epic>("POST", "/api/epics", { title }),
   async saveTheme(theme: ThemePreference): Promise<Me> {

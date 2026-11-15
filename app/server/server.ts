@@ -8,6 +8,7 @@ import { configStatus, readAnalyticsRepoSettings } from "./config-status.ts";
 import { getTheme, isTheme, MIGRATIONS, runMigrations, setTheme, type SqlClient } from "@grain/db";
 import { buildHello, type DatabaseStatus, type LakebaseCheck } from "./hello.ts";
 import { BodyError, requestJson, signedInUser } from "./identity.ts";
+import { registerDocumentRoutes } from "./documents-api.ts";
 import { registerIssueRoutes } from "./issues-api.ts";
 
 const engines = createEngineRegistry([lakeflowEngine]);
@@ -107,12 +108,27 @@ createApp({
         analyticsRepo: analyticsRepo.ok ? analyticsRepo.settings.repo : null,
       });
 
-      app.get("/api/config", (_req, res, next) => {
+      const readConfig = () =>
         configStatus(
           analyticsRepo,
           (s) => githubFileSource(tokens ?? new InstallationTokens(s), { repo: s.repo }),
           engines.ids(),
-        )
+        );
+
+      // The specs folder rarely changes; read the config at most once a minute for it.
+      let specs: { dir: string; at: number } | null = null;
+      const specsDir = async () => {
+        if (specs && Date.now() - specs.at < 60_000) return specs.dir;
+        const status = await readConfig();
+        const dir = status.state === "valid" ? status.config.paths.specs : "specs";
+        specs = { dir, at: Date.now() };
+        return dir;
+      };
+
+      registerDocumentRoutes(app, { db, databaseReady: () => database.state === "ready", specsDir });
+
+      app.get("/api/config", (_req, res, next) => {
+        readConfig()
           .then((status) => res.json(status))
           .catch(next);
       });

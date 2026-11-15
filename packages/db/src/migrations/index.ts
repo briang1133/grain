@@ -3,6 +3,13 @@ import { migration0001 } from "./0001_issue_and_event.ts";
 import { migration0002 } from "./0002_user_preference.ts";
 import { migration0003 } from "./0003_issue_editing.ts";
 import { migration0004 } from "./0004_gate.ts";
+import { migration0005 } from "./0005_document_draft.ts";
 
 /** Every migration, in order. Append new ones; never edit or reorder applied ones. */
-export const MIGRATIONS: Migration[] = [migration0001, migration0002, migration0003, migration0004];
+export const MIGRATIONS: Migration[] = [
+  migration0001,
+  migration0002,
+  migration0003,
+  migration0004,
+  migration0005,
+];

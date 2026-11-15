@@ -1,0 +1,6 @@
+export * from "./markdown.ts";
+export * from "./prd.ts";
+
+/** Where an issue's spec files live in the analytics repo. */
+export const specPath = (specsDir: string, issueKey: string, doc: "prd" | "trd" | "evidence") =>
+  `${specsDir.replace(/\/+$/, "")}/${issueKey}/${doc}.md`;

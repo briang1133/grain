@@ -1,0 +1,105 @@
+import type { AddressInfo } from "node:net";
+import { PGlite } from "@electric-sql/pglite";
+import { emptyPrd, type Prd } from "@grain/core/documents";
+import { createIssue, MIGRATIONS, runMigrations, type SqlClient } from "@grain/db";
+import express from "express";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { registerDocumentRoutes } from "./documents-api.ts";
+
+const ANA = "ana@example.com";
+let base: string;
+let close: () => void;
+
+beforeEach(async () => {
+  const db = new PGlite();
+  const client: SqlClient = {
+    query: async <T>(text: string, params?: unknown[]) => {
+      if (params === undefined && text.includes(";")) {
+        await db.exec(text);
+        return { rows: [] as T[] };
+      }
+      return { rows: (await db.query<T>(text, params)).rows };
+    },
+  };
+  await runMigrations(client, MIGRATIONS);
+  await createIssue(client, ANA, "acme/analytics", { title: "Payer mart", kind: "model" });
+  const app = express();
+  app.use(express.json({ limit: "1mb" }));
+  registerDocumentRoutes(app, { db: client, databaseReady: () => true, specsDir: async () => "specs" });
+  const server = app.listen(0);
+  await new Promise((resolve) => server.once("listening", resolve));
+  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  close = () => server.close();
+});
+
+afterEach(() => close());
+
+const call = async (method: string, path: string, body?: unknown, user: string | null = ANA) => {
+  const res = await fetch(base + path, {
+    method,
+    headers: {
+      ...(user ? { "x-forwarded-email": user } : {}),
+      ...(body === undefined ? {} : { "content-type": "application/json" }),
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+};
+
+const prd: Prd = {
+  ...emptyPrd(),
+  businessCase: "Finance cannot compare payers.",
+  requirements: [{ id: "R1", text: "One row per payer", acceptance: "no duplicates", notes: "" }],
+};
+
+describe("PRD API", () => {
+  it("starts with an empty PRD at the issue's spec path", async () => {
+    const res = await call("GET", "/api/issues/GR-1/prd");
+    expect(res.body).toMatchObject({ path: "specs/GR-1/prd.md", source: "new", draft: null });
+    expect(res.body.markdown).toBe(
+      "# PRD for GR-1: Payer mart\n\n## Business case\n\n## Users and decisions\n\n## Metric definition\n\n## Requirements\n\n## Out of scope\n\n## Questions settled\n",
+    );
+  });
+
+  it("saves a draft as Markdown and returns it parsed, with its problems", async () => {
+    const saved = await call("PUT", "/api/issues/GR-1/prd", { version: 0, prd });
+    expect(saved).toMatchObject({
+      status: 200,
+      body: { source: "draft", draft: { version: 1, updatedBy: ANA } },
+    });
+    expect(saved.body.markdown).toContain("### R1. One row per payer\n\nAccepted when: no duplicates");
+    expect((saved.body.prd as Prd).requirements).toEqual(prd.requirements);
+    expect((saved.body.problems as { at: string }[]).map((p) => p.at)).toEqual([
+      "users",
+      "metric",
+      "outOfScope",
+      "questions",
+    ]);
+    expect((await call("GET", "/api/issues/GR-1/prd")).body).toMatchObject({
+      source: "draft",
+      draft: { version: 1 },
+    });
+  });
+
+  it("returns 409 with the current draft when a save is stale", async () => {
+    await call("PUT", "/api/issues/GR-1/prd", { version: 0, prd });
+    await call("PUT", "/api/issues/GR-1/prd", { version: 1, prd: { ...prd, businessCase: "Newer" } });
+    const stale = await call("PUT", "/api/issues/GR-1/prd", { version: 1, prd });
+    expect(stale.status).toBe(409);
+    expect(stale.body.current).toMatchObject({ prd: { businessCase: "Newer" }, draft: { version: 2 } });
+  });
+
+  it("rejects malformed PRDs and fields that are not part of one", async () => {
+    expect(
+      (await call("PUT", "/api/issues/GR-1/prd", { version: 0, prd: { ...prd, owner: "x" } })).status,
+    ).toBe(400);
+    const badId = { ...prd, requirements: [{ id: "X1", text: "t", acceptance: "a", notes: "" }] };
+    expect((await call("PUT", "/api/issues/GR-1/prd", { version: 0, prd: badId })).body.error).toMatch(/R1/);
+    expect((await call("PUT", "/api/issues/GR-1/prd", { prd })).status).toBe(400);
+  });
+
+  it("requires a signed-in user and an existing issue", async () => {
+    expect((await call("GET", "/api/issues/GR-1/prd", undefined, null)).status).toBe(401);
+    expect((await call("GET", "/api/issues/GR-2/prd")).status).toBe(404);
+  });
+});
