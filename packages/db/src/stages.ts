@@ -3,6 +3,7 @@
 import {
   availableMoves,
   checkTransition,
+  gatesClearedBySendingBack,
   isGateType,
   STAGES,
   type GateType,
@@ -52,23 +53,33 @@ export async function moveIssue(
   const issue = await getIssue(client, id);
   if (!issue) return { state: "not_found" };
   if (issue.version !== version) return { state: "conflict", issue };
+  const approved = await approvedGates(client, id);
   const check = checkTransition(
-    { stage: issue.stage, riskTier: issue.riskTier, approvedGates: await approvedGates(client, id) },
+    { stage: issue.stage, riskTier: issue.riskTier, approvedGates: approved },
     to,
   );
   if (!check.allowed) return { state: "blocked", issue, reasons: check.reasons };
+  // Work sent back must be signed off and approved again (decision 32).
+  const backward = STAGES.indexOf(to) < STAGES.indexOf(issue.stage);
+  const cleared = backward ? gatesClearedBySendingBack(approved, to) : [];
 
   const { rows } = await client.query<{ id: string }>(
     `with i as (
        update grain.issue set stage = $4, version = version + 1, updated_at = now()
        where id = $1 and version = $2 and stage = $5
        returning id
+     ), g as (
+       insert into grain.gate (issue_id, gate_type, decision, actor_type, decided_by, reason)
+       select i.id, gate_type, 'cleared', 'user', $3, 'Sent back to ' || $4::text
+       from i, unnest($6::text[]) as gate_type
      ), ev as (
        insert into grain.event (issue_id, actor_type, actor, type, payload)
-       select i.id, 'user', $3, 'issue.stage_changed', jsonb_build_object('from', $5::text, 'to', $4::text) from i
+       select i.id, 'user', $3, 'issue.stage_changed',
+              jsonb_build_object('from', $5::text, 'to', $4::text, 'cleared_gates', to_jsonb($6::text[]))
+       from i
      )
      select id from i`,
-    [id, version, actor, to, issue.stage],
+    [id, version, actor, to, issue.stage, cleared],
   );
   const latest = await getIssue(client, id);
   if (!latest) return { state: "not_found" };
