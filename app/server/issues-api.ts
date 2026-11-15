@@ -1,4 +1,4 @@
-// Issues and epics API (issue #13). Identity comes only from the workspace's forwarded header;
+// Issues, epics and stage moves API (issues #13 and #15). Identity comes only from the workspace's forwarded header;
 // every write records that identity in the audit log.
 import type { Application, NextFunction, Request, Response } from "express";
 import { parseIssueKey } from "@grain/core/issues";
@@ -9,9 +9,12 @@ import {
   InputError,
   listEpics,
   listIssues,
+  moveIssue,
   parseIssueChanges,
   parseNewEpic,
   parseNewIssue,
+  parseStageMove,
+  stageMoves,
   updateIssue,
   type SqlClient,
 } from "@grain/db";
@@ -99,6 +102,39 @@ export function registerIssueRoutes(app: Application, deps: IssueApiDeps): void 
           error: "Someone else changed this issue since you opened it. Review their change and try again.",
           issue: result.issue,
         });
+      else res.json(result.issue);
+    }),
+  );
+
+  // The moves a person can make from the issue's stage, each with whether the rules allow it.
+  app.get(
+    "/api/issues/:key/moves",
+    route(async (req, res) => {
+      const id = issueId(req, res);
+      if (id === null) return;
+      const issue = await getIssue(deps.db, id);
+      if (!issue) res.status(404).json({ error: "No such issue." });
+      else res.json({ version: issue.version, stage: issue.stage, moves: await stageMoves(deps.db, issue) });
+    }),
+  );
+
+  app.post(
+    "/api/issues/:key/stage",
+    route(async (req, res, user) => {
+      const id = issueId(req, res);
+      if (id === null) return;
+      const { version, to } = parseStageMove(await requestJson(req));
+      const result = await moveIssue(deps.db, user, id, version, to);
+      if (result.state === "not_found") res.status(404).json({ error: "No such issue." });
+      else if (result.state === "conflict")
+        res.status(409).json({
+          error: "Someone else changed this issue since you opened it. Review their change and try again.",
+          issue: result.issue,
+        });
+      else if (result.state === "blocked")
+        res
+          .status(422)
+          .json({ error: result.reasons.join(" "), reasons: result.reasons, issue: result.issue });
       else res.json(result.issue);
     }),
   );
