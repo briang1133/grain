@@ -8,6 +8,7 @@ import {
   getIssue,
   InputError,
   listEpics,
+  activeRuns,
   listIssues,
   moveIssue,
   parseIssueChanges,
@@ -37,6 +38,16 @@ function issueId(req: Request, res: Response): number | null {
   return id;
 }
 
+const STATUS_TEXT: Record<string, string> = {
+  requested: "starting",
+  queued: "waiting for compute",
+  running: "working",
+};
+
+/** What the board says an agent is doing: "build agent: Building task 2 of 5". */
+export const agentActivity = (agent: string, status: string, summary: string) =>
+  `${agent} agent: ${summary || STATUS_TEXT[status] || status}`;
+
 type Handler = (req: Request, res: Response, user: string) => Promise<void>;
 
 export function registerIssueRoutes(app: Application, deps: IssueApiDeps): void {
@@ -62,7 +73,14 @@ export function registerIssueRoutes(app: Application, deps: IssueApiDeps): void 
   app.get(
     "/api/issues",
     route(async (_req, res) => {
-      res.json({ issues: await listIssues(deps.db) });
+      // An issue with an active agent run shows the agent at work on the board (blue).
+      const [issues, active] = await Promise.all([listIssues(deps.db), activeRuns(deps.db)]);
+      res.json({
+        issues: issues.map((issue) => {
+          const run = active.get(issue.id);
+          return { ...issue, agentActivity: run ? agentActivity(run.agent, run.status, run.summary) : null };
+        }),
+      });
     }),
   );
 

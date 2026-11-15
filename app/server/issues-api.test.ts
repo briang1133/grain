@@ -1,6 +1,14 @@
 import type { AddressInfo } from "node:net";
 import { PGlite } from "@electric-sql/pglite";
-import { MIGRATIONS, runMigrations, type SqlClient } from "@grain/db";
+import {
+  MIGRATIONS,
+  requestRun,
+  runFinished,
+  runMigrations,
+  runProgress,
+  runStarted,
+  type SqlClient,
+} from "@grain/db";
 import express from "express";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { registerIssueRoutes, type IssueApiDeps } from "./issues-api.ts";
@@ -139,5 +147,28 @@ describe("stage moves API", () => {
   it("refuses stage changes through the edit endpoint", async () => {
     await call("POST", "/api/issues", { title: "Mart", kind: "model" });
     expect((await call("PATCH", "/api/issues/GR-1", { version: 1, stage: "build" })).status).toBe(400);
+  });
+});
+
+describe("board activity", () => {
+  it("shows the agent at work on an issue with an active run", async () => {
+    await call("POST", "/api/issues", { title: "Mart", kind: "model" });
+    await call("POST", "/api/issues", { title: "Other", kind: "model" });
+    const run = await requestRun(deps.db, { issueId: 1, agent: "build", requestedBy: ANA });
+    let list = (await call("GET", "/api/issues")).body.issues as {
+      key: string;
+      agentActivity: string | null;
+    }[];
+    expect(list.map((i) => [i.key, i.agentActivity])).toEqual([
+      ["GR-1", "build agent: starting"],
+      ["GR-2", null],
+    ]);
+    await runStarted(deps.db, run.id, "build");
+    await runProgress(deps.db, run.id, "build", "Building task 2 of 5");
+    list = (await call("GET", "/api/issues")).body.issues as { key: string; agentActivity: string | null }[];
+    expect(list[0]!.agentActivity).toBe("build agent: Building task 2 of 5");
+    await runFinished(deps.db, run.id, "build", { ok: true, summary: "done" });
+    list = (await call("GET", "/api/issues")).body.issues as { key: string; agentActivity: string | null }[];
+    expect(list[0]!.agentActivity).toBeNull();
   });
 });

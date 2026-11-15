@@ -60,6 +60,16 @@ describe("audit log in plain words", () => {
     ).toBe("Instruction: Shorter (databricks:m)");
   });
 
+  it("describes agent runs", () => {
+    expect(d("agent.run_requested", { agent: "build" })).toBe("asked the build agent to run");
+    expect(d("agent.progress", { agent: "build", message: "Building task 2 of 5" })).toBe(
+      "Building task 2 of 5",
+    );
+    expect(d("agent.run_failed", { agent: "build", error: "Pipeline update failed" })).toBe(
+      "failed: Pipeline update failed",
+    );
+  });
+
   it("falls back to the event type for anything it does not know", () => {
     expect(d("something.new")).toBe("something.new");
   });

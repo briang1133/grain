@@ -6,6 +6,7 @@ import { migration0004 } from "./0004_gate.ts";
 import { migration0005 } from "./0005_document_draft.ts";
 import { migration0006 } from "./0006_document_commit.ts";
 import { migration0007 } from "./0007_gate_snapshot.ts";
+import { migration0008 } from "./0008_agent_run.ts";
 
 /** Every migration, in order. Append new ones; never edit or reorder applied ones. */
 export const MIGRATIONS: Migration[] = [
@@ -16,4 +17,5 @@ export const MIGRATIONS: Migration[] = [
   migration0005,
   migration0006,
   migration0007,
+  migration0008,
 ];

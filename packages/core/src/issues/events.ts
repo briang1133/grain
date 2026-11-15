@@ -75,6 +75,18 @@ export function describeEvent(event: Pick<AuditEvent, "type" | "payload">): stri
       return `revised the ${doc(p.doc)} section "${section(p.doc, p.section)}" for ${str(p.requested_by)}`;
     case "agent.revise_failed":
       return `could not revise the ${doc(p.doc)} section "${section(p.doc, p.section)}" for ${str(p.requested_by)}`;
+    case "agent.run_requested":
+      return `asked the ${str(p.agent)} agent to run`;
+    case "agent.run_queued":
+      return `started a job for the ${str(p.agent)} agent`;
+    case "agent.run_started":
+      return "started work";
+    case "agent.progress":
+      return str(p.message);
+    case "agent.run_succeeded":
+      return `finished: ${str(p.summary)}`;
+    case "agent.run_failed":
+      return `failed: ${str(p.error)}`;
     default:
       return event.type;
   }
