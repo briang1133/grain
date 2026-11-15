@@ -1,0 +1,15 @@
+{
+  "name": "@grain/e2e",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "login": "tsx src/login.ts",
+    "m1": "tsx src/m1.ts"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0",
+    "tsx": "4.20.6"
+  }
+}
