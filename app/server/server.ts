@@ -5,8 +5,9 @@ import { createEngineRegistry } from "@grain/core";
 import { lakeflowEngine } from "@grain/engine-lakeflow";
 import { githubFileSource, InstallationTokens } from "@grain/github";
 import { configStatus, readAnalyticsRepoSettings } from "./config-status.ts";
-import { MIGRATIONS, runMigrations } from "@grain/db";
+import { getTheme, isTheme, MIGRATIONS, runMigrations, setTheme, type SqlClient } from "@grain/db";
 import { buildHello, type DatabaseStatus, type LakebaseCheck } from "./hello.ts";
+import { BodyError, readJsonBody, signedInUser } from "./identity.ts";
 
 const engines = createEngineRegistry([lakeflowEngine]);
 const analyticsRepo = readAnalyticsRepoSettings(process.env);
@@ -53,6 +54,50 @@ createApp({
             ),
           )
           .catch(next);
+      });
+
+      const db: SqlClient = {
+        query: async <T>(text: string, params?: unknown[]) => {
+          const result = await appkit.lakebase.query(text, params);
+          return { rows: result.rows as T[] };
+        },
+      };
+
+      // The signed-in user and their saved preferences.
+      app.get("/api/me", (req, res, next) => {
+        const email = signedInUser(req.headers);
+        if (!email) {
+          res.status(401).json({ error: "Not signed in through the workspace." });
+          return;
+        }
+        if (database.state !== "ready") {
+          res.json({ email, theme: "system", saved: false });
+          return;
+        }
+        getTheme(db, email)
+          .then((theme) => res.json({ email, theme, saved: true }))
+          .catch(next);
+      });
+
+      app.put("/api/me/theme", (req, res, next) => {
+        const email = signedInUser(req.headers);
+        if (!email) {
+          res.status(401).json({ error: "Not signed in through the workspace." });
+          return;
+        }
+        readJsonBody(req)
+          .then(async (body) => {
+            const theme = (body as { theme?: unknown } | null)?.theme;
+            if (!isTheme(theme)) {
+              res.status(400).json({ error: "theme must be light, dark or system." });
+              return;
+            }
+            await setTheme(db, email, theme);
+            res.json({ email, theme, saved: true });
+          })
+          .catch((err) =>
+            err instanceof BodyError ? res.status(err.status).json({ error: err.message }) : next(err),
+          );
       });
 
       app.get("/api/config", (_req, res, next) => {

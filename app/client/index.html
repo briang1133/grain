@@ -5,6 +5,21 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light dark" />
     <title>Grain</title>
+    <script>
+      // Set the theme before the first paint so the page never flashes the wrong colours.
+      // The saved per-user choice from /api/me replaces this once it loads (src/useTheme.ts).
+      (function () {
+        var pref = null;
+        try {
+          pref = localStorage.getItem("grain.theme");
+        } catch (e) {}
+        var dark =
+          pref === "dark" ||
+          (pref !== "light" && window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches);
+        document.documentElement.dataset.theme = dark ? "dark" : "light";
+        if (dark) document.documentElement.classList.add("dark");
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

@@ -1,0 +1,39 @@
+// The signed-in user and request bodies.
+//
+// Databricks Apps signs people in through the workspace and forwards their identity in the
+// X-Forwarded-Email header. Grain trusts only that header for identity, never the request body.
+import type { IncomingMessage } from "node:http";
+
+export function signedInUser(headers: IncomingMessage["headers"]): string | null {
+  const raw = headers["x-forwarded-email"];
+  const value = (Array.isArray(raw) ? raw[0] : raw)?.trim();
+  if (!value || value.length > 320 || !/^[^\s@]+@[^\s@]+$/.test(value)) return null;
+  return value;
+}
+
+export class BodyError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+    this.name = "BodyError";
+  }
+}
+
+/** Read a small JSON body. Grain's own API never needs more than a few hundred bytes here. */
+export async function readJsonBody(req: AsyncIterable<Buffer | string>, maxBytes = 1024): Promise<unknown> {
+  let size = 0;
+  const chunks: Buffer[] = [];
+  for await (const chunk of req) {
+    const buf = typeof chunk === "string" ? Buffer.from(chunk) : chunk;
+    size += buf.length;
+    if (size > maxBytes) throw new BodyError(413, "Request body is too large.");
+    chunks.push(buf);
+  }
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString("utf8") || "null");
+  } catch {
+    throw new BodyError(400, "Request body is not valid JSON.");
+  }
+}

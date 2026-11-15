@@ -37,39 +37,49 @@ const tables = async () =>
 
 describe("runMigrations", () => {
   it("creates the issue and event tables on a fresh database", async () => {
-    expect(await runMigrations(client, MIGRATIONS)).toEqual({ applied: [1], version: 1 });
-    expect(await tables()).toEqual(["event", "issue", "schema_migrations"]);
+    expect(await runMigrations(client, MIGRATIONS)).toEqual({ applied: [1, 2], version: 2 });
+    expect(await tables()).toEqual(["event", "issue", "schema_migrations", "user_preference"]);
   });
 
   it("applies nothing the second time", async () => {
     await runMigrations(client, MIGRATIONS);
-    expect(await runMigrations(client, MIGRATIONS)).toEqual({ applied: [], version: 1 });
+    expect(await runMigrations(client, MIGRATIONS)).toEqual({ applied: [], version: 2 });
   });
 
   it("refuses to run when an applied migration was edited", async () => {
     await runMigrations(client, MIGRATIONS);
-    const edited = [{ ...MIGRATIONS[0]!, sql: `${MIGRATIONS[0]!.sql}\n-- edited` }];
+    const edited = [{ ...MIGRATIONS[0]!, sql: `${MIGRATIONS[0]!.sql}\n-- edited` }, ...MIGRATIONS.slice(1)];
     await expect(runMigrations(client, edited)).rejects.toThrow("was changed after it was applied");
   });
 
   it("refuses to run when the database is newer than the build", async () => {
-    const extra: Migration = { id: 2, name: "later", sql: "create table grain.later (id int);" };
+    const extra: Migration = {
+      id: MIGRATIONS.length + 1,
+      name: "later",
+      sql: "create table grain.later (id int);",
+    };
     await runMigrations(client, [...MIGRATIONS, extra]);
     await expect(runMigrations(client, MIGRATIONS)).rejects.toThrow("which this build does not know");
   });
 
   it("rolls back a failing migration and records nothing for it", async () => {
-    const broken: Migration = { id: 2, name: "broken", sql: "create table grain.half (id int); select 1/0;" };
+    const broken: Migration = {
+      id: MIGRATIONS.length + 1,
+      name: "broken",
+      sql: "create table grain.half (id int); select 1/0;",
+    };
     await expect(runMigrations(client, [...MIGRATIONS, broken])).rejects.toThrow(MigrationError);
     expect(await tables()).not.toContain("half");
     const { rows } = await db.query<{ id: number }>("select id from grain.schema_migrations order by id");
-    expect(rows.map((r) => r.id)).toEqual([1]);
+    expect(rows.map((r) => r.id)).toEqual(MIGRATIONS.map((m) => m.id));
   });
 
   it("records a checksum for each applied migration", async () => {
     await runMigrations(client, MIGRATIONS);
-    const { rows } = await db.query<{ checksum: string }>("select checksum from grain.schema_migrations");
-    expect(rows[0]!.checksum).toBe(checksum(MIGRATIONS[0]!.sql));
+    const { rows } = await db.query<{ checksum: string }>(
+      "select checksum from grain.schema_migrations order by id",
+    );
+    expect(rows.map((r) => r.checksum)).toEqual(MIGRATIONS.map((m) => checksum(m.sql)));
   });
 });
 

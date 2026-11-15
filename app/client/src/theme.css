@@ -1,0 +1,204 @@
+/* Grain colour tokens (docs/design: "Conventions the mockups establish").
+   Blue (accent) means an agent is working; orange (human) means waiting on a person.
+   Both are always paired with text. */
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0f1114;
+  --panel: #14171b;
+  --card: #1b1f24;
+  --field: #0f1114;
+  --line-soft: #20252b;
+  --line: #2a2f36;
+  --line-strong: #3a4048;
+  --text: #e6e8eb;
+  --text2: #c5cad1;
+  --muted: #9aa1ab;
+  --accent: #7aa7ff;
+  --accent-t: #a9c4ff;
+  --human: #f0a04b;
+  --human-t: #f6c48a;
+  --human-bg: #2a2117;
+  --ok: #5cc8b4;
+  --ok-t: #8fd6c7;
+  --ok-bg: #17201f;
+  --high-bg: #3a2318;
+  --high-t: #ffb08f;
+  --active: #1e2329;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #e4e8ed;
+  --panel: #ffffff;
+  --card: #f0f3f7;
+  --field: #ffffff;
+  --line-soft: #c9cfd7;
+  --line: #bcc3cc;
+  --line-strong: #7e8794;
+  --text: #15181c;
+  --text2: #3a414b;
+  --muted: #5b6470;
+  --accent: #2f6be0;
+  --accent-t: #1f4fbf;
+  --human: #c46a00;
+  --human-t: #8a4b00;
+  --human-bg: #fff1dd;
+  --ok: #12917c;
+  --ok-t: #0b6b5b;
+  --ok-bg: #e3f4f0;
+  --high-bg: #fde7dd;
+  --high-t: #9a3412;
+  --active: #e6e9ed;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family:
+    Inter,
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    sans-serif;
+  font-size: 14px;
+}
+
+.mono {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+}
+
+.shell-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 24px;
+  padding: 12px 24px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.brand-mark {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: var(--accent);
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 2px;
+  padding: 5px;
+  box-sizing: border-box;
+}
+
+.brand-mark span {
+  background: var(--panel);
+  border-radius: 1px;
+}
+
+.shell-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.shell-nav a {
+  padding: 12px;
+  border-radius: 6px;
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.shell-nav a.active {
+  background: var(--active);
+  color: var(--text);
+  font-weight: 500;
+}
+
+.shell-status {
+  margin-left: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.dot.ok {
+  background: var(--ok);
+}
+
+.dot.waiting {
+  background: var(--human);
+}
+
+.theme-toggle {
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.page {
+  padding: 24px;
+  max-width: 960px;
+}
+
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 20px;
+}
+
+.connections {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+
+.connections li {
+  display: grid;
+  grid-template-columns: 180px 1fr;
+  gap: 12px;
+  align-items: baseline;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
