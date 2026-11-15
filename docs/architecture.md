@@ -91,7 +91,7 @@ Proposed starting point, to be refined in M1.
 | `epic` | id, title |
 | `document_draft` | issue id, doc type (prd, trd), Markdown content, Git blob it is based on, updated by, version, last committed version and commit |
 | `requirement` | issue id, requirement id, text, acceptance check, status |
-| `agent_run` | issue id, agent, stage, job run id, status, started, finished |
+| `agent_run` | issue id, agent, status (requested, queued, running, succeeded, failed, cancelled), job run id, who asked, started, finished, latest progress, error, heartbeat |
 | `event` | agent run id or user id, time, type, payload: progress and audit log |
 | `gate` | issue id, gate type, decision (approved or cleared), decided by, reason, what was approved (snapshot), time; append-only, newest row wins |
 

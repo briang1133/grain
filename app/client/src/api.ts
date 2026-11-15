@@ -53,6 +53,8 @@ export interface Issue {
   createdAt: string;
   updatedAt: string;
   version: number;
+  /** On the board list only: what an agent is doing on the issue, if one is running. */
+  agentActivity?: string | null;
 }
 
 export interface Epic {
