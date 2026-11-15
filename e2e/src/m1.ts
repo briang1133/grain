@@ -210,7 +210,7 @@ async function lifecycle(page: Page, theme: Theme): Promise<{ key: string; draft
   await shot(page, `${theme}-prd-stale`);
 
   // Leave a change that is saved as a draft only, for criterion 4.
-  const draftText = `Median, not average. Draft only, kept across a restart (${theme} ${stamp}).`;
+  const draftText = `Median, not average. ${DRAFT_MARKER} (${theme} ${stamp}).`;
   await page.fill("#field-questions", draftText);
   await draftSaved(page);
 
@@ -267,22 +267,54 @@ async function checkGit(repo: string, key: string, email: string) {
   record(`3. In Git (${key})`, ok, `${repo}@${branch}: ${found.join("; ")}`);
 }
 
+const cliProfile = () => (env.profile ? ["--profile", env.profile] : []);
+
+/** The Databricks CLI must be signed in to restart the app; find out before creating anything. */
+async function checkCli(): Promise<void> {
+  if (env.skipRestart) return;
+  try {
+    await run("databricks", ["current-user", "me", ...cliProfile()], { timeout: 60_000 });
+  } catch {
+    let profiles = "";
+    try {
+      profiles = (await run("databricks", ["auth", "profiles"], { timeout: 60_000 })).stdout.trim();
+    } catch {
+      // The CLI may not be installed at all.
+    }
+    throw new Error(
+      [
+        `The Databricks CLI is not signed in${env.profile ? ` with profile "${env.profile}"` : " with a default profile"}, so the test could not restart the app.`,
+        profiles
+          ? `Profiles it knows:\n${profiles}\nSet DATABRICKS_CONFIG_PROFILE to the one for this workspace.`
+          : "Sign in with: databricks auth login --host <your workspace URL>",
+      ].join("\n"),
+    );
+  }
+}
+
 /** Criterion 4: restart the app and find the drafts as they were. */
 async function checkRestart(page: Page, drafts: { key: string; draftText: string }[]) {
   if (env.skipRestart) {
     record("4. Drafts survive a restart", false, "not checked: GRAIN_E2E_SKIP_RESTART=1");
     return;
   }
-  const profile = env.profile ? ["--profile", env.profile] : [];
   console.log(`  restarting ${env.appName} with the Databricks CLI (stop, then start; a few minutes)…`);
-  await run("databricks", ["apps", "stop", env.appName, ...profile], { timeout: 25 * 60_000 });
-  await run("databricks", ["apps", "start", env.appName, ...profile], { timeout: 25 * 60_000 });
+  try {
+    await run("databricks", ["apps", "stop", env.appName, ...cliProfile()], { timeout: 25 * 60_000 });
+    await run("databricks", ["apps", "start", env.appName, ...cliProfile()], { timeout: 25 * 60_000 });
+  } catch (err) {
+    record("4. Drafts survive a restart", false, `the restart failed: ${(err as Error).message}`);
+    return;
+  }
   const deadline = Date.now() + 10 * 60_000;
   for (;;) {
     const res = await page.request.get(url("/api/hello"), { failOnStatusCode: false }).catch(() => null);
     if (res?.ok() && ((await res.json()) as { database?: { state?: string } }).database?.state === "ready")
       break;
-    if (Date.now() > deadline) throw new Error("the app did not come back within 10 minutes of starting");
+    if (Date.now() > deadline) {
+      record("4. Drafts survive a restart", false, "the app did not come back within 10 minutes of starting");
+      return;
+    }
     await page.waitForTimeout(5000);
   }
   for (const { key, draftText } of drafts) {
@@ -295,6 +327,30 @@ async function checkRestart(page: Page, drafts: { key: string; draftText: string
       value === draftText ? "the unsaved-to-Git draft is intact" : `found "${value}"`,
     );
   }
+}
+
+/** The marker every run leaves in a PRD draft for criterion 4. */
+const DRAFT_MARKER = "Draft only, kept across a restart";
+
+/**
+ * Restart-only: re-check criterion 4 on issues an earlier run left behind, without making new
+ * issues and branches. `npm run e2e:m1 -- --restart-only GR-4 GR-5`
+ */
+async function restartOnly(page: Page, keys: string[]) {
+  const drafts: { key: string; draftText: string }[] = [];
+  for (const key of keys) {
+    if (!/^GR-\d+$/.test(key)) throw new Error(`"${key}" is not an issue key such as GR-4.`);
+    await page.goto(url(`/issues/${key}/prd`));
+    await page.waitForSelector("#field-questions");
+    const draftText = await page.inputValue("#field-questions");
+    if (!draftText.includes(DRAFT_MARKER)) {
+      throw new Error(
+        `${key} has no draft left by the test (its Questions settled section has no "${DRAFT_MARKER}").`,
+      );
+    }
+    drafts.push({ key, draftText });
+  }
+  await checkRestart(page, drafts);
 }
 
 async function main() {
@@ -313,6 +369,13 @@ async function main() {
     if (config.state !== "valid" || !config.repo)
       throw new Error(`Setup is not complete (config ${config.state}); see the Setup page.`);
     console.log(`Signed in as ${me.email}; analytics repo ${config.repo}; results in ${out}`);
+
+    await checkCli();
+    const only = process.argv.indexOf("--restart-only");
+    if (only >= 0) {
+      await restartOnly(page, process.argv.slice(only + 1));
+      return;
+    }
 
     const drafts = [];
     for (const theme of ["light", "dark"] as Theme[]) drafts.push(await lifecycle(page, theme));
@@ -342,7 +405,8 @@ async function main() {
     "| Result | Check | Detail |",
     "|---|---|---|",
     ...checks.map(
-      (c) => `| ${c.passed ? "Pass" : "**Fail**"} | ${c.criterion} | ${c.detail.replace(/\|/g, "\\|")} |`,
+      (c) =>
+        `| ${c.passed ? "Pass" : "**Fail**"} | ${c.criterion} | ${c.detail.replace(/\s*\n\s*/g, " ").replace(/\|/g, "\\|")} |`,
     ),
     "",
     failed.length === 0 ? "All M1 acceptance criteria passed." : `${failed.length} check(s) failed.`,

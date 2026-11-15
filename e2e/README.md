@@ -20,7 +20,7 @@ It also checks that "Revise with agent" reaches the model from the deployed app.
 
 - Node 22 and this repo with `npm ci` run.
 - Playwright's Chromium: `npx playwright install chromium`, once.
-- The Databricks CLI, signed in to the workspace with permission to stop and start the app (you deployed it, so you have it). Set `DATABRICKS_CONFIG_PROFILE` if it isn't your default profile.
+- The Databricks CLI, signed in to the workspace with permission to stop and start the app (you deployed it, so you have it). `databricks auth login --host <workspace URL>` saves the login under a profile name, often the workspace's own name. Unless that profile is `DEFAULT`, set `DATABRICKS_CONFIG_PROFILE` to it; `databricks auth profiles` lists them. The test checks the CLI before it creates anything.
 - Read access to the analytics repo for criterion 3: either `gh auth login`, or `GITHUB_TOKEN` set to a token that can read it.
 
 ### Run it
@@ -42,6 +42,12 @@ It also checks that "Revise with agent" reaches the model from the deployed app.
    ```bash
    npm run e2e:m1
    ```
+
+If only the restart failed, re-check criterion 4 on the issues that run left behind, without creating new issues and branches:
+
+```bash
+npm run e2e:m1 -- --restart-only GR-4 GR-5
+```
 
 It prints each check as it goes and ends with a report and screenshots in `e2e/results/m1-<time>/` (not committed). It exits with 0 only when every criterion passed.
 
