@@ -3,6 +3,7 @@ import Board from "./pages/Board.tsx";
 import Issue from "./pages/Issue.tsx";
 import NewIssue from "./pages/NewIssue.tsx";
 import Prd from "./pages/Prd.tsx";
+import Trd from "./pages/Trd.tsx";
 import Setup from "./pages/Setup.tsx";
 import Shell from "./Shell.tsx";
 
@@ -15,6 +16,7 @@ const router = createBrowserRouter([
       { path: "issues/new", element: <NewIssue /> },
       { path: "issues/:key", element: <Issue /> },
       { path: "issues/:key/prd", element: <Prd /> },
+      { path: "issues/:key/trd", element: <Trd /> },
       { path: "setup", element: <Setup /> },
     ],
   },

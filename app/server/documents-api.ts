@@ -1,16 +1,32 @@
-// Spec documents API (issue #16): read and save PRD drafts. Commit to Git arrives in issue #18.
+// Spec documents API: read and save PRD (issue #16) and TRD (issue #17) drafts. Commit to Git
+// arrives in issue #18.
 import type { Application, NextFunction, Request, Response } from "express";
 import {
+  checkTrd,
   emptyPrd,
+  emptyTrd,
   parsePrd,
+  parseTrd,
   readPrdInput,
+  readTrdInput,
   renderPrd,
+  renderTrd,
   specPath,
+  type Criterion,
   type Prd,
   type PrdProblem,
+  type Trd,
 } from "@grain/core/documents";
 import { parseIssueKey } from "@grain/core/issues";
-import { getDraft, getIssue, saveDraft, type Draft, type Issue, type SqlClient } from "@grain/db";
+import {
+  getDraft,
+  getIssue,
+  saveDraft,
+  type DocType,
+  type Draft,
+  type Issue,
+  type SqlClient,
+} from "@grain/db";
 import { BodyError, requestJson, signedInUser } from "./identity.ts";
 
 export interface DocumentApiDeps {
@@ -20,31 +36,97 @@ export interface DocumentApiDeps {
   specsDir: () => Promise<string>;
 }
 
-/** A PRD draft is at most 200 KB of Markdown; the JSON form is a little larger. */
+/** A draft is at most 200 KB of Markdown; the JSON form is a little larger. */
 const MAX_BODY = 256 * 1024;
 
-export interface PrdView {
-  path: string;
-  /** Where the content came from: a saved draft, or a new empty PRD. */
-  source: "draft" | "new";
-  markdown: string;
-  prd: Prd;
-  problems: PrdProblem[];
-  draft: Pick<Draft, "version" | "updatedBy" | "updatedAt"> | null;
+type Problem = PrdProblem;
+
+interface DraftInfo {
+  version: number;
+  updatedBy: string;
+  updatedAt: string;
 }
 
-async function view(deps: DocumentApiDeps, issue: Issue, draft: Draft | null): Promise<PrdView> {
-  const markdown = draft?.content ?? renderPrd(emptyPrd(), issue.key, issue.title);
-  const { prd, problems } = parsePrd(markdown);
-  return {
-    path: specPath(await deps.specsDir(), issue.key, "prd"),
-    source: draft ? "draft" : "new",
-    markdown,
-    prd,
-    problems,
-    draft: draft ? { version: draft.version, updatedBy: draft.updatedBy, updatedAt: draft.updatedAt } : null,
-  };
+interface ViewBase {
+  path: string;
+  /** Where the content came from: a saved draft, or a new empty document. */
+  source: "draft" | "new";
+  markdown: string;
+  problems: Problem[];
+  draft: DraftInfo | null;
 }
+
+export interface PrdView extends ViewBase {
+  prd: Prd;
+}
+
+export interface TrdView extends ViewBase {
+  trd: Trd;
+  /** The PRD's requirements, to carry into the TRD and to check the carried criteria against. */
+  prdRequirements: Criterion[];
+}
+
+const draftInfo = (d: Draft | null): DraftInfo | null =>
+  d ? { version: d.version, updatedBy: d.updatedBy, updatedAt: d.updatedAt } : null;
+
+const unique = (problems: Problem[]) =>
+  problems.filter((p, i) => problems.findIndex((q) => q.at === p.at && q.message === p.message) === i);
+
+interface DocKind<V> {
+  type: DocType;
+  /** The request body field holding the document. */
+  field: "prd" | "trd";
+  read: (value: unknown) => unknown;
+  render: (doc: never, key: string, title: string) => string;
+  view: (deps: DocumentApiDeps, issue: Issue, draft: Draft | null) => Promise<V>;
+}
+
+const prdKind: DocKind<PrdView> = {
+  type: "prd",
+  field: "prd",
+  read: readPrdInput,
+  render: renderPrd as (doc: never, key: string, title: string) => string,
+  async view(deps, issue, draft) {
+    const markdown = draft?.content ?? renderPrd(emptyPrd(), issue.key, issue.title);
+    const { prd, problems } = parsePrd(markdown);
+    return {
+      path: specPath(await deps.specsDir(), issue.key, "prd"),
+      source: draft ? "draft" : "new",
+      markdown,
+      prd,
+      problems,
+      draft: draftInfo(draft),
+    };
+  },
+};
+
+const trdKind: DocKind<TrdView> = {
+  type: "trd",
+  field: "trd",
+  read: readTrdInput,
+  render: renderTrd as (doc: never, key: string, title: string) => string,
+  async view(deps, issue, draft) {
+    const prdDraft = await getDraft(deps.db, issue.id, "prd");
+    const prdRequirements = prdDraft
+      ? parsePrd(prdDraft.content).prd.requirements.map(({ id, text, acceptance }) => ({
+          id,
+          text,
+          acceptance,
+        }))
+      : [];
+    const markdown = draft?.content ?? renderTrd(emptyTrd(), issue.key, issue.title);
+    const { trd, problems } = parseTrd(markdown);
+    return {
+      path: specPath(await deps.specsDir(), issue.key, "trd"),
+      source: draft ? "draft" : "new",
+      markdown,
+      trd,
+      prdRequirements,
+      problems: unique([...problems, ...checkTrd(trd, prdRequirements)]),
+      draft: draftInfo(draft),
+    };
+  },
+};
 
 export function registerDocumentRoutes(app: Application, deps: DocumentApiDeps): void {
   const route =
@@ -73,43 +155,45 @@ export function registerDocumentRoutes(app: Application, deps: DocumentApiDeps):
       });
     };
 
-  app.get(
-    "/api/issues/:key/prd",
-    route(async (_req, res, _user, issue) => {
-      res.json(await view(deps, issue, await getDraft(deps.db, issue.id, "prd")));
-    }),
-  );
+  for (const kind of [prdKind, trdKind] as DocKind<PrdView | TrdView>[]) {
+    const path = `/api/issues/:key/${kind.type}`;
+    app.get(
+      path,
+      route(async (_req, res, _user, issue) => {
+        res.json(await kind.view(deps, issue, await getDraft(deps.db, issue.id, kind.type)));
+      }),
+    );
 
-  app.put(
-    "/api/issues/:key/prd",
-    route(async (req, res, user, issue) => {
-      const body = (await requestJson(req, MAX_BODY)) as { version?: unknown; prd?: unknown } | null;
-      const version = body?.version;
-      if (typeof version !== "number" || !Number.isSafeInteger(version) || version < 0) {
-        res.status(400).json({
-          error: "version: the draft version the edit was made against (0 for a new draft)",
-          field: "version",
-        });
-        return;
-      }
-      let prd: Prd;
-      try {
-        prd = readPrdInput(body?.prd);
-      } catch (err) {
-        res.status(400).json({ error: (err as Error).message, field: "prd" });
-        return;
-      }
-      const markdown = renderPrd(prd, issue.key, issue.title);
-      const result = await saveDraft(deps.db, user, issue.id, "prd", version, markdown);
-      if (result.state === "conflict") {
-        res.status(409).json({
-          error:
-            "Someone else saved this PRD since you opened it. Their version is shown; redo your change on it.",
-          current: await view(deps, issue, result.draft),
-        });
-        return;
-      }
-      res.json(await view(deps, issue, result.draft));
-    }),
-  );
+    app.put(
+      path,
+      route(async (req, res, user, issue) => {
+        const body = (await requestJson(req, MAX_BODY)) as Record<string, unknown> | null;
+        const version = body?.version;
+        if (typeof version !== "number" || !Number.isSafeInteger(version) || version < 0) {
+          res.status(400).json({
+            error: "version: the draft version the edit was made against (0 for a new draft)",
+            field: "version",
+          });
+          return;
+        }
+        let doc: unknown;
+        try {
+          doc = kind.read(body?.[kind.field]);
+        } catch (err) {
+          res.status(400).json({ error: (err as Error).message, field: kind.field });
+          return;
+        }
+        const markdown = kind.render(doc as never, issue.key, issue.title);
+        const result = await saveDraft(deps.db, user, issue.id, kind.type, version, markdown);
+        if (result.state === "conflict") {
+          res.status(409).json({
+            error: `Someone else saved this ${kind.type.toUpperCase()} since you opened it.`,
+            current: await kind.view(deps, issue, result.draft),
+          });
+          return;
+        }
+        res.json(await kind.view(deps, issue, result.draft));
+      }),
+    );
+  }
 }

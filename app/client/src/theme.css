@@ -714,3 +714,18 @@ textarea.prose {
     grid-template-columns: 1fr;
   }
 }
+
+.criteria {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.criteria li {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+}

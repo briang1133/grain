@@ -103,3 +103,46 @@ describe("PRD API", () => {
     expect((await call("GET", "/api/issues/GR-2/prd")).status).toBe(404);
   });
 });
+
+describe("TRD API", () => {
+  it("starts empty and carries nothing until the PRD has requirements", async () => {
+    const res = await call("GET", "/api/issues/GR-1/trd");
+    expect(res.body).toMatchObject({ path: "specs/GR-1/trd.md", source: "new", prdRequirements: [] });
+  });
+
+  it("returns the PRD's requirements and checks the carried criteria against them", async () => {
+    await call("PUT", "/api/issues/GR-1/prd", { version: 0, prd });
+    const before = await call("GET", "/api/issues/GR-1/trd");
+    expect(before.body.prdRequirements).toEqual([
+      { id: "R1", text: "One row per payer", acceptance: "no duplicates" },
+    ]);
+    expect((before.body.problems as { message: string }[]).map((p) => p.message)).toContain(
+      "R1 is in the PRD but not carried into the TRD.",
+    );
+
+    const trd = {
+      summary: "A mart.",
+      criteria: before.body.prdRequirements,
+      changes: "- new mart [R1]",
+      verification: "- unique key [R1]",
+      maintenance: "Data team owns it.",
+      decisions: "None.",
+      tasks: "1. Build it",
+      extra: [],
+    };
+    const saved = await call("PUT", "/api/issues/GR-1/trd", { version: 0, trd });
+    expect(saved).toMatchObject({
+      status: 200,
+      body: { source: "draft", problems: [], draft: { version: 1 } },
+    });
+    expect(saved.body.markdown).toContain("- R1. One row per payer\n  Accepted when: no duplicates");
+  });
+
+  it("keeps the PRD and TRD drafts separate and validates the TRD shape", async () => {
+    expect((await call("PUT", "/api/issues/GR-1/trd", { version: 0, trd: { summary: "x" } })).status).toBe(
+      400,
+    );
+    expect((await call("PUT", "/api/issues/GR-1/trd", { version: 0, prd })).status).toBe(400);
+    expect((await call("GET", "/api/issues/GR-1/prd")).body.source).toBe("new");
+  });
+});
