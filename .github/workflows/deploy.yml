@@ -1,0 +1,62 @@
+# Deploys Grain to the configured Databricks workspace on every merge to main, as the deploy
+# service principal (decision 18). Needs DATABRICKS_CLIENT_ID and DATABRICKS_CLIENT_SECRET as
+# Actions secrets, and DATABRICKS_HOST as a variable or secret.
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DATABRICKS_HOST: ${{ vars.DATABRICKS_HOST || secrets.DATABRICKS_HOST }}
+      DATABRICKS_CLIENT_ID: ${{ secrets.DATABRICKS_CLIENT_ID }}
+      DATABRICKS_CLIENT_SECRET: ${{ secrets.DATABRICKS_CLIENT_SECRET }}
+      DATABRICKS_AUTH_TYPE: oauth-m2m
+      GRAIN_GIT_SHA: ${{ github.sha }}
+    defaults:
+      run:
+        shell: bash -euo pipefail {0}
+    steps:
+      - name: Check configuration
+        run: |
+          [ -n "$DATABRICKS_HOST" ] || { echo "::error::Set DATABRICKS_HOST as an Actions variable or secret"; exit 1; }
+          [ -n "$DATABRICKS_CLIENT_ID" ] && [ -n "$DATABRICKS_CLIENT_SECRET" ] || { echo "::error::Set DATABRICKS_CLIENT_ID and DATABRICKS_CLIENT_SECRET as Actions secrets"; exit 1; }
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Check
+        run: npm run check
+      - name: Build and stage the app
+        run: npm run build && npm run stage:app
+      - uses: databricks/setup-cli@v1.26.0
+      - name: Validate bundle
+        working-directory: bundle
+        run: databricks bundle validate
+      - name: Adopt resources created before this bundle
+        run: bundle/scripts/adopt-existing.sh
+      - name: Deploy
+        working-directory: bundle
+        run: databricks bundle deploy
+      - name: Start the app with the new build
+        working-directory: bundle
+        run: databricks bundle run grain_app
+      - name: Summary
+        if: always()
+        working-directory: bundle
+        shell: bash {0}
+        run: databricks bundle summary | tee -a "$GITHUB_STEP_SUMMARY"

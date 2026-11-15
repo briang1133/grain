@@ -56,3 +56,7 @@ These feed `docs/deploy.md` (issue #12).
 
 - Databricks has renamed Asset Bundles to "Declarative Automation Bundles". The CLI commands and file format are unchanged. This repo still says "Databricks Asset Bundle" (open question 20).
 - The Lakebase bundle resources (`postgres_projects`, `postgres_branches`, `postgres_endpoints`, `postgres_databases`) are Beta. Declaring only the project was enough: it creates its own `production` branch, `primary` endpoint and `databricks_postgres` database, which the app resource can reference.
+
+## Follow-up (issue #5)
+
+The spike bundle was replaced by `bundle/` (bundle name `grain`). The deploy workflow bound the Lakebase project (`projects/grain`) and the app (`grain`) the spike had created to the new bundle with `databricks bundle deployment bind`, so neither was recreated. The spike's `grain-s2-hello` job was deleted. The spike bundle's state under the deploy principal's `.bundle/grain-s2` folder is no longer used.

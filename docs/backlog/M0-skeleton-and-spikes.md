@@ -13,7 +13,7 @@ Each spike ends with a short written result in `docs/decisions.md` (or `docs/ope
 ## Tasks
 
 - [x] Confirm the stack (proposed: TypeScript, AppKit, React) by building the hello-world app with it. If it does not fit, record why and what replaces it. Result: it fits, with one change of layout (decisions 21 to 23, `docs/findings/m0-04-stack.md`).
-- [ ] Repo scaffold: `app/`, `server/`, `worker/`, `engines/`, `bundle/`, lint, format, unit test runner, CI workflow.
+- [x] Repo scaffold: `app/`, `server/`, `worker/`, `engines/`, `bundle/`, lint, format, unit test runner, CI workflow. Done with `server/` inside `app/` (decision 22) and a shared `packages/core/` (decisions 24 and 25).
 - [ ] Config loader: read `.grain/grain.yml` from a configured analytics repo and validate it against a schema.
 - [ ] Lakebase migrations runner and the first migration (`issue`, `event`).
 - [ ] App shell: sign-in through the workspace, header, navigation, light and dark mode with the choice remembered per user.

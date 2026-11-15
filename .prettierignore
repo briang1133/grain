@@ -1,0 +1,9 @@
+# Prose and sample data are edited by hand; format code and config only.
+**/*.md
+docs/
+examples/
+spikes/
+package-lock.json
+**/dist/
+**/build/
+bundle/.databricks/

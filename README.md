@@ -4,7 +4,7 @@ Grain is the Analytics Development Lifecycle app for your data platform.
 
 Grain is a developer hub for the analytics development lifecycle (ADLC). An analytics engineer works from a board in the browser: requests come in, agents draft requirements and technical designs, build and verify the change, and people approve at the points where risk is high. Everything Grain produces is code in a Git repo.
 
-Status: planning is done, no application code exists yet. Start with `CLAUDE.md`, then `docs/backlog/M0-skeleton-and-spikes.md`.
+Status: M0 (skeleton and spikes) in progress. Start with `CLAUDE.md`, then `docs/backlog/M0-skeleton-and-spikes.md`.
 
 ## What the MVP does
 
@@ -33,6 +33,13 @@ Not in the MVP: dbt, Snowflake and Dynamic Tables, the Production (operate and o
 | `docs/backlog/` | Milestones M0 to M6 with tasks and acceptance criteria |
 | `docs/design/` | Screen-by-screen notes and the mockup source files |
 | `examples/analytics-repo/` | What a team's `.grain/` folder is expected to look like |
+| `app/` | The web app: one Databricks AppKit package, `server/` (API) and `client/` (React) |
+| `worker/` | The agent runner that executes as a Lakeflow job |
+| `engines/` | One folder per transformation engine; the MVP has `lakeflow` |
+| `packages/core/` | Code shared by the app, the worker and the engines, such as the engine interface |
+| `bundle/` | The bundle that declares the app and the Lakebase project |
+| `scripts/` | Build helpers, such as staging the app for deployment |
+| `spikes/` | Throwaway code from the M0 spikes; not built or deployed |
 
 ## Two repos
 
@@ -42,3 +49,19 @@ Grain separates the app from the work it manages.
 2. The team's analytics repo holds their models, metric views, dashboards, specs, and a `.grain/` folder with agents, skills, policy and config.
 
 Most customization belongs in `.grain/` in the analytics repo, so a team can change behavior without editing app code and can still pull updates from upstream.
+
+## Develop
+
+Needs Node.js 22. From the repo root:
+
+```bash
+npm ci
+```
+
+```bash
+npm run check
+```
+
+`npm run check` runs lint (oxlint), the format check (Prettier), the typecheck and the unit tests (Vitest), the same as CI does on every pull request. `npm run build` builds every package, and `npm run stage:app` prepares `bundle/build/app` for deployment.
+
+Running the app locally needs a Databricks workspace login (`databricks auth login`), because AppKit connects to the workspace at startup. Merges to `main` deploy through `.github/workflows/deploy.yml`.
