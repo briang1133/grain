@@ -1,6 +1,6 @@
 // Small typed wrappers over Grain's own API.
 import type { Criterion, Prd, PrdProblem, RequirementCoverage, Trd } from "@grain/core/documents";
-import type { IssueKind, RiskTier, Stage, StageMove } from "@grain/core/issues";
+import type { AuditEvent, IssueKind, RiskTier, Stage, StageMove } from "@grain/core/issues";
 import type { ThemePreference } from "./theme.ts";
 
 export interface Me {
@@ -192,6 +192,15 @@ export const api = {
     send<V & { commitUrl?: string }>("POST", `/api/issues/${encodeURIComponent(key)}/${type}/commit`, {
       version,
     }),
+  events: (key: string, options: { before?: number; who?: "people" | "agents" } = {}) => {
+    const q = new URLSearchParams();
+    if (options.before) q.set("before", String(options.before));
+    if (options.who) q.set("who", options.who);
+    const qs = q.toString();
+    return getJson<{ events: AuditEvent[]; more: boolean }>(
+      `/api/issues/${encodeURIComponent(key)}/events${qs ? `?${qs}` : ""}`,
+    );
+  },
   gates: (key: string) => getJson<Gates>(`/api/issues/${encodeURIComponent(key)}/gates`),
   approveGate: (key: string, gate: string, reason: string) =>
     send<Gates>("POST", `/api/issues/${encodeURIComponent(key)}/gates/${gate}/approve`, { reason }),
