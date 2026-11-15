@@ -1,0 +1,101 @@
+import type { AddressInfo } from "node:net";
+import { PGlite } from "@electric-sql/pglite";
+import { MIGRATIONS, runMigrations, type SqlClient } from "@grain/db";
+import express from "express";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { registerIssueRoutes, type IssueApiDeps } from "./issues-api.ts";
+
+const ANA = "ana@example.com";
+let base: string;
+let close: () => void;
+let deps: IssueApiDeps;
+
+beforeEach(async () => {
+  const db = new PGlite();
+  const client: SqlClient = {
+    query: async <T>(text: string, params?: unknown[]) => {
+      if (params === undefined && text.includes(";")) {
+        await db.exec(text);
+        return { rows: [] as T[] };
+      }
+      return { rows: (await db.query<T>(text, params)).rows };
+    },
+  };
+  await runMigrations(client, MIGRATIONS);
+  deps = { db: client, databaseReady: () => true, analyticsRepo: "acme/analytics" };
+  const app = express();
+  app.use(express.json()); // AppKit's server does this for every request
+  registerIssueRoutes(app, deps);
+  const server = app.listen(0);
+  await new Promise((resolve) => server.once("listening", resolve));
+  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  close = () => server.close();
+});
+
+afterEach(() => close());
+
+const call = async (method: string, path: string, body?: unknown, user: string | null = ANA) => {
+  const res = await fetch(base + path, {
+    method,
+    headers: {
+      ...(user ? { "x-forwarded-email": user } : {}),
+      ...(body === undefined ? {} : { "content-type": "application/json" }),
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+};
+
+describe("issues API", () => {
+  it("creates, reads, lists and edits an issue", async () => {
+    const created = await call("POST", "/api/issues", { title: "Mart", kind: "model" });
+    expect(created).toMatchObject({ status: 201, body: { key: "GR-1", createdBy: ANA, version: 1 } });
+    expect((await call("GET", "/api/issues/GR-1")).body).toMatchObject({ title: "Mart" });
+    expect((await call("GET", "/api/issues")).body.issues).toHaveLength(1);
+    const edited = await call("PATCH", "/api/issues/GR-1", { version: 1, owner: "ben@example.com" });
+    expect(edited).toMatchObject({ status: 200, body: { owner: "ben@example.com", version: 2 } });
+  });
+
+  it("returns 409 with the current issue when an edit is stale", async () => {
+    await call("POST", "/api/issues", { title: "Mart", kind: "model" });
+    await call("PATCH", "/api/issues/GR-1", { version: 1, title: "Mine" });
+    const stale = await call("PATCH", "/api/issues/GR-1", { version: 1, title: "Theirs" });
+    expect(stale).toMatchObject({ status: 409, body: { issue: { title: "Mine" } } });
+  });
+
+  it("names the field when input is bad", async () => {
+    const bad = await call("POST", "/api/issues", { title: "Mart", kind: "notebook" });
+    expect(bad).toMatchObject({ status: 400, body: { field: "kind" } });
+  });
+
+  it("never takes identity from the body", async () => {
+    const res = await call("POST", "/api/issues", {
+      title: "Mart",
+      kind: "model",
+      createdBy: "eve@example.com",
+    });
+    expect(res.status).toBe(400);
+  });
+
+  it("requires a signed-in user", async () => {
+    expect((await call("GET", "/api/issues", undefined, null)).status).toBe(401);
+  });
+
+  it("returns 404 for keys that are not issues", async () => {
+    expect((await call("GET", "/api/issues/GR-9")).status).toBe(404);
+    expect((await call("GET", "/api/issues/drop-table")).status).toBe(404);
+  });
+
+  it("refuses to create issues until the analytics repo is configured", async () => {
+    deps.analyticsRepo = null;
+    expect((await call("POST", "/api/issues", { title: "Mart", kind: "model" })).status).toBe(409);
+  });
+
+  it("creates and lists epics, and groups issues under them", async () => {
+    const epic = await call("POST", "/api/epics", { title: "Payer timeliness" });
+    expect(epic.status).toBe(201);
+    const issue = await call("POST", "/api/issues", { title: "Mart", kind: "model", epicId: epic.body.id });
+    expect(issue.body.epicTitle).toBe("Payer timeliness");
+    expect((await call("GET", "/api/epics")).body.epics).toHaveLength(1);
+  });
+});

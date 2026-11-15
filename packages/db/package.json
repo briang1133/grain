@@ -11,5 +11,8 @@
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.5.16"
+  },
+  "dependencies": {
+    "@grain/core": "*"
   }
 }
