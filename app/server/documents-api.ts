@@ -201,8 +201,9 @@ const requirementsOf = (markdown: string): Criterion[] =>
   parsePrd(markdown).prd.requirements.map(({ id, text, acceptance }) => ({ id, text, acceptance }));
 
 /**
- * After a PRD save: if a requirement differs from the last sign-off, clear the PRD sign-off and the
- * design approval, so both must be given again. Returns the gates cleared.
+ * After a PRD save: if a requirement differs from the last sign-off, clear the design approval, so
+ * the design must be approved again against the changed requirement. The PRD sign-off stands
+ * (decision 37). Returns the gates cleared.
  */
 async function clearIfRequirementsChanged(
   deps: DocumentApiDeps,
@@ -217,7 +218,7 @@ async function clearIfRequirementsChanged(
   return clearGates(
     deps.db,
     issue.id,
-    ["prd_signoff", "approve_design"],
+    ["approve_design"],
     user,
     `${changed.join(", ")} changed after the PRD was signed off`,
     { changed },
@@ -327,7 +328,7 @@ export function registerDocumentRoutes(app: Application, deps: DocumentApiDeps):
           });
           return;
         }
-        // Changing a signed-off requirement reopens the PRD and the design (decision 37).
+        // Changing a signed-off requirement reopens the design (decision 37).
         const cleared =
           kind.type === "prd" ? await clearIfRequirementsChanged(deps, issue, user, markdown) : [];
         res.json({ ...(await kind.view(deps, issue, result.draft)), cleared });
