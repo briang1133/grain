@@ -6,9 +6,14 @@ Each team's analytics repo has a `.grain/grain.yml`. Grain reads it from the rep
 platform: databricks
 app_database: lakebase://grain/production   # optional
 analytical:
-  dev_catalog: dev            # agents build here, in per-issue schemas
-  prod_catalog: prod          # read-only to agents
   warehouse: serverless-dev
+  environments:
+    dev:
+      catalog: dev            # agents build here, in per-issue schemas
+      schema_prefix: grain_dev  # optional, default grain_dev; issue GR-12 builds in grain_dev_gr_12
+    prod:
+      catalog: prod           # read-only to agents
+      schema: analytics       # optional; required when dev and prod share a catalog
 engine: lakeflow              # an installed engine; the MVP has only lakeflow
 git:
   provider: github
@@ -25,6 +30,22 @@ paths:                        # optional; defaults shown
   metric_views: metric_views
   dashboards: dashboards
 ```
+
+## Environments
+
+Dev and prod can differ by catalog, by schema, or both. Agents never build in a shared schema: each issue gets its own dev schema, `<schema_prefix>_<issue>`, in the dev catalog. The issue part is reduced to lowercase letters, digits and underscores, at most 40 characters.
+
+A repo whose dev and prod share one catalog, like the reference analytics repo, sets `prod.schema`:
+
+```yaml
+analytical:
+  warehouse: serverless-starter
+  environments:
+    dev: { catalog: workspace }                          # issues build in workspace.grain_dev_<issue>
+    prod: { catalog: workspace, schema: dental_claims }
+```
+
+When dev and prod share a catalog, `prod.schema` is required and must not start with the dev schema prefix, so no per-issue schema can ever be prod.
 
 ## Rules
 

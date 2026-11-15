@@ -10,7 +10,7 @@ const env = {
 };
 
 const validYaml = `platform: databricks
-analytical: { dev_catalog: dev, prod_catalog: prod, warehouse: starter }
+analytical: { warehouse: starter, environments: { dev: { catalog: dev }, prod: { catalog: prod } } }
 engine: lakeflow
 git: { provider: github, repo: acme/analytics }
 secrets: { scope: grain, github_app_key: github-app-private-key }
