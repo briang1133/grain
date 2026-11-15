@@ -2,7 +2,7 @@
 
 Grain is developed and tested against one real analytics repo: `briang1133/dental-synthetic-data-generator` (private). Treat it as the first "team analytics repo". Do not copy its contents into this repo.
 
-Read on 14 November 2026 at commit `a2bdcd0`. Re-read it before relying on these notes.
+Read on 14 November 2026 at commit `a2bdcd0`; `.grain/` added on 15 November 2026. Re-read it before relying on these notes.
 
 ## What it contains
 
@@ -15,7 +15,7 @@ Read on 14 November 2026 at commit `a2bdcd0`. Re-read it before relying on these
 | Genie space | `databricks/dental_claims.geniespace.json` |
 | Bundle | `databricks.yml` with one target, `dev`, deploying to the `workspace` catalog and a `dental_claims` schema |
 | Playbooks | `docs/playbooks/` for data pipeline, metric view, Genie space, dashboard and version control, with shared delivery gates |
-| Tests | Python unit tests for the generator and the job |
+| Tests | Python unit tests for the generator and the job. No CI workflow runs them yet (Grain open question 21) |
 
 ## How it differs from what Grain expects
 
@@ -25,7 +25,7 @@ Read on 14 November 2026 at commit `a2bdcd0`. Re-read it before relying on these
 | One YAML file per metric view under `metric_views/` | YAML embedded in Python | Early M3 task: move the definition to a YAML file that the job reads, through a pull request to that repo |
 | Dashboards under `dashboards/` | Under `databricks/` | Make asset paths configurable in `.grain/grain.yml` instead of moving files |
 | Separate dev and prod catalogs | One catalog, one `dev` target | Done in M0 (issue #11): environments may differ by schema; see `docs/config.md` |
-| A `.grain/` folder | None | M0 task: add it through a pull request to that repo |
+| A `.grain/` folder | Added in M0 (briang1133/dental-synthetic-data-generator#12): one `workspace` catalog, prod in `dental_claims`, per-issue `grain_dev_<issue>` schemas, dashboards in `databricks/` | Keep it in sync with Grain's config format (`docs/config.md`) |
 | Skills | Playbooks in `docs/playbooks/` | Use the playbooks as the source for the first skills and for the default quality gates |
 
 ## Constraints to check in M0
