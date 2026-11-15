@@ -1,4 +1,5 @@
 import { createBrowserRouter, RouterProvider } from "react-router";
+import Activity from "./pages/Activity.tsx";
 import Board from "./pages/Board.tsx";
 import Issue from "./pages/Issue.tsx";
 import NewIssue from "./pages/NewIssue.tsx";
@@ -17,6 +18,7 @@ const router = createBrowserRouter([
       { path: "issues/:key", element: <Issue /> },
       { path: "issues/:key/prd", element: <Prd /> },
       { path: "issues/:key/trd", element: <Trd /> },
+      { path: "issues/:key/activity", element: <Activity /> },
       { path: "setup", element: <Setup /> },
     ],
   },

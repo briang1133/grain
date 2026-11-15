@@ -9,6 +9,7 @@ export default function IssueTabs({ issueKey }: { issueKey: string }) {
       </NavLink>
       <NavLink to={`/issues/${issueKey}/prd`}>PRD</NavLink>
       <NavLink to={`/issues/${issueKey}/trd`}>TRD</NavLink>
+      <NavLink to={`/issues/${issueKey}/activity`}>Activity</NavLink>
     </nav>
   );
 }
