@@ -6,7 +6,7 @@ Design reference: `docs/design/` screens TRD (model layout) and Verify.
 
 ## Tasks
 
-- [ ] Use the reference analytics repo: the sample issue is a new mart over its generated `fact_claim` table, built as pipeline SQL. Do not change the Python generator.
+- [x] Use the reference analytics repo: the sample issue is a new mart over its generated `fact_claim` table, built as pipeline SQL. Do not change the Python generator. See `examples/sample-issue/`: a payer adjudication timeliness mart (R1 to R5), and the planned change for criterion 2.
 
 - [ ] Agent runner in `worker/`: loads an agent definition from `.grain/agents/<name>.md` (trigger, input, action, output, handoff), runs as a job, writes progress and audit events to Lakebase.
 - [ ] Engine interface and the Lakeflow pipelines implementation: `scaffold`, `build`, `test`, `describe`, `deployResources`.
@@ -23,6 +23,8 @@ Design reference: `docs/design/` screens TRD (model layout) and Verify.
 - [ ] Dev schema lifecycle: create on first build, drop when the issue closes.
 
 ## Acceptance criteria
+
+Criterion 2 needs the sample mart in prod before the change is made. M2 has no task that deploys merged models to prod, so for the M2 end-to-end test the first mart is deployed with the reference repo's own bundle (`examples/sample-issue/README.md`).
 
 1. Starting from a signed-off PRD for a new mart model, with no manual code, Grain produces a pull request containing pipeline SQL, tests and an evidence pack.
 2. The data diff correctly reports a deliberately introduced change to an existing model: row counts and at least one changed metric.
