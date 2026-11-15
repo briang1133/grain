@@ -41,7 +41,11 @@ describe("moving issues", () => {
       "select actor, type, payload from grain.event where type = 'issue.stage_changed'",
     );
     expect(rows).toEqual([
-      { actor: ANA, type: "issue.stage_changed", payload: { from: "inbox", to: "requirements" } },
+      {
+        actor: ANA,
+        type: "issue.stage_changed",
+        payload: { from: "inbox", to: "requirements", cleared_gates: [] },
+      },
     ]);
   });
 
@@ -73,6 +77,36 @@ describe("moving issues", () => {
     expect(await approvedGates(client, id)).toEqual(new Set());
     await decide(id, "prd_signoff", "approved");
     expect(await approvedGates(client, id)).toEqual(new Set(["prd_signoff"]));
+  });
+
+  it("clears sign-offs and approvals when work is sent back, with history kept", async () => {
+    const { id } = await newIssue();
+    await decide(id, "prd_signoff", "approved");
+    await moveIssue(client, ANA, id, 1, "requirements");
+    await moveIssue(client, ANA, id, 2, "tech_design");
+    await decide(id, "approve_design", "approved");
+    await moveIssue(client, ANA, id, 3, "build");
+
+    await moveIssue(client, ANA, id, 4, "tech_design");
+    expect(await approvedGates(client, id)).toEqual(new Set(["prd_signoff"]));
+    await moveIssue(client, ANA, id, 5, "requirements");
+    expect(await approvedGates(client, id)).toEqual(new Set());
+
+    const gates = await db.query("select gate_type, decision, reason from grain.gate order by id");
+    expect(gates.rows.slice(2)).toEqual([
+      { gate_type: "approve_design", decision: "cleared", reason: "Sent back to tech_design" },
+      { gate_type: "prd_signoff", decision: "cleared", reason: "Sent back to requirements" },
+    ]);
+    const { rows } = await db.query<{ payload: { cleared_gates: string[] } }>(
+      "select payload from grain.event where type = 'issue.stage_changed' order by id",
+    );
+    expect(rows.map((r) => r.payload.cleared_gates)).toEqual([
+      [],
+      [],
+      [],
+      ["approve_design"],
+      ["prd_signoff"],
+    ]);
   });
 
   it("refuses a move made against an old version", async () => {

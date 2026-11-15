@@ -14,6 +14,21 @@ export const GATE_TYPES = [
 export type GateType = (typeof GATE_TYPES)[number];
 export type PolicyGate = Exclude<GateType, "prd_signoff">;
 
+export const GATE_LABELS: Record<GateType, string> = {
+  prd_signoff: "PRD sign-off",
+  approve_design: "Design approval",
+  accept_evidence: "Evidence acceptance",
+  approve_pull_request: "Pull request approval",
+};
+
+/** The stage each gate lets work leave. */
+export const GATE_STAGE: Record<GateType, Stage> = {
+  prd_signoff: "requirements",
+  approve_design: "tech_design",
+  accept_evidence: "verify",
+  approve_pull_request: "review",
+};
+
 export const isGateType = (value: unknown): value is GateType =>
   typeof value === "string" && (GATE_TYPES as readonly string[]).includes(value);
 
@@ -68,10 +83,20 @@ export function checkTransition(facts: TransitionFacts, to: Stage): TransitionCh
   return reasons.length > 0 ? { allowed: false, reasons } : { allowed: true };
 }
 
+/**
+ * Gates that sending work back to `to` clears: those of `to` and every later stage. Work that
+ * goes back must be signed off and approved again (decision 32).
+ */
+export function gatesClearedBySendingBack(approvedGates: ReadonlySet<GateType>, to: Stage): GateType[] {
+  return GATE_TYPES.filter((gate) => approvedGates.has(gate) && index(GATE_STAGE[gate]) >= index(to));
+}
+
 export interface StageMove {
   to: Stage;
   direction: "forward" | "back";
   check: TransitionCheck;
+  /** For a move back: the approved gates it clears. */
+  clears?: GateType[];
 }
 
 /** The moves a person can make from the issue's stage: the next stage and every earlier one. */
@@ -81,7 +106,13 @@ export function availableMoves(facts: TransitionFacts): StageMove[] {
   const next = STAGES[at + 1];
   if (next) moves.push({ to: next, direction: "forward", check: checkTransition(facts, next) });
   for (let i = at - 1; i >= 0; i--) {
-    moves.push({ to: STAGES[i]!, direction: "back", check: { allowed: true } });
+    const to = STAGES[i]!;
+    moves.push({
+      to,
+      direction: "back",
+      check: { allowed: true },
+      clears: gatesClearedBySendingBack(facts.approvedGates, to),
+    });
   }
   return moves;
 }

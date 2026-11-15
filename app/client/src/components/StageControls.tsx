@@ -1,5 +1,5 @@
 // The issue's place in the lifecycle and the moves a person can make from it (issue #15).
-import { BOARD_COLUMNS, STAGE_LABELS, type Stage } from "@grain/core/issues";
+import { BOARD_COLUMNS, GATE_LABELS, STAGE_LABELS, type Stage } from "@grain/core/issues";
 import { useEffect, useState } from "react";
 import { api, ApiError, type Issue, type Moves } from "../api.ts";
 
@@ -37,6 +37,7 @@ export default function StageControls({ issue, onMoved }: Props) {
 
   const forward = moves?.moves.find((m) => m.direction === "forward");
   const backward = moves?.moves.filter((m) => m.direction === "back") ?? [];
+  const clears = backward.find((m) => m.to === back)?.clears ?? [];
   const at = BOARD_COLUMNS.findIndex((c) => c.stage === issue.stage);
 
   return (
@@ -107,6 +108,12 @@ export default function StageControls({ issue, onMoved }: Props) {
           </>
         )}
       </div>
+      {clears.length > 0 && (
+        <p id="send-back-clears" className="blocked">
+          Sending back clears {clears.map((g) => GATE_LABELS[g].toLowerCase()).join(", ")}. They must be given
+          again.
+        </p>
+      )}
       {forward && !forward.check.allowed && (
         <ul id="move-blocked" className="blocked">
           {forward.check.reasons.map((reason) => (
