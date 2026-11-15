@@ -19,10 +19,10 @@ Design reference: `docs/design/` screens Board, PRD, TRD.
 
 ## Acceptance criteria
 
-Checked by `npm run e2e:m1` against the dev workspace; see `e2e/README.md`.
+Checked by `npm run e2e:m1` against the dev workspace; see `e2e/README.md`. All five passed on 15 November 2026: see `docs/findings/m1-e2e.md`.
 
-1. An engineer creates an issue, writes a PRD with three requirements, signs it off, writes a TRD that covers them, and sees all three as covered.
-2. Editing a signed-off requirement marks the matching TRD coverage stale and clears design approval.
-3. Every committed document exists in the analytics repo on a branch named for the issue, with the engineer shown as author.
-4. Restarting the app loses no drafts.
-5. All of the above works in light and dark mode.
+1. [x] An engineer creates an issue, writes a PRD with three requirements, signs it off, writes a TRD that covers them, and sees all three as covered.
+2. [x] Editing a signed-off requirement marks the matching TRD coverage stale and clears design approval.
+3. [x] Every committed document exists in the analytics repo on a branch named for the issue, with the engineer shown as author.
+4. [x] Restarting the app loses no drafts.
+5. [x] All of the above works in light and dark mode.
