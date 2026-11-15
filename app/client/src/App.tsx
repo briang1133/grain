@@ -6,6 +6,7 @@ type Hello = {
   commit: string;
   lakebase: { ok: boolean; role?: string; error?: string };
   engines: string[];
+  database: { state: string; version?: number; error?: string };
 };
 
 export default function App() {
@@ -33,6 +34,14 @@ export default function App() {
               <p>Signed in as {hello.user ?? "unknown"}.</p>
               <p>Commit {hello.commit}.</p>
               <p>Engines: {hello.engines.join(", ")}.</p>
+              <p>
+                Database:{" "}
+                {hello.database.state === "ready"
+                  ? `version ${hello.database.version}`
+                  : hello.database.state === "failed"
+                    ? `migration failed: ${hello.database.error}`
+                    : "migrating…"}
+              </p>
               <p>
                 Lakebase:{" "}
                 {hello.lakebase.ok ? `connected as ${hello.lakebase.role}` : `error: ${hello.lakebase.error}`}

@@ -8,6 +8,7 @@ describe("buildHello", () => {
         user: "ana@example.com",
         commit: "abc1234",
         lakebase: { ok: true, role: "app-sp" },
+        database: { state: "ready", version: 1 },
         engines: ["lakeflow"],
       }),
     ).toEqual({
@@ -15,6 +16,7 @@ describe("buildHello", () => {
       user: "ana@example.com",
       commit: "abc1234",
       lakebase: { ok: true, role: "app-sp" },
+      database: { state: "ready", version: 1 },
       engines: ["lakeflow"],
     });
   });
@@ -24,6 +26,7 @@ describe("buildHello", () => {
       user: undefined,
       commit: "",
       lakebase: { ok: false, error: "x" },
+      database: { state: "pending" },
       engines: [],
     });
     expect(hello.user).toBeNull();

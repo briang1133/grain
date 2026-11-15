@@ -15,7 +15,7 @@ Each spike ends with a short written result in `docs/decisions.md` (or `docs/ope
 - [x] Confirm the stack (proposed: TypeScript, AppKit, React) by building the hello-world app with it. If it does not fit, record why and what replaces it. Result: it fits, with one change of layout (decisions 21 to 23, `docs/findings/m0-04-stack.md`).
 - [x] Repo scaffold: `app/`, `server/`, `worker/`, `engines/`, `bundle/`, lint, format, unit test runner, CI workflow. Done with `server/` inside `app/` (decision 22) and a shared `packages/core/` (decisions 24 and 25).
 - [x] Config loader: read `.grain/grain.yml` from a configured analytics repo and validate it against a schema. See `docs/config.md` and decision 26.
-- [ ] Lakebase migrations runner and the first migration (`issue`, `event`).
+- [x] Lakebase migrations runner and the first migration (`issue`, `event`). See `packages/db` and decision 29.
 - [ ] App shell: sign-in through the workspace, header, navigation, light and dark mode with the choice remembered per user.
 - [x] Check the target workspace's edition limits listed in `docs/reference-analytics-repo.md` and record anything that blocks the architecture. Result: nothing blocks; see `docs/findings/m0-workspace-limits.md`.
 - [x] Open a pull request to the reference analytics repo that adds a `.grain/` folder (config and default policy) with asset paths pointing at its existing layout. Merged as briang1133/dental-synthetic-data-generator#12.
