@@ -1,0 +1,35 @@
+{
+  "name": "grain",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "engines/*",
+    "worker",
+    "app"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "lint": "oxlint --deny-warnings app/server app/client/src worker/src engines packages scripts",
+    "format": "prettier --check .",
+    "format:fix": "prettier --write .",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "vitest run",
+    "build": "npm run build --workspaces --if-present",
+    "stage:app": "node scripts/stage-app.mjs",
+    "check": "npm run lint && npm run format && npm run typecheck && npm run test"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.5",
+    "esbuild": "0.25.12",
+    "oxlint": "1.77.0",
+    "prettier": "3.6.2",
+    "typescript": "5.9.3",
+    "vitest": "4.1.9"
+  },
+  "overrides": {
+    "vite": "npm:rolldown-vite@7.1.14"
+  }
+}

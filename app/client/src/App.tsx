@@ -5,6 +5,7 @@ type Hello = {
   user: string | null;
   commit: string;
   lakebase: { ok: boolean; role?: string; error?: string };
+  engines: string[];
 };
 
 export default function App() {
@@ -31,6 +32,7 @@ export default function App() {
             <>
               <p>Signed in as {hello.user ?? "unknown"}.</p>
               <p>Commit {hello.commit}.</p>
+              <p>Engines: {hello.engines.join(", ")}.</p>
               <p>
                 Lakebase:{" "}
                 {hello.lakebase.ok ? `connected as ${hello.lakebase.role}` : `error: ${hello.lakebase.error}`}
