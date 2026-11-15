@@ -1,5 +1,5 @@
 // Small typed wrappers over Grain's own API.
-import type { Criterion, Prd, PrdProblem, Trd } from "@grain/core/documents";
+import type { Criterion, Prd, PrdProblem, RequirementCoverage, Trd } from "@grain/core/documents";
 import type { IssueKind, RiskTier, Stage, StageMove } from "@grain/core/issues";
 import type { ThemePreference } from "./theme.ts";
 
@@ -86,6 +86,11 @@ export interface DocumentView {
 
 export type DocType = "prd" | "trd";
 
+export interface Coverage {
+  signedOff: { by: string; at: string } | null;
+  requirements: RequirementCoverage[];
+}
+
 export interface PrdView extends DocumentView {
   prd: Prd;
 }
@@ -163,6 +168,7 @@ export const api = {
     send<V & { commitUrl?: string }>("POST", `/api/issues/${encodeURIComponent(key)}/${type}/commit`, {
       version,
     }),
+  coverage: (key: string) => getJson<Coverage>(`/api/issues/${encodeURIComponent(key)}/coverage`),
   reviseSection: (type: DocType, key: string, section: string, instruction: string, text: string) =>
     send<{ section: string; text: string; model: string }>(
       "POST",

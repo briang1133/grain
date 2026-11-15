@@ -1,6 +1,8 @@
 // Pieces shared by the PRD and TRD screens: loading a document, autosaving its draft, committing
 // it to the analytics repo, the save and commit bar, prose sections and the list of problems.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { GATE_LABELS, type GateType } from "@grain/core/issues";
+import type { RequirementCoverage } from "@grain/core/documents";
 import { Link } from "react-router";
 import { api, ApiError, type DocType, type DocumentView, type Issue } from "../api.ts";
 import IssueTabs from "./IssueTabs.tsx";
@@ -28,6 +30,8 @@ export interface DraftDocument<V extends DocumentView, D> {
   takeTheirs: () => void;
   commit: () => Promise<void>;
   rebase: (keep: "git" | "mine") => Promise<void>;
+  /** Gates the last save cleared because a signed-off requirement changed. */
+  cleared: string[];
   /** Ask the agent to revise one prose section; resolves to the revised text. */
   revise: (section: string, instruction: string, text: string) => Promise<string>;
   problemsAt: Map<string, string[]>;
@@ -55,6 +59,7 @@ export function useDraftDocument<V extends DocumentView, D>(options: {
   const [gitClash, setGitClash] = useState<{ markdown: string | null } | null>(null);
   const [saving, setSaving] = useState(false);
   const [committing, setCommitting] = useState(false);
+  const [cleared, setCleared] = useState<string[]>([]);
   const latest = useRef<{ view: V | null; doc: D | null }>({ view: null, doc: null });
   latest.current = { view, doc };
 
@@ -83,7 +88,10 @@ export function useDraftDocument<V extends DocumentView, D>(options: {
       setSaving(true);
       try {
         const version = versionOverride ?? v.draft?.version ?? 0;
-        setView(await store(issue.key, version, d, version === 0 ? v.baseBlobSha : null));
+        const saved = await store(issue.key, version, d, version === 0 ? v.baseBlobSha : null);
+        setView(saved);
+        const gone = (saved as V & { cleared?: string[] }).cleared ?? [];
+        if (gone.length > 0) setCleared(gone);
         setConflict(null);
         setError(null);
       } catch (err) {
@@ -167,6 +175,7 @@ export function useDraftDocument<V extends DocumentView, D>(options: {
     },
     commit,
     rebase,
+    cleared,
     revise: async (section, instruction, text) => {
       if (!issue) throw new Error("The issue is not loaded.");
       return (await api.reviseSection(type, issue.key, section, instruction, text)).text;
@@ -256,6 +265,13 @@ export function DraftBar<V extends DocumentView, D>({
           </button>
         </div>
       </div>
+      {state.cleared.length > 0 && (
+        <p role="alert" className="needs-person">
+          <span className="dot waiting" aria-hidden="true" /> A signed-off requirement changed, so{" "}
+          {state.cleared.map((g) => inSentence(GATE_LABELS[g as GateType] ?? g)).join(" and ")}{" "}
+          {state.cleared.length === 1 ? "was" : "were"} cleared. They must be given again.
+        </p>
+      )}
       {conflict && (
         <div role="alert" className="conflict">
           <p>
@@ -491,5 +507,86 @@ export function LoadFailed({ error }: { error: string }) {
       </p>
       <Link to="/">Back to the board</Link>
     </main>
+  );
+}
+
+/** A label in the middle of a sentence: "Design approval" becomes "design approval", "PRD sign-off" stays. */
+const inSentence = (label: string) =>
+  /^[A-Z][a-z]/.test(label) ? label[0]!.toLowerCase() + label.slice(1) : label;
+
+const COVERAGE_LABELS: Record<RequirementCoverage["state"], string> = {
+  covered: "Covered",
+  decision: "Open decision in the TRD",
+  open: "Not covered yet",
+  stale: "Stale",
+};
+
+/** Per requirement, where the TRD covers it. Reloads whenever `version` changes. */
+export function CoveragePanel({
+  issueKey,
+  version,
+  showTrdLink,
+}: {
+  issueKey: string;
+  version: unknown;
+  showTrdLink?: boolean;
+}) {
+  const [data, setData] = useState<Awaited<ReturnType<typeof api.coverage>> | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    api
+      .coverage(issueKey)
+      .then((c) => {
+        setData(c);
+        setFailed(false);
+      })
+      .catch(() => setFailed(true));
+  }, [issueKey, version]);
+
+  return (
+    <section className="coverage" aria-labelledby="coverage-title">
+      <h2 id="coverage-title">Coverage in the TRD</h2>
+      {failed && <p className="small error">Coverage could not be loaded.</p>}
+      {data && data.requirements.length === 0 && (
+        <p className="small muted">The PRD has no requirements yet.</p>
+      )}
+      {data && data.requirements.length > 0 && (
+        <ul className="coverage-list">
+          {data.requirements.map((r) => (
+            <li key={r.id} className={`coverage-${r.state}`}>
+              <div className="row">
+                <span className="req-id mono">{r.id}</span>
+                <span className={`coverage-state ${r.state}`}>
+                  <span className={`dot ${r.state === "covered" ? "ok" : "waiting"}`} aria-hidden="true" />
+                  {COVERAGE_LABELS[r.state]}
+                </span>
+              </div>
+              {r.staleReasons.map((reason) => (
+                <p key={reason} className="small problem">
+                  {reason}
+                </p>
+              ))}
+              {r.locations.slice(0, 3).map((l) => (
+                <p key={`${l.section}:${l.text}`} className="small muted">
+                  {l.heading}: {l.text}
+                </p>
+              ))}
+              {r.locations.length > 3 && <p className="small muted">and {r.locations.length - 3} more</p>}
+            </li>
+          ))}
+        </ul>
+      )}
+      {data?.signedOff && (
+        <p className="small muted">
+          Measured against the PRD as signed off by {data.signedOff.by},{" "}
+          {new Date(data.signedOff.at).toLocaleString()}.
+        </p>
+      )}
+      {showTrdLink && (
+        <p className="small">
+          <Link to={`/issues/${issueKey}/trd`}>Open the TRD</Link>
+        </p>
+      )}
+    </section>
   );
 }

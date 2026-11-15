@@ -793,3 +793,54 @@ textarea.prose {
   margin: 0;
   color: var(--accent-t);
 }
+
+.coverage {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line-soft);
+}
+
+.coverage h2 {
+  font-size: 15px;
+  margin: 0 0 8px;
+}
+
+.coverage-list {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.coverage-list p {
+  margin: 2px 0 0;
+}
+
+.coverage-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--human-t);
+}
+
+.coverage-state.covered {
+  color: var(--ok-t);
+}
+
+.needs-person {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--human);
+  background: var(--human-bg);
+  color: var(--human-t);
+}
+
+.coverage-list p {
+  line-height: 1.4;
+}

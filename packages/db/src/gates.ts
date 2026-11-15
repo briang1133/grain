@@ -1,0 +1,66 @@
+// Reading and clearing human gates (issues #20 and #21). grain.gate is append-only: a gate's
+// state is its newest row, and every decision is kept.
+import { isGateType, type Criterion, type GateType } from "@grain/core";
+import type { SqlClient } from "./runner.ts";
+
+export interface SignOff {
+  /** The requirements as they were signed off. */
+  requirements: Criterion[];
+  decidedBy: string;
+  decidedAt: string;
+}
+
+/** The most recent PRD sign-off, even if cleared since: the baseline that changes are measured against. */
+export async function lastPrdSignOff(client: SqlClient, issueId: number): Promise<SignOff | null> {
+  const { rows } = await client.query<{
+    snapshot: { requirements?: Criterion[] } | null;
+    decided_by: string;
+    created_at: Date | string;
+  }>(
+    `select snapshot, decided_by, created_at from grain.gate
+     where issue_id = $1 and gate_type = 'prd_signoff' and decision = 'approved'
+     order by id desc limit 1`,
+    [issueId],
+  );
+  const row = rows[0];
+  if (!row || !Array.isArray(row.snapshot?.requirements)) return null;
+  return {
+    requirements: row.snapshot.requirements,
+    decidedBy: row.decided_by,
+    decidedAt: (row.created_at instanceof Date ? row.created_at : new Date(row.created_at)).toISOString(),
+  };
+}
+
+/**
+ * Clear approved gates because of something a person did, with the reason, in one statement that
+ * also writes the audit event. Gates that are not approved are left alone. Returns those cleared.
+ */
+export async function clearGates(
+  client: SqlClient,
+  issueId: number,
+  gates: readonly GateType[],
+  actor: string,
+  reason: string,
+  detail: Record<string, unknown> = {},
+): Promise<GateType[]> {
+  if (gates.some((g) => !isGateType(g))) throw new Error("Unknown gate type.");
+  const { rows } = await client.query<{ gate_type: string }>(
+    `with current as (
+       select distinct on (gate_type) gate_type, decision
+       from grain.gate where issue_id = $1 and gate_type = any($2::text[])
+       order by gate_type, id desc
+     ), cleared as (
+       insert into grain.gate (issue_id, gate_type, decision, actor_type, decided_by, reason)
+       select $1, gate_type, 'cleared', 'user', $3, $4 from current where decision = 'approved'
+       returning gate_type
+     ), ev as (
+       insert into grain.event (issue_id, actor_type, actor, type, payload)
+       select $1, 'user', $3, 'gates.cleared',
+              jsonb_build_object('gates', jsonb_agg(gate_type order by gate_type), 'reason', $4::text) || $5::jsonb
+       from cleared having count(*) > 0
+     )
+     select gate_type from cleared order by gate_type`,
+    [issueId, gates, actor, reason, JSON.stringify(detail)],
+  );
+  return rows.map((r) => r.gate_type as GateType);
+}

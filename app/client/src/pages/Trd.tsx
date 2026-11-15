@@ -10,6 +10,7 @@ import { useParams } from "react-router";
 import { api, type TrdView } from "../api.ts";
 import {
   DocumentPage,
+  CoveragePanel,
   DraftBar,
   ExtraSections,
   LoadFailed,
@@ -41,11 +42,14 @@ export default function Trd() {
       issue={issue}
       label="TRD"
       side={
-        <ProblemsPanel
-          view={view}
-          gate="design approval"
-          ready="Every section is filled in and the criteria match the PRD."
-        />
+        <>
+          <ProblemsPanel
+            view={view}
+            gate="design approval"
+            ready="Every section is filled in and the criteria match the PRD."
+          />
+          <CoveragePanel issueKey={issue.key} version={view.draft?.version} showTrdLink={false} />
+        </>
       }
     >
       <DraftBar state={state} name="TRD" />

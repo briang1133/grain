@@ -13,6 +13,7 @@ import { useParams } from "react-router";
 import { api, type PrdView } from "../api.ts";
 import {
   DocumentPage,
+  CoveragePanel,
   DraftBar,
   ExtraSections,
   LoadFailed,
@@ -52,11 +53,14 @@ export default function Prd() {
       issue={issue}
       label="PRD"
       side={
-        <ProblemsPanel
-          view={view}
-          gate="sign-off"
-          ready="Every section is filled in and every requirement has an acceptance check."
-        />
+        <>
+          <ProblemsPanel
+            view={view}
+            gate="sign-off"
+            ready="Every section is filled in and every requirement has an acceptance check."
+          />
+          <CoveragePanel issueKey={issue.key} version={view.draft?.version} showTrdLink={true} />
+        </>
       }
     >
       <DraftBar state={state} name="PRD" />

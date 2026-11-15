@@ -91,10 +91,9 @@ Proposed starting point, to be refined in M1.
 | `epic` | id, title |
 | `document_draft` | issue id, doc type (prd, trd), Markdown content, Git blob it is based on, updated by, version, last committed version and commit |
 | `requirement` | issue id, requirement id, text, acceptance check, status |
-| `coverage` | requirement id, TRD element or test, state (covered, stale, open) |
 | `agent_run` | issue id, agent, stage, job run id, status, started, finished |
 | `event` | agent run id or user id, time, type, payload: progress and audit log |
-| `gate` | issue id, gate type, decision (approved or cleared), decided by, reason, time; append-only, newest row wins |
+| `gate` | issue id, gate type, decision (approved or cleared), decided by, reason, what was approved (snapshot), time; append-only, newest row wins |
 
 Git is the source of truth for committed documents. Lakebase holds drafts, state and history.
 
