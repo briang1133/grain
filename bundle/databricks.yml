@@ -14,6 +14,9 @@ variables:
   github_app_key_secret:
     description: Name of the secret holding the GitHub App's private key
     default: github-app-private-key
+  model_endpoint:
+    description: Databricks serving endpoint the app calls to revise document sections (decision 36)
+    default: databricks-gpt-oss-120b
 
 sync:
   # build/ is git-ignored but is what the app deploys from.
@@ -47,6 +50,11 @@ resources:
             scope: ${var.secret_scope}
             key: ${var.github_app_key_secret}
             permission: READ
+        # The model that revises sections. The app may query this one endpoint and nothing else.
+        - name: model
+          serving_endpoint:
+            name: ${var.model_endpoint}
+            permission: CAN_QUERY
       permissions:
         - group_name: users
           level: CAN_USE

@@ -81,6 +81,8 @@ None of the variables is secret. The GitHub App's private key is never in GitHub
 
 If you named the scope or the key secret differently, change the `secret_scope` and `github_app_key_secret` defaults in `bundle/databricks.yml`.
 
+"Revise with agent" calls a Databricks-hosted model, `databricks-gpt-oss-120b` by default (decision 36). The bundle gives the app CAN QUERY on that one serving endpoint. To use another model, change the `model_endpoint` default in `bundle/databricks.yml` to a chat endpoint listed under **Serving** in your workspace. No API key is needed.
+
 ## 7. Deploy
 
 In your fork: **Actions → Deploy → Run workflow** on `main`. From then on, every merge to `main` deploys.

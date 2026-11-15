@@ -126,6 +126,7 @@ export default function Prd() {
             heading={heading}
             hint={PRD_PROSE_HINTS[k]}
             value={prd[k]}
+            onRevise={(instruction, text) => state.revise(k, instruction, text)}
             onChange={(value) => setPrd({ ...prd, [k]: value })}
           />
         ),
