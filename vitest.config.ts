@@ -8,6 +8,7 @@ export default defineConfig({
       "worker/src/**/*.test.ts",
       "app/server/**/*.test.ts",
       "app/client/src/**/*.test.ts",
+      "examples/**/*.test.ts",
     ],
   },
 });

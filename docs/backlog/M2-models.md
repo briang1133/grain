@@ -6,7 +6,7 @@ Design reference: `docs/design/` screens TRD (model layout) and Verify.
 
 ## Tasks
 
-- [ ] Use the reference analytics repo: the sample issue is a new mart over its generated `fact_claim` table, built as pipeline SQL. Do not change the Python generator.
+- [x] Use the reference analytics repo: the sample issue is a new mart over its generated `fact_claim` table, built as pipeline SQL. Do not change the Python generator. See `examples/sample-issue/`: a payer adjudication timeliness mart (R1 to R5), and the planned change for criterion 2.
 
 - [ ] Agent runner in `worker/`: loads an agent definition from `.grain/agents/<name>.md` (trigger, input, action, output, handoff), runs as a job, writes progress and audit events to Lakebase.
 - [ ] Engine interface and the Lakeflow pipelines implementation: `scaffold`, `build`, `test`, `describe`, `deployResources`.
@@ -21,6 +21,7 @@ Design reference: `docs/design/` screens TRD (model layout) and Verify.
 - [ ] Evidence pack written to `specs/<ISSUE-ID>/evidence.md` and attached to the pull request description.
 - [ ] Reviewer agent: first review on the pull request, as comments.
 - [ ] Dev schema lifecycle: create on first build, drop when the issue closes.
+- [ ] Deploy models to prod after merge: when an issue's pull request merges, deploy its pipeline resources to the prod environment, as the deploy principal and never as the agents' identity, and record the deployment on the issue. Criterion 2 needs the sample mart in prod before its change is made. Added by the owner (decision 41).
 
 ## Acceptance criteria
 
