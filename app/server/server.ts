@@ -3,9 +3,13 @@
 import { createApp, lakebase, server } from "@databricks/appkit";
 import { createEngineRegistry } from "@grain/core";
 import { lakeflowEngine } from "@grain/engine-lakeflow";
+import { githubFileSource, InstallationTokens } from "@grain/github";
+import { configStatus, readAnalyticsRepoSettings } from "./config-status.ts";
 import { buildHello, type LakebaseCheck } from "./hello.ts";
 
 const engines = createEngineRegistry([lakeflowEngine]);
+const analyticsRepo = readAnalyticsRepoSettings(process.env);
+const tokens = analyticsRepo.ok ? new InstallationTokens(analyticsRepo.settings) : null;
 
 createApp({
   plugins: [server(), lakebase()],
@@ -31,6 +35,16 @@ createApp({
               }),
             ),
           )
+          .catch(next);
+      });
+
+      app.get("/api/config", (_req, res, next) => {
+        configStatus(
+          analyticsRepo,
+          (s) => githubFileSource(tokens ?? new InstallationTokens(s), { repo: s.repo }),
+          engines.ids(),
+        )
+          .then((status) => res.json(status))
           .catch(next);
       });
     });

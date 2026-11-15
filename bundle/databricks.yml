@@ -7,6 +7,14 @@
 bundle:
   name: grain
 
+variables:
+  secret_scope:
+    description: Databricks secret scope that holds Grain's credentials
+    default: grain
+  github_app_key_secret:
+    description: Name of the secret holding the GitHub App's private key
+    default: github-app-private-key
+
 sync:
   # build/ is git-ignored but is what the app deploys from.
   include:
@@ -32,6 +40,13 @@ resources:
             branch: ${resources.postgres_projects.grain_db.id}/branches/production
             database: ${resources.postgres_projects.grain_db.id}/branches/production/databases/databricks-postgres
             permission: CAN_CONNECT_AND_CREATE
+        # Gives the app READ on the whole scope (secret ACLs are per scope), so the scope
+        # holds only secrets the app may read (decision 20).
+        - name: github-app-key
+          secret:
+            scope: ${var.secret_scope}
+            key: ${var.github_app_key_secret}
+            permission: READ
       permissions:
         - group_name: users
           level: CAN_USE

@@ -4,3 +4,6 @@ health_check:
 env:
   - name: LAKEBASE_ENDPOINT
     valueFrom: postgres
+  # The GitHub App's private key, from the secret scope through the app's secret resource.
+  - name: GITHUB_APP_PRIVATE_KEY
+    valueFrom: github-app-key

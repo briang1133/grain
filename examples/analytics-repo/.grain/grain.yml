@@ -1,11 +1,11 @@
-# Example only. Shows the shape Grain expects; field names may change in M0.
+# Example only. The schema is in packages/core/src/config/schema.ts; see docs/config.md.
 platform: databricks
 app_database: lakebase://grain/production
 analytical:
   dev_catalog: dev
   prod_catalog: prod
   warehouse: serverless-dev
-engine: lakeflow_pipelines
+engine: lakeflow
 git:
   provider: github
   repo: acme/analytics

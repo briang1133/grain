@@ -27,6 +27,7 @@ Not in the MVP: dbt, Snowflake and Dynamic Tables, the Production (operate and o
 | `CLAUDE.md` | Working instructions for Claude Code in this repo |
 | `docs/product.md` | What Grain is, who it is for, the lifecycle it follows |
 | `docs/architecture.md` | Components, the two-repo model, agent runtime, data model |
+| `docs/config.md` | The `.grain/grain.yml` format |
 | `docs/decisions.md` | Decisions made so far, and what is still proposed |
 | `docs/open-questions.md` | Things nobody has answered yet |
 | `docs/reference-analytics-repo.md` | The existing analytics repo Grain is built and tested against |
@@ -36,7 +37,8 @@ Not in the MVP: dbt, Snowflake and Dynamic Tables, the Production (operate and o
 | `app/` | The web app: one Databricks AppKit package, `server/` (API) and `client/` (React) |
 | `worker/` | The agent runner that executes as a Lakeflow job |
 | `engines/` | One folder per transformation engine; the MVP has `lakeflow` |
-| `packages/core/` | Code shared by the app, the worker and the engines, such as the engine interface |
+| `packages/core/` | Code shared by the app, the worker and the engines: the engine interface and the `.grain/grain.yml` schema |
+| `packages/github/` | The GitHub App client: installation tokens and reading files from the analytics repo |
 | `bundle/` | The bundle that declares the app and the Lakebase project |
 | `scripts/` | Build helpers, such as staging the app for deployment |
 | `spikes/` | Throwaway code from the M0 spikes; not built or deployed |
