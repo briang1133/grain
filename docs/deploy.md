@@ -1,0 +1,135 @@
+# Deploy Grain
+
+How to fork Grain and deploy it to your own Databricks workspace, ending with a signed-in, empty app. Written from what the M0 deploys actually needed (decisions 18, 19, 24, 26, 27 and the findings in `docs/findings/`).
+
+It takes about 30 minutes. You do every step once; after that, every merge to `main` deploys Grain automatically.
+
+## What you need
+
+- A Databricks workspace on AWS where you are a workspace admin. Free Edition works; see "Free Edition" below for its limits.
+- A GitHub account that owns, or can install apps on, your team's analytics repo.
+- On your own machine: the [Databricks CLI](https://docs.databricks.com/aws/en/dev-tools/cli/install) (v1.0 or later), signed in to the workspace with `databricks auth login --host <workspace URL>`. It is needed for two commands that put a key and a permission into a secret scope; the workspace UI cannot do either.
+
+In the commands below, `<deploy-sp-id>` is the deploy service principal's **application ID** (a UUID), not its numeric ID. If you saved your CLI login under a profile name, add `--profile <name>` to each `databricks` command.
+
+## 1. Fork the repo
+
+Fork `briang1133/grain` into your account or organisation. Keep the fork's default branch as `main`: the deploy workflow runs on pushes to `main`.
+
+## 2. Create the deploy service principal
+
+GitHub Actions deploys Grain as this identity.
+
+1. In the workspace, open **Settings → Identity and access → Service principals → Add service principal**, and name it, for example, `grain-deploy`. It needs only the default **Workspace access** entitlement; it does not need to be an admin.
+2. Open it, go to **Secrets**, and **Generate secret**. Copy the secret now: it is shown once.
+3. Copy its **Application ID** from the same page.
+
+Free Edition cannot use GitHub's OIDC sign-in (workload identity federation), which needs an account-level federation policy, so the deploy uses this OAuth secret instead.
+
+## 3. Create the secret scope
+
+```bash
+databricks secrets create-scope grain
+```
+
+```bash
+databricks secrets put-acl grain <deploy-sp-id> MANAGE
+```
+
+The deploy principal needs MANAGE on the scope to attach the GitHub App key to the app; Databricks accepts no lesser permission for that (decision 27). MANAGE also lets it read the scope, so keep only secrets the Grain app itself may read in this scope.
+
+## 4. Create the GitHub App
+
+Grain reads the analytics repo and opens pull requests as a GitHub App.
+
+1. On GitHub: **Settings → Developer settings → GitHub Apps → New GitHub App**.
+   - **Name:** anything unique, for example `grain-<your-team>`.
+   - **Homepage URL:** your fork's URL.
+   - **Identifying and authorizing users:** leave every field empty and every box unticked. Grain signs in as the app installation, not as users.
+   - **Webhook:** untick **Active**.
+   - **Repository permissions:** Contents *Read and write*, Pull requests *Read and write*, Checks *Read-only*, Commit statuses *Read-only*, Metadata *Read-only*. Leave everything else at *No access*; in particular, never grant Administration, so the app cannot change branch protection.
+   - **Where can this GitHub App be installed:** Only on this account.
+2. On the app's page, copy the **Client ID**.
+3. **Generate a private key**. A `.pem` file downloads.
+4. **Install App**, choose **Only select repositories**, and pick your analytics repo only. The installation's URL ends in its **installation ID** (`.../settings/installations/<number>`); copy it.
+5. Put the key in the scope, then delete the downloaded file:
+
+```bash
+databricks secrets put-secret grain github-app-private-key < path/to/your-key.pem
+```
+
+6. On the analytics repo, keep (or add) branch protection on `main` that requires a pull request approval. Grain's agents can open pull requests but must never merge them on their own.
+
+## 5. Add `.grain/grain.yml` to the analytics repo
+
+Grain reads its settings from the analytics repo. Add `.grain/grain.yml` through a pull request there. The format is in `docs/config.md`; `examples/analytics-repo/.grain/` has a full example, and briang1133/dental-synthetic-data-generator#12 shows a real one for a repo whose dev and prod share a catalog.
+
+## 6. Configure the fork's GitHub Actions
+
+In your fork: **Settings → Secrets and variables → Actions**.
+
+| Kind | Name | Value |
+|---|---|---|
+| Secret | `DATABRICKS_CLIENT_ID` | the deploy principal's application ID |
+| Secret | `DATABRICKS_CLIENT_SECRET` | the secret from step 2 |
+| Variable | `DATABRICKS_HOST` | your workspace URL, for example `https://dbc-1234abcd-5678.cloud.databricks.com` |
+| Variable | `GRAIN_ANALYTICS_REPO` | the analytics repo, `owner/name` |
+| Variable | `GRAIN_GITHUB_APP_CLIENT_ID` | the GitHub App's client ID |
+| Variable | `GRAIN_GITHUB_APP_INSTALLATION_ID` | the installation ID |
+
+None of the variables is secret. The GitHub App's private key is never in GitHub: the app reads it from the secret scope.
+
+If you named the scope or the key secret differently, change the `secret_scope` and `github_app_key_secret` defaults in `bundle/databricks.yml`.
+
+## 7. Deploy
+
+In your fork: **Actions → Deploy → Run workflow** on `main`. From then on, every merge to `main` deploys.
+
+The first run takes about two to three minutes. It:
+
+1. runs lint, the format check, the typecheck and the unit tests;
+2. builds the app and stages it prebuilt (decision 24);
+3. creates the Lakebase project `grain` and the app `grain` from `bundle/databricks.yml`, and gives the workspace's `users` group CAN_USE on the app;
+4. starts the app. At startup the app creates its tables in Lakebase (decision 29).
+
+The **Start the app with the new build** step's log ends with the app's URL.
+
+## 8. Check it
+
+Open the app URL. Databricks signs you in with your workspace login. You should see the Board (empty until M1) and, under **Setup**, every row marked **Connected**:
+
+| Row | What it proves |
+|---|---|
+| Signed in | Databricks Apps passed your workspace identity to Grain |
+| App database | The app reached Lakebase and created its tables (schema version 2 or later) |
+| Analytics repo | The app signed in as the GitHub App and read a valid `.grain/grain.yml` |
+| Environments | Dev and prod locations from that file |
+| Engine | The transformation engine Grain will use (Lakeflow) |
+
+## Free Edition
+
+Grain runs on Free Edition with these limits (`docs/findings/m0-workspace-limits.md`):
+
+- **One Lakebase project per account.** The first deploy creates one named `grain`; it fails if the account already has a project. Delete or reuse that project first.
+- **Apps stop 24 hours after each start or deploy.** Restart from **Compute → Apps → grain → Start**, or with `databricks apps start grain`, or by merging to `main`. Automating this is open question 16.
+- **Five concurrent job tasks per account**, one 2X-Small SQL warehouse, and a daily fair-usage compute quota.
+- **At most three apps per account.** Grain uses one.
+
+## Troubleshooting
+
+| Symptom | Cause and fix |
+|---|---|
+| Deploy fails at **Check configuration** | A secret or variable from step 6 is missing or misspelled |
+| `invalid_client` / "Client authentication failed" | `DATABRICKS_CLIENT_ID` is not the principal's application ID, or the secret does not belong to that principal. Generate a new secret and update both |
+| "User needs MANAGE permission on the resource" | Step 3's `put-acl` is missing, or was given the wrong ID |
+| Setup: Analytics repo **Not configured** | One of the `GRAIN_*` variables was not set when the app was last deployed. Set it and deploy again |
+| Setup: Analytics repo **unreachable** with HTTP 401 or 404 | The key in the scope does not match the GitHub App, or the app is not installed on the analytics repo |
+| Setup: Analytics repo says `.grain/grain.yml not found` | Step 5 is not merged to the analytics repo's default branch yet |
+| Setup: App database **Migration failed** | Read the message; the app logs (Compute → Apps → grain → Logs) have the full error |
+| The deploy says a Lakebase project already exists (Free Edition) | See "Free Edition" above |
+
+## Not covered yet
+
+- Agents running as jobs: arrives in M1. Jobs will run as the app's service principal, created by the app itself (decision 19).
+- Unity Catalog grants for the app's service principal on the dev and prod catalogs: arrives with the first agent that builds (M1, M2).
+- Deploying to an enterprise workspace with account-level identity: open question 19.

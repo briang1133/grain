@@ -27,6 +27,7 @@ Not in the MVP: dbt, Snowflake and Dynamic Tables, the Production (operate and o
 | `CLAUDE.md` | Working instructions for Claude Code in this repo |
 | `docs/product.md` | What Grain is, who it is for, the lifecycle it follows |
 | `docs/architecture.md` | Components, the two-repo model, agent runtime, data model |
+| `docs/deploy.md` | How to fork Grain and deploy it to your workspace |
 | `docs/config.md` | The `.grain/grain.yml` format |
 | `docs/decisions.md` | Decisions made so far, and what is still proposed |
 | `docs/open-questions.md` | Things nobody has answered yet |
@@ -67,4 +68,4 @@ npm run check
 
 `npm run check` runs lint (oxlint), the format check (Prettier), the typecheck and the unit tests (Vitest), the same as CI does on every pull request. `npm run build` builds every package, and `npm run stage:app` prepares `bundle/build/app` for deployment.
 
-Running the app locally needs a Databricks workspace login (`databricks auth login`), because AppKit connects to the workspace at startup. Merges to `main` deploy through `.github/workflows/deploy.yml`.
+Running the app locally needs a Databricks workspace login (`databricks auth login`), because AppKit connects to the workspace at startup. Merges to `main` deploy through `.github/workflows/deploy.yml`; to set up your own deployment, follow `docs/deploy.md`.
