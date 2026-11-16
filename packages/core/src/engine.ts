@@ -1,6 +1,7 @@
 // The transformation-engine plug-in interface (docs/architecture.md, "Engine plug-in interface").
 // The MVP has one implementation, Lakeflow pipelines. dbt and Snowflake must fit behind this
 // interface later without changes to callers.
+import type { ModelLayout } from "./models/layout.ts";
 
 export type AssetKind = "model" | "metric_view" | "dashboard";
 
@@ -11,11 +12,16 @@ export interface AssetRef {
   name: string;
 }
 
-/** Where a build runs: always a per-issue dev schema, never a shared one. */
-export interface DevTarget {
-  issueId: string;
+/** A schema in the warehouse. */
+export interface SchemaTarget {
   catalog: string;
   schema: string;
+}
+
+/** Where a build runs: always the issue's own dev schema, never a shared one. */
+export interface DevTarget extends SchemaTarget {
+  /** The issue the schema belongs to, such as GR-12. */
+  issueKey: string;
 }
 
 export interface GeneratedFile {
@@ -29,42 +35,70 @@ export interface BuildResult {
   detail?: string;
 }
 
-/** A test result, mapped back to the PRD requirement it proves when there is one. */
+/** A test result, mapped back to the PRD requirement it proves. Every test names one (M2 criterion 3). */
 export interface TestResult {
   name: string;
-  requirementId: string | null;
+  asset: AssetRef;
+  requirementId: string;
   passed: boolean;
+  /** How many rows broke it, when it ran. */
+  failingRows?: number;
   detail?: string;
 }
 
 export interface ColumnDescription {
   name: string;
   type: string;
+  description: string;
 }
 
 export interface AssetDescription {
   asset: AssetRef;
+  description: string;
   columns: ColumnDescription[];
   keys: string[];
-  upstream: AssetRef[];
+  /** Tables and models it reads. Repo models are AssetRefs; other tables are full names. */
+  upstream: (AssetRef | string)[];
+  /** Repo models that read it. */
   downstream: AssetRef[];
 }
 
-/** A model layout from a TRD. Its shape is settled when TRDs are designed (M1/M2). */
-export type ModelLayout = Record<string, unknown>;
+/** Where an engine finds and writes files in the analytics repo (`paths` in `.grain/grain.yml`). */
+export interface EnginePaths {
+  pipelines: string;
+  modelTests: string;
+  resources: string;
+}
+
+/** The analytics repo, as an engine sees it: on the issue's branch when there is one. */
+export interface EngineFiles {
+  readFile(path: string): Promise<string | null>;
+  /** Paths of the files directly in a directory. */
+  listFiles(dir: string): Promise<string[]>;
+}
+
+/**
+ * What an engine is given for each operation. Operations that touch the platform (build, test)
+ * get more in later parts of issue #25; the engine never reaches anything it is not given.
+ */
+export interface EngineContext {
+  paths: EnginePaths;
+  files: EngineFiles;
+  progress?: (message: string) => Promise<void>;
+}
 
 export interface Engine {
   readonly id: string;
-  /** Turn a TRD model layout into source files. */
-  scaffold(layout: ModelLayout): Promise<GeneratedFile[]>;
-  /** Build changed assets into a per-issue dev schema. */
-  build(target: DevTarget, assets: AssetRef[]): Promise<BuildResult[]>;
-  /** Run tests and return results mapped to requirement IDs. */
-  test(target: DevTarget, assets: AssetRef[]): Promise<TestResult[]>;
-  /** Columns, keys, upstream and downstream assets. */
-  describe(asset: AssetRef): Promise<AssetDescription>;
-  /** Bundle resource definitions for the changed assets. */
-  deployResources(assets: AssetRef[]): Promise<GeneratedFile[]>;
+  /** Turn a TRD model layout into source files: the model and its tests. */
+  scaffold(ctx: EngineContext, layout: ModelLayout): Promise<GeneratedFile[]>;
+  /** Build changed assets into the issue's dev schema. */
+  build(ctx: EngineContext, target: DevTarget, assets: AssetRef[]): Promise<BuildResult[]>;
+  /** Run the assets' tests in a schema; every result names its requirement. */
+  test(ctx: EngineContext, target: SchemaTarget, assets: AssetRef[]): Promise<TestResult[]>;
+  /** Columns, keys, upstream and downstream assets, from the repo's files. */
+  describe(ctx: EngineContext, asset: AssetRef): Promise<AssetDescription>;
+  /** Bundle resource definitions that deploy the assets to prod. */
+  deployResources(ctx: EngineContext, prod: SchemaTarget, assets: AssetRef[]): Promise<GeneratedFile[]>;
 }
 
 export class UnknownEngineError extends Error {

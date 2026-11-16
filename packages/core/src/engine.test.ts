@@ -6,7 +6,14 @@ const fakeEngine = (id: string): Engine => ({
   scaffold: async () => [],
   build: async () => [],
   test: async () => [],
-  describe: async (asset) => ({ asset, columns: [], keys: [], upstream: [], downstream: [] }),
+  describe: async (_ctx, asset) => ({
+    asset,
+    description: "",
+    columns: [],
+    keys: [],
+    upstream: [],
+    downstream: [],
+  }),
   deployResources: async () => [],
 });
 
