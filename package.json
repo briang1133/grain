@@ -22,7 +22,8 @@
     "stage:app": "node scripts/stage-app.mjs",
     "check": "npm run lint && npm run format && npm run typecheck && npm run test",
     "e2e:login": "npm run login -w e2e",
-    "e2e:m1": "npm run m1 -w e2e --"
+    "e2e:m1": "npm run m1 -w e2e --",
+    "e2e:runner": "npm run runner -w e2e"
   },
   "devDependencies": {
     "@types/node": "22.20.5",

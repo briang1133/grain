@@ -60,3 +60,31 @@ It prints each check as it goes and ends with a report and screenshots in `e2e/r
 | `GITHUB_TOKEN` | from `gh auth token` | Read access to the analytics repo |
 | `GRAIN_E2E_HEADED` | off | `1` shows the browser |
 | `GRAIN_E2E_SKIP_RESTART` | off | `1` skips the restart, for trying the script against a local server; criterion 4 then fails as "not checked" |
+
+## Agent runner (issue #24)
+
+`src/runner.ts` checks that agents run on the workspace. It creates one issue titled `E2E runner <time>`, presses **Check the agent runner** on it, and waits for the smoke agent. It passes when:
+
+- the runner is ready (the app uploaded the worker and set up the job `grain-agent-run`);
+- the run was started by you and the board showed the agent at work;
+- the run finished as a job, and its result names the dev schema it created;
+- the issue's audit log has the request (by you), the job start, at least three progress steps and the result;
+- the run ran as the app's service principal, not as you;
+- the page had no errors.
+
+It writes nothing to the analytics repo. It creates the dev schema `workspace.grain_dev_gr_<n>`; drop it when you no longer need it (dropping dev schemas automatically arrives with the dev schema lifecycle task in M2).
+
+Before the first run:
+
+1. The pull request adding `.grain/agents/smoke.md` to the analytics repo is merged. Grain reads agent definitions from the default branch only.
+2. The app's service principal has its grants: `bundle/scripts/grant-app.sh`, once (`docs/deploy.md`, step 8).
+3. Steps 1 and 2 of "Run it" above, if not done already.
+
+Then run it. The first run usually takes a few minutes, while serverless compute starts and the job downloads Node:
+
+```bash
+npm run e2e:runner
+```
+
+The report and screenshots go to `e2e/results/runner-<time>/`. It exits with 0 only when every check passed.
+
