@@ -226,3 +226,11 @@ export async function activeRuns(client: SqlClient): Promise<Map<number, AgentRu
   );
   return new Map(rows.map((r) => [Number(r.issue_id), toRun(r)]));
 }
+
+/** Every active run, oldest first: what the app checks against the workspace for lost runs. */
+export async function listActiveRuns(client: SqlClient): Promise<AgentRun[]> {
+  const { rows } = await client.query<RunRow>(
+    "select * from grain.agent_run where status in ('requested', 'queued', 'running') order by id",
+  );
+  return rows.map(toRun);
+}

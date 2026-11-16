@@ -5,10 +5,16 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
-    "build": "esbuild src/main.ts --bundle --platform=node --target=node22 --format=esm --outfile=dist/worker.js"
+    "build": "esbuild src/main.ts --bundle --platform=node --target=node22 --format=esm --banner:js=\"import{createRequire}from'module';const require=createRequire(import.meta.url);\" --outfile=dist/worker.js"
   },
   "dependencies": {
     "@grain/core": "*",
-    "@grain/engine-lakeflow": "*"
+    "@grain/db": "*",
+    "@grain/engine-lakeflow": "*",
+    "@grain/github": "*",
+    "pg": "8.18.0"
+  },
+  "devDependencies": {
+    "@types/pg": "8.15.6"
   }
 }
