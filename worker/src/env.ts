@@ -7,6 +7,8 @@ export interface WorkerEnv {
   databricksAuth: string;
   pg: { host: string; database: string; user: string; password: string };
   github: { repo: string; clientId: string; installationId: string; privateKey: string };
+  /** The serving endpoint agents call (decision 36), or null when the app has none. */
+  modelEndpoint: string | null;
 }
 
 export function readWorkerEnv(env: Record<string, string | undefined>): WorkerEnv {
@@ -30,5 +32,6 @@ export function readWorkerEnv(env: Record<string, string | undefined>): WorkerEn
       installationId: need("GRAIN_GITHUB_APP_INSTALLATION_ID"),
       privateKey: need("GITHUB_APP_PRIVATE_KEY"),
     },
+    modelEndpoint: env.GRAIN_MODEL_ENDPOINT?.trim() || null,
   };
 }

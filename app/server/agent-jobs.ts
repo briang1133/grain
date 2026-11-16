@@ -75,6 +75,8 @@ export interface JobSettingsInput {
   githubInstallationId: string;
   secretScope: string;
   githubKeySecret: string;
+  /** The serving endpoint agents call, or "" when none (decision 36). Not secret. */
+  modelEndpoint: string;
 }
 
 export const RUNNER_ENV = {
@@ -105,6 +107,7 @@ export function readRunnerSettings(env: Record<string, string | undefined>): Run
       githubInstallationId: get("githubInstallationId"),
       secretScope: env.GRAIN_SECRET_SCOPE?.trim() || "grain",
       githubKeySecret: env.GRAIN_GITHUB_APP_KEY_SECRET?.trim() || "github-app-private-key",
+      modelEndpoint: env.GRAIN_MODEL_ENDPOINT?.trim() || "",
     },
   };
 }
@@ -137,6 +140,7 @@ export function jobSettings(input: JobSettingsInput) {
             input.githubInstallationId,
             input.secretScope,
             input.githubKeySecret,
+            input.modelEndpoint,
           ],
         },
       },

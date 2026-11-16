@@ -70,6 +70,20 @@ describe("audit log in plain words", () => {
     );
   });
 
+  it("describes questions asked and answered", () => {
+    expect(d("agent.asked", { questions: ["Median?", "Which month?"] })).toBe("asked 2 questions");
+    expect(d("agent.asked", { questions: ["Median?"] })).toBe("asked a question");
+    expect(eventDetail({ type: "agent.asked", payload: { questions: ["Median?", "Which month?"] } })).toBe(
+      "Median? Which month?",
+    );
+    expect(d("question.answered", { question: "Median?", answer: "Median and p90" })).toBe(
+      'answered "Median?"',
+    );
+    expect(eventDetail({ type: "question.answered", payload: { answer: "Median and p90" } })).toBe(
+      "Median and p90",
+    );
+  });
+
   it("falls back to the event type for anything it does not know", () => {
     expect(d("something.new")).toBe("something.new");
   });

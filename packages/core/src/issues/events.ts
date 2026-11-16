@@ -87,6 +87,12 @@ export function describeEvent(event: Pick<AuditEvent, "type" | "payload">): stri
       return `finished: ${str(p.summary)}`;
     case "agent.run_failed":
       return `failed: ${str(p.error)}`;
+    case "agent.asked": {
+      const n = Array.isArray(p.questions) ? p.questions.length : 0;
+      return `asked ${n === 1 ? "a question" : `${n} questions`}`;
+    }
+    case "question.answered":
+      return `answered "${str(p.question)}"`;
     default:
       return event.type;
   }
@@ -98,6 +104,9 @@ export function eventDetail(event: Pick<AuditEvent, "type" | "payload">): string
   if (event.type === "gate.approved" || event.type === "gates.cleared") return str(p.reason) || null;
   if (event.type === "agent.revised_section") return `Instruction: ${str(p.instruction)} (${str(p.model)})`;
   if (event.type === "agent.revise_failed") return `${str(p.error)} Instruction: ${str(p.instruction)}`;
+  if (event.type === "agent.asked" && Array.isArray(p.questions))
+    return (p.questions as unknown[]).map(str).join(" ");
+  if (event.type === "question.answered") return str(p.answer);
   if (event.type === "document.committed") return `${str(p.path)} at ${str(p.commit).slice(0, 12)}`;
   if (
     event.type === "issue.updated" &&

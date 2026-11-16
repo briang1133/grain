@@ -51,8 +51,18 @@ const toDraft = (row: DraftRow): Draft => ({
   committedAt: row.committed_at === null ? null : iso(row.committed_at),
 });
 
-const checkActor = (actor: string) => {
+/** Who changes a draft: a signed-in person, or an agent as `agent:<name>` (issue #26). */
+export const agentAuthor = (agent: string) => `agent:${agent}`;
+
+/** Only people commit and rebase. */
+const checkPerson = (actor: string) => {
   if (!/^[^\s@]+@[^\s@]+$/.test(actor)) throw new Error("A signed-in workspace identity is required.");
+};
+
+const checkActor = (actor: string) => {
+  if (!/^[^\s@]+@[^\s@]+$/.test(actor) && !/^agent:[a-z0-9][a-z0-9-]{0,62}$/.test(actor)) {
+    throw new Error("A signed-in workspace identity or an agent is required.");
+  }
 };
 
 export async function getDraft(client: SqlClient, issueId: number, docType: DocType): Promise<Draft | null> {
@@ -123,7 +133,7 @@ export async function recordCommit(
   docType: DocType,
   commit: CommitRecord,
 ): Promise<Draft> {
-  checkActor(actor);
+  checkPerson(actor);
   const { rows } = await client.query<DraftRow>(
     `with d as (
        update grain.document_draft
@@ -171,7 +181,7 @@ export async function rebaseDraft(
   keep: "git" | "mine",
   git: { content: string; sha: string } | null,
 ): Promise<SaveDraftResult> {
-  checkActor(actor);
+  checkPerson(actor);
   const { rows } = await client.query<DraftRow>(
     `with d as (
        update grain.document_draft

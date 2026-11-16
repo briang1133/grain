@@ -3,12 +3,13 @@
 import { createEngineRegistry } from "@grain/core";
 import type { SqlClient } from "@grain/db";
 import { lakeflowEngine } from "@grain/engine-lakeflow";
-import { githubFileSource, InstallationTokens } from "@grain/github";
+import { githubFileSource, githubSpecRepo, InstallationTokens } from "@grain/github";
 import pg from "pg";
 import { AGENTS } from "./agents/index.ts";
 import { parseWorkerArgs } from "./args.ts";
 import { readWorkerEnv } from "./env.ts";
 import { runAgent } from "./runner.ts";
+import { workerModel } from "./model.ts";
 import { workspaceClient } from "./workspace.ts";
 
 const args = parseWorkerArgs(process.argv.slice(2));
@@ -20,13 +21,16 @@ const db: SqlClient = {
   }),
 };
 const tokens = new InstallationTokens(env.github);
+const workspace = workspaceClient(env.databricksHost, env.databricksAuth);
 
 try {
   const result = await runAgent(
     {
       db,
       repo: githubFileSource(tokens, { repo: env.github.repo }),
-      workspace: workspaceClient(env.databricksHost, env.databricksAuth),
+      workspace,
+      model: env.modelEndpoint ? workerModel(workspace, env.modelEndpoint) : null,
+      specs: githubSpecRepo(tokens, env.github.repo),
       agents: AGENTS,
       knownEngines: createEngineRegistry([lakeflowEngine]).ids(),
     },

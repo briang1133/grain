@@ -1,7 +1,11 @@
 // The agents the worker can run, by name. An agent also needs `.grain/agents/<name>.md` in the
 // analytics repo; the definition says what it is for, this code is what it does.
+import { requirementsAgent } from "./requirements.ts";
 import { smokeAgent } from "./smoke.ts";
 import type { AgentCode } from "./types.ts";
 
-export const AGENTS: ReadonlyMap<string, AgentCode> = new Map([["smoke", smokeAgent]]);
+export const AGENTS: ReadonlyMap<string, AgentCode> = new Map([
+  ["smoke", smokeAgent],
+  ["requirements", requirementsAgent],
+]);
 export type { AgentCode, AgentContext, AgentResult } from "./types.ts";

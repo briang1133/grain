@@ -7,3 +7,4 @@ export const specPath = (specsDir: string, issueKey: string, doc: "prd" | "trd" 
 export * from "./trd.ts";
 export * from "./revise.ts";
 export * from "./coverage.ts";
+export * from "./draft-prd.ts";

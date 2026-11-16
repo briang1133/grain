@@ -1,5 +1,6 @@
-import type { AgentDefinition, GrainConfig } from "@grain/core";
-import type { AgentRun, Issue } from "@grain/db";
+import type { AgentDefinition, GrainConfig, ModelProvider } from "@grain/core";
+import type { AgentRun, Issue, SqlClient } from "@grain/db";
+import type { SpecRepo } from "@grain/github";
 import type { Workspace } from "../workspace.ts";
 
 /** What an agent's code gets for one run. */
@@ -10,6 +11,12 @@ export interface AgentContext {
   /** `.grain/grain.yml` from the analytics repo's default branch. */
   config: GrainConfig;
   workspace: Workspace;
+  /** Lakebase, as the agents' identity. */
+  db: SqlClient;
+  /** The model, or null when the app has none configured. */
+  model: ModelProvider | null;
+  /** The analytics repo's files on any branch, such as the issue's spec documents. */
+  specs: Pick<SpecRepo, "readFile">;
   /** Report a step; shown on the board and written to the audit log. */
   progress(message: string, detail?: Record<string, unknown>): Promise<void>;
 }
