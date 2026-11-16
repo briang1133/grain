@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { draftPrdPrompt, fenceMarker, readPrdDraft, type PrdDraftInput } from "./draft-prd.ts";
+import { draftPrdPrompt, fenceMarker, newQuestions, readPrdDraft, type PrdDraftInput } from "./draft-prd.ts";
 import { emptyPrd, type Prd } from "./prd.ts";
 
 const current = (): Prd => ({
@@ -109,5 +109,19 @@ describe("reading the model's reply", () => {
       emptyPrd(),
     );
     expect(badId).toMatchObject({ ok: false, error: expect.stringContaining("requirements.0.id") });
+  });
+});
+
+describe("new questions", () => {
+  it("drops questions already open, even reworded in case or punctuation, and keeps at most five open", () => {
+    const open = ["Should claims with paid_amount = 0 be excluded?", "Which month?"];
+    expect(
+      newQuestions(
+        ["should claims with paid_amount=0 be excluded", "Which payers?", "Which payers?", "Which month?"],
+        open,
+      ),
+    ).toEqual(["Which payers?"]);
+    expect(newQuestions(["a", "b", "c", "d"], open)).toEqual(["a", "b", "c"]);
+    expect(newQuestions(["a"], ["1", "2", "3", "4", "5"])).toEqual([]);
   });
 });
