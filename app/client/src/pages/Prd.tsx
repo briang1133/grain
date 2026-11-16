@@ -8,9 +8,10 @@ import {
   type Prd as PrdData,
   type Requirement,
 } from "@grain/core/documents";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { useParams } from "react-router";
 import GatesPanel from "../components/GatesPanel.tsx";
+import RequirementsAgentPanel from "../components/RequirementsAgentPanel.tsx";
 import { api, type PrdView } from "../api.ts";
 import {
   DocumentPage,
@@ -36,7 +37,8 @@ export default function Prd() {
     render: renderPrd,
     onLoaded: (v) => setSeenIds(v.prd.requirements.map((r) => r.id)),
   });
-  const { issue, view, doc: prd, setDoc: setPrd, problemsAt } = state;
+  const { issue, view, doc: prd, setDoc: setPrd, problemsAt, reload } = state;
+  const onDrafted = useCallback(() => void reload(), [reload]);
 
   if (state.error && !view) return <LoadFailed error={state.error} />;
   if (!issue || !view || !prd) return <main className="page muted">Loading…</main>;
@@ -55,6 +57,11 @@ export default function Prd() {
       label="PRD"
       side={
         <>
+          <RequirementsAgentPanel
+            issueKey={issue.key}
+            blocked={state.dirty || state.saving ? "Wait for your changes to save." : null}
+            onDrafted={onDrafted}
+          />
           <ProblemsPanel
             view={view}
             gate="sign-off"

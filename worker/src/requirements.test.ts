@@ -110,8 +110,7 @@ describe("the requirements agent", () => {
     const result = await runAgent(deps(), await start());
     expect(result).toEqual({
       ok: true,
-      message:
-        "Drafted the PRD with 1 requirement, asked 1 question. Review, commit and sign it off on the PRD tab.",
+      message: "Drafted the PRD with 1 requirement, asked 1 question. Review it, then commit and sign off.",
     });
     expect(prompts[0]!.user).toContain("How fast payers pay.");
     const draft = (await getDraft(client, issueId, "prd"))!;
@@ -139,7 +138,7 @@ describe("the requirements agent", () => {
     const second = await start();
     const result = await runAgent(deps(), second);
     expect(result.message).toBe(
-      "Drafted the PRD with 2 requirements, recorded 1 answer, no questions left. Review, commit and sign it off on the PRD tab.",
+      "Drafted the PRD with 2 requirements, recorded 1 answer, no questions left. Review it, then commit and sign off.",
     );
     expect(prompts[1]!.user).toContain(`Q${q!.id}: Median or average?\nAnswer: Median and p90`);
     expect((await listQuestions(client, issueId))[0]!.settledByRunId).toBe(second);

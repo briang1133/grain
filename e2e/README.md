@@ -88,3 +88,21 @@ npm run e2e:runner
 
 The report and screenshots go to `e2e/results/runner-<time>/`. It exits with 0 only when every check passed.
 
+## Requirements agent (issue #26)
+
+`src/requirements.ts` checks the requirements agent on the workspace. It creates one issue titled `E2E requirements <time>` with the M2 sample request. It then presses **Draft with the agent** on the PRD tab, answers the agent's first question, and presses **Redraft**. It passes when:
+
+- the agent drafts the PRD as a draft of its own, with at least three requirements that each have an acceptance line;
+- the draft uses the tables' real columns (`payer_organization_id`), not invented names or placeholders;
+- it asks one to five questions;
+- the redraft records your answer in "Questions settled", marks the question settled, and keeps every requirement ID;
+- the audit log has the questions and your answer, and the page had no errors.
+
+It writes nothing to the analytics repo. Before the first run, `.grain/agents/requirements.md` must be merged into the analytics repo; Grain reads agent definitions from the default branch only.
+
+```bash
+npm run e2e:requirements
+```
+
+The model writes different words each time, so the checks look at structure and names, not wording. The report and screenshots go to `e2e/results/requirements-<time>/`.
+

@@ -3,9 +3,17 @@
 import type { Application, NextFunction, Request, Response } from "express";
 import { AGENT_NAME } from "@grain/core";
 import { parseIssueKey } from "@grain/core/issues";
-import { activeRuns, getIssue, listRuns, type SqlClient } from "@grain/db";
+import {
+  activeRuns,
+  answerQuestion,
+  gateApproved,
+  getIssue,
+  listQuestions,
+  listRuns,
+  type SqlClient,
+} from "@grain/db";
 import { startAgentRun, type Api } from "./agent-jobs.ts";
-import { signedInUser } from "./identity.ts";
+import { BodyError, requestJson, signedInUser } from "./identity.ts";
 
 export type RunnerState =
   | { state: "starting" }
@@ -48,7 +56,10 @@ export function registerAgentRoutes(app: Application, deps: AgentApiDeps): void 
           }
           return handler(req, res, user, id);
         })
-        .catch(next);
+        .catch((err: unknown) => {
+          if (err instanceof BodyError) res.status(err.status).json({ error: err.message });
+          else next(err);
+        });
     };
 
   app.get(
@@ -76,6 +87,13 @@ export function registerAgentRoutes(app: Application, deps: AgentApiDeps): void 
         });
         return;
       }
+      // Checks an agent would fail on anyway, made before a job starts so the answer is immediate.
+      if (agent === "requirements" && (await gateApproved(deps.db, issueId, "prd_signoff"))) {
+        res.status(409).json({
+          error: "The PRD is signed off, so the agent will not redraft it. Withdraw the sign-off first.",
+        });
+        return;
+      }
       // One agent at a time on an issue, so the board shows one thing happening.
       const active = (await activeRuns(deps.db)).get(issueId);
       if (active) {
@@ -88,6 +106,40 @@ export function registerAgentRoutes(app: Application, deps: AgentApiDeps): void 
       res
         .status(run.status === "failed" ? 502 : 202)
         .json(run.status === "failed" ? { error: run.error, run } : run);
+    }),
+  );
+
+  // Questions agents asked on the issue, and their answers (issue #26).
+  app.get(
+    "/api/issues/:key/questions",
+    route(async (_req, res, _user, issueId) => {
+      res.json({ questions: await listQuestions(deps.db, issueId) });
+    }),
+  );
+
+  app.put(
+    "/api/issues/:key/questions/:id",
+    route(async (req, res, user, issueId) => {
+      const id = Number(req.params.id);
+      const body = (await requestJson(req, 8 * 1024)) as { answer?: unknown } | null;
+      const answer = typeof body?.answer === "string" ? body.answer.trim() : "";
+      if (!Number.isSafeInteger(id) || id < 1) {
+        res.status(404).json({ error: "No such question." });
+        return;
+      }
+      if (answer.length < 1 || answer.length > 4000) {
+        res.status(400).json({ error: "An answer is 1 to 4000 characters.", field: "answer" });
+        return;
+      }
+      const result = await answerQuestion(deps.db, user, issueId, id, answer);
+      if (result.state === "not_found") res.status(404).json({ error: "No such question." });
+      else if (result.state === "settled")
+        res.status(409).json({
+          error:
+            "This question is already recorded in the PRD. Change the PRD's Questions settled section instead.",
+          question: result.question,
+        });
+      else res.json(result.question);
     }),
   );
 }

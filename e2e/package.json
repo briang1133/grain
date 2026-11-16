@@ -7,7 +7,8 @@
     "typecheck": "tsc -p tsconfig.json",
     "login": "tsx src/login.ts",
     "m1": "tsx src/m1.ts",
-    "runner": "tsx src/runner.ts"
+    "runner": "tsx src/runner.ts",
+    "requirements": "tsx src/requirements.ts"
   },
   "devDependencies": {
     "playwright": "1.63.0",

@@ -71,6 +71,17 @@ export interface AgentRun {
   error: string | null;
 }
 
+export interface AgentQuestion {
+  id: number;
+  agent: string;
+  question: string;
+  answer: string | null;
+  answeredBy: string | null;
+  answeredAt: string | null;
+  settledByRunId: number | null;
+  createdAt: string;
+}
+
 export type AgentRunner = { state: "starting" | "ready" } | { state: "unavailable"; reason: string };
 
 export interface Epic {
@@ -240,6 +251,11 @@ export const api = {
     getJson<{ runner: AgentRunner; runs: AgentRun[] }>(`/api/issues/${encodeURIComponent(key)}/agents`),
   startAgent: (key: string, agent: string) =>
     send<AgentRun>("POST", `/api/issues/${encodeURIComponent(key)}/agents/${agent}/runs`),
+  questions: async (key: string) =>
+    (await getJson<{ questions: AgentQuestion[] }>(`/api/issues/${encodeURIComponent(key)}/questions`))
+      .questions,
+  answerQuestion: (key: string, id: number, answer: string) =>
+    send<AgentQuestion>("PUT", `/api/issues/${encodeURIComponent(key)}/questions/${id}`, { answer }),
   epics: async () => (await getJson<{ epics: Epic[] }>("/api/epics")).epics,
   createEpic: (title: string) => send<Epic>("POST", "/api/epics", { title }),
   async saveTheme(theme: ThemePreference): Promise<Me> {
