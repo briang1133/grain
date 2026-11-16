@@ -77,14 +77,24 @@ export interface EngineFiles {
   listFiles(dir: string): Promise<string[]>;
 }
 
+/** A call to the platform's REST API as the agents' identity. Throws on a non-2xx answer. */
+export interface EngineWorkspace {
+  call<T>(method: string, path: string, body?: unknown): Promise<T>;
+}
+
 /**
- * What an engine is given for each operation. Operations that touch the platform (build, test)
- * get more in later parts of issue #25; the engine never reaches anything it is not given.
+ * What an engine is given for each operation. build and test also need the platform: the
+ * workspace API and the SQL warehouse from `.grain/grain.yml`. The engine reaches nothing else.
  */
 export interface EngineContext {
   paths: EnginePaths;
   files: EngineFiles;
   progress?: (message: string) => Promise<void>;
+  workspace?: EngineWorkspace;
+  /** The SQL warehouse tests run on, by name or id (`analytical.warehouse`). */
+  warehouse?: string;
+  /** How the engine waits between checks on long work. Tests pass one that does not wait. */
+  sleep?: (ms: number) => Promise<void>;
 }
 
 export interface Engine {

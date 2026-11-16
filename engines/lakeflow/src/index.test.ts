@@ -9,7 +9,7 @@ import {
 } from "@grain/core";
 import { parse } from "yaml";
 import { describe, expect, it } from "vitest";
-import { lakeflowEngine, NotImplementedYetError, parseModel, parseTests } from "./index.ts";
+import { lakeflowEngine, parseModel, parseTests } from "./index.ts";
 import { listedFiles, relativePath } from "./resources.ts";
 import { literal } from "./sql.ts";
 
@@ -38,10 +38,10 @@ describe("the Lakeflow engine", () => {
     expect(createEngineRegistry([lakeflowEngine]).get("lakeflow")).toBe(lakeflowEngine);
   });
 
-  it("fails loudly for build and test until part 2", async () => {
+  it("says when build or test is given no workspace", async () => {
     const target = { issueKey: "GR-1", catalog: "workspace", schema: "grain_dev_gr_1" };
-    await expect(lakeflowEngine.build(repo(), target, [])).rejects.toThrow(NotImplementedYetError);
-    await expect(lakeflowEngine.test(repo(), target, [])).rejects.toThrow(NotImplementedYetError);
+    await expect(lakeflowEngine.build(repo(), target, [])).rejects.toThrow("needs workspace access");
+    await expect(lakeflowEngine.test(repo(), target, [])).rejects.toThrow("needs workspace access");
   });
 });
 
@@ -89,8 +89,10 @@ describe("scaffold", () => {
     expect(byName.payer_organization_id__relationship).toBe(
       "SELECT m.payer_organization_id FROM mart_payer_adjudication_monthly AS m LEFT ANTI JOIN workspace.dental_claims.dim_organization AS r ON m.payer_organization_id = r.organization_id WHERE m.payer_organization_id IS NOT NULL",
     );
-    expect(byName.only_adjudicated_claims).toBe("");
-    expect(file!.content).toContain("-- grain:todo The build agent writes this query.");
+    expect(byName.only_adjudicated_claims).toContain("SUM(adjudicated_claim_count)");
+    layout.tests[0]!.sql = "";
+    const [, todo] = await lakeflowEngine.scaffold(repo(), layout);
+    expect(todo!.content).toContain("-- grain:todo The build agent writes this query.");
   });
 
   it("round-trips a tests file and reports tests without a requirement or with a duplicate name", () => {

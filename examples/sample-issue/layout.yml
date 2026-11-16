@@ -81,12 +81,22 @@ tests:
   - name: only_adjudicated_claims
     requirement: R2
     description: Total adjudicated claims equal the fact_claim rows with a final adjudication date.
-    sql: ""
+    sql: |
+      SELECT expected, actual FROM (
+        SELECT
+          (SELECT COUNT(*) FROM workspace.dental_claims.fact_claim WHERE final_adjudication_date IS NOT NULL) AS expected,
+          (SELECT SUM(adjudicated_claim_count) FROM mart_payer_adjudication_monthly) AS actual
+      ) WHERE expected <> actual
   - name: p90_not_below_median
     requirement: R3
     description: The 90th percentile is never below the median.
     sql: SELECT * FROM mart_payer_adjudication_monthly WHERE p90_days_to_adjudication < median_days_to_adjudication
   - name: paid_amount_reconciles
     requirement: R4
-    description: Paid amount over all rows equals fact_claim.paid_amount summed over adjudicated claims.
-    sql: ""
+    description: Paid amount over all rows equals fact_claim.paid_amount summed over adjudicated claims, to the cent (fact_claim.paid_amount is a DOUBLE in the warehouse).
+    sql: |
+      SELECT expected, actual FROM (
+        SELECT
+          (SELECT ROUND(SUM(paid_amount), 2) FROM workspace.dental_claims.fact_claim WHERE final_adjudication_date IS NOT NULL) AS expected,
+          (SELECT ROUND(SUM(paid_amount), 2) FROM mart_payer_adjudication_monthly) AS actual
+      ) WHERE expected <> actual
