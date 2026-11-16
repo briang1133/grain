@@ -27,6 +27,7 @@ const SETTINGS = {
   githubInstallationId: "123",
   secretScope: "grain",
   githubKeySecret: "github-app-private-key",
+  modelEndpoint: "databricks-gpt-oss-120b",
 };
 const FILES = [
   { name: "run.py", content: Buffer.from("print(1)\n") },
@@ -127,6 +128,7 @@ describe("the agent runner's job", () => {
         "123",
         "grain",
         "github-app-private-key",
+        "databricks-gpt-oss-120b",
       ],
     });
   });
@@ -149,6 +151,7 @@ describe("the agent runner's job", () => {
       GRAIN_ANALYTICS_REPO: "acme/analytics",
       GRAIN_GITHUB_APP_CLIENT_ID: "Iv23liABCDEFGH",
       GRAIN_GITHUB_APP_INSTALLATION_ID: "123",
+      GRAIN_MODEL_ENDPOINT: "databricks-gpt-oss-120b",
     };
     expect(readRunnerSettings(env)).toEqual({ ok: true, settings: SETTINGS });
     expect(readRunnerSettings({ ...env, GRAIN_SECRET_SCOPE: "other" })).toMatchObject({

@@ -9,7 +9,8 @@ Credentials reach the worker as environment variables, never as job parameters, 
 appear in the job's run history.
 
 Parameters (positional): run_id, lakebase_endpoint, pg_host, pg_database, analytics_repo,
-github_client_id, github_installation_id, secret_scope, github_key_secret.
+github_client_id, github_installation_id, secret_scope, github_key_secret, and optionally
+model_endpoint (the serving endpoint agents call; decision 36).
 """
 import hashlib
 import inspect
@@ -57,6 +58,7 @@ def ensure_node():
 def main():
     t0 = time.time()
     (run_id, endpoint, pg_host, pg_database, repo, client_id, installation_id, scope, key_name) = sys.argv[1:10]
+    model_endpoint = sys.argv[10] if len(sys.argv) > 10 else ""
 
     from databricks.sdk import WorkspaceClient
     from databricks.sdk.runtime import dbutils
@@ -82,6 +84,7 @@ def main():
         "GRAIN_GITHUB_APP_CLIENT_ID": client_id,
         "GRAIN_GITHUB_APP_INSTALLATION_ID": installation_id,
         "GITHUB_APP_PRIVATE_KEY": private_key,
+        "GRAIN_MODEL_ENDPOINT": model_endpoint,
     })
     # Jobs exec this file without setting __file__; the code object keeps the path.
     here = os.path.dirname(inspect.currentframe().f_code.co_filename)

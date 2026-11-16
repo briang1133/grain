@@ -1,6 +1,7 @@
 // Runs one agent run: marks it running, loads what the agent needs, calls its code, and records
 // the outcome. Every failure ends the run as failed with a reason a person can act on.
-import { loadAgentDefinition, loadGrainConfig, type ConfigSource } from "@grain/core";
+import { loadAgentDefinition, loadGrainConfig, type ConfigSource, type ModelProvider } from "@grain/core";
+import type { SpecRepo } from "@grain/github";
 import { getIssue, getRun, runFinished, runProgress, runStarted, type SqlClient } from "@grain/db";
 import type { AgentCode } from "./agents/index.ts";
 import type { Workspace } from "./workspace.ts";
@@ -10,6 +11,8 @@ export interface RunnerDeps {
   /** Reads the analytics repo's default branch. */
   repo: ConfigSource;
   workspace: Workspace;
+  model: ModelProvider | null;
+  specs: Pick<SpecRepo, "readFile">;
   agents: ReadonlyMap<string, AgentCode>;
   knownEngines: string[];
 }
@@ -46,6 +49,9 @@ export async function runAgent(deps: RunnerDeps, runId: number): Promise<{ ok: b
       definition: loaded.definition,
       config: config.config,
       workspace: deps.workspace,
+      db: deps.db,
+      model: deps.model,
+      specs: deps.specs,
       progress: async (message, detail) => {
         await runProgress(deps.db, runId, run.agent, message, detail);
       },

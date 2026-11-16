@@ -27,3 +27,22 @@ export class ModelError extends Error {
     this.name = "ModelError";
   }
 }
+
+/** A chat completion answer from a Databricks Foundation Model API endpoint (decision 36). */
+export interface ChatResponse {
+  model?: string;
+  choices?: { message?: { content?: string | { type?: string; text?: string }[] } }[];
+}
+
+/** The answer's text. Reasoning models return a list of parts; only the text parts are the answer. */
+export function answerText(body: ChatResponse): string {
+  const content = body.choices?.[0]?.message?.content;
+  if (typeof content === "string") return content;
+  if (Array.isArray(content)) {
+    return content
+      .filter((p) => p.type === "text" && typeof p.text === "string")
+      .map((p) => p.text)
+      .join("");
+  }
+  return "";
+}

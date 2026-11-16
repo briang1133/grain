@@ -1,6 +1,7 @@
 import { ModelError } from "@grain/core";
 import { describe, expect, it } from "vitest";
-import { answerText, databricksModel, type WorkspaceRequest } from "./model.ts";
+import { answerText } from "@grain/core";
+import { databricksModel, type WorkspaceRequest } from "./model.ts";
 
 const ok = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
 

@@ -1,6 +1,13 @@
 // The Databricks-hosted model provider (decision 36). Calls a Foundation Model API serving endpoint
 // as the app's service principal, which the bundle grants CAN_QUERY on that one endpoint.
-import { ModelError, type Completion, type CompletionRequest, type ModelProvider } from "@grain/core";
+import {
+  answerText,
+  ModelError,
+  type ChatResponse,
+  type Completion,
+  type CompletionRequest,
+  type ModelProvider,
+} from "@grain/core";
 
 /** A raw request to the workspace, authenticated as the app. AppKit's workspace client provides it. */
 export type WorkspaceRequest = (req: {
@@ -10,24 +17,6 @@ export type WorkspaceRequest = (req: {
   body?: string;
   signal?: AbortSignal;
 }) => Promise<Response>;
-
-interface ChatResponse {
-  model?: string;
-  choices?: { message?: { content?: string | { type?: string; text?: string }[] } }[];
-}
-
-/** The answer's text. Reasoning models return a list of parts; only the text parts are the answer. */
-export function answerText(body: ChatResponse): string {
-  const content = body.choices?.[0]?.message?.content;
-  if (typeof content === "string") return content;
-  if (Array.isArray(content)) {
-    return content
-      .filter((p) => p.type === "text" && typeof p.text === "string")
-      .map((p) => p.text)
-      .join("");
-  }
-  return "";
-}
 
 const ENDPOINT_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$/;
 
