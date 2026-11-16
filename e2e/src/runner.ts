@@ -154,7 +154,8 @@ async function main() {
     );
 
     await page.click("nav.tabs >> text=Activity");
-    await page.waitForSelector("text=/agent/i");
+    // Wait for the list itself: the header also contains the word "agent".
+    await page.waitForSelector("ol.audit li.audit-agent");
     await shot(page, "activity");
     record("No errors in the page", pageErrors.length === 0, pageErrors.join("; ") || "none");
   } catch (err) {
