@@ -95,6 +95,10 @@ export const grainConfigSchema = z.strictObject({
     .strictObject({
       specs: repoPath.default("specs"),
       pipelines: repoPath.default("pipelines"),
+      /** Model tests: kept apart from pipelines, whose every file is pipeline source. */
+      model_tests: repoPath.default("tests/models"),
+      /** Bundle resource files. */
+      resources: repoPath.default("resources"),
       metric_views: repoPath.default("metric_views"),
       dashboards: repoPath.default("dashboards"),
     })

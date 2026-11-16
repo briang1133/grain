@@ -1,0 +1,92 @@
+# The model layout for the M2 sample issue (prd.md): what the design agent should produce in the
+# TRD, and what the Lakeflow engine's scaffold turns into pipeline SQL and tests (issue #25).
+name: mart_payer_adjudication_monthly
+description: How quickly each payer adjudicates claims, and how much it pays, by month of final adjudication.
+layer: mart
+materialization: materialized_view
+grain: one row per payer organization and adjudication month
+schedule: daily, after the claims load
+owner: data team
+sensitivity: internal
+tags: [payer, timeliness]
+sources:
+  - workspace.dental_claims.fact_claim
+  - workspace.dental_claims.dim_organization
+keys:
+  primary: [payer_organization_id, adjudication_month]
+  requirement: R1
+columns:
+  - name: payer_organization_id
+    type: STRING
+    description: The payer, as dim_organization.organization_id.
+    definition: fact_claim.payer_organization_id
+    requirements: [R1]
+    tests:
+      - { type: relationship, requirement: R5, to: workspace.dental_claims.dim_organization, column: organization_id }
+  - name: payer_name
+    type: STRING
+    description: The payer's name.
+    definition: dim_organization.organization_name for the payer
+    requirements: [R5]
+    tests:
+      - { type: not_null, requirement: R5 }
+  - name: adjudication_month
+    type: DATE
+    description: First day of the month of the claim's final adjudication.
+    definition: date_trunc('MONTH', final_adjudication_date)
+    requirements: [R1]
+  - name: adjudicated_claim_count
+    type: BIGINT
+    description: Claims adjudicated in the month (paid, partially paid or denied).
+    definition: count of claims with a final_adjudication_date
+    requirements: [R2]
+    tests:
+      - { type: range, requirement: R2, min: 1 }
+  - name: median_days_to_adjudication
+    type: DOUBLE
+    description: Median calendar days from payer submission to 835 remittance.
+    definition: percentile(days_to_adjudication, 0.5)
+    requirements: [R3]
+    tests:
+      - { type: not_null, requirement: R3 }
+      - { type: range, requirement: R3, min: 0 }
+  - name: p90_days_to_adjudication
+    type: DOUBLE
+    description: 90th percentile calendar days from payer submission to 835 remittance.
+    definition: percentile(days_to_adjudication, 0.9)
+    requirements: [R3]
+    tests:
+      - { type: not_null, requirement: R3 }
+  - name: paid_claim_count
+    type: BIGINT
+    description: Claims with status paid. Partially paid claims are not counted.
+    definition: count of claims with claim_status = 'paid'
+    requirements: [R4]
+  - name: paid_amount
+    type: DECIMAL(18,2)
+    description: Total paid amount of the month's adjudicated claims.
+    definition: sum(fact_claim.paid_amount)
+    requirements: [R4]
+tests:
+  - name: row_count_matches_fact_claim
+    requirement: R1
+    description: As many rows as distinct payer and month pairs among adjudicated claims in fact_claim.
+    sql: |
+      SELECT expected, actual FROM (
+        SELECT
+          (SELECT COUNT(DISTINCT payer_organization_id, date_trunc('MONTH', final_adjudication_date))
+             FROM workspace.dental_claims.fact_claim WHERE final_adjudication_date IS NOT NULL) AS expected,
+          (SELECT COUNT(*) FROM mart_payer_adjudication_monthly) AS actual
+      ) WHERE expected <> actual
+  - name: only_adjudicated_claims
+    requirement: R2
+    description: Total adjudicated claims equal the fact_claim rows with a final adjudication date.
+    sql: ""
+  - name: p90_not_below_median
+    requirement: R3
+    description: The 90th percentile is never below the median.
+    sql: SELECT * FROM mart_payer_adjudication_monthly WHERE p90_days_to_adjudication < median_days_to_adjudication
+  - name: paid_amount_reconciles
+    requirement: R4
+    description: Paid amount over all rows equals fact_claim.paid_amount summed over adjudicated claims.
+    sql: ""

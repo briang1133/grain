@@ -26,7 +26,9 @@ secrets:
 policy: .grain/policy.yml     # optional, this is the default
 paths:                        # optional; defaults shown
   specs: specs
-  pipelines: pipelines
+  pipelines: pipelines        # pipeline SQL; every file here is pipeline source
+  model_tests: tests/models   # one tests file per model, kept out of the pipeline
+  resources: resources        # bundle resource files
   metric_views: metric_views
   dashboards: dashboards
 ```

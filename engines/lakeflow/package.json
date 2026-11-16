@@ -10,6 +10,7 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@grain/core": "*"
+    "@grain/core": "*",
+    "yaml": "2.9.1"
   }
 }
