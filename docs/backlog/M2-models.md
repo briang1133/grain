@@ -8,7 +8,7 @@ Design reference: `docs/design/` screens TRD (model layout) and Verify.
 
 - [x] Use the reference analytics repo: the sample issue is a new mart over its generated `fact_claim` table, built as pipeline SQL. Do not change the Python generator. See `examples/sample-issue/`: a payer adjudication timeliness mart (R1 to R5), and the planned change for criterion 2.
 
-- [ ] Agent runner in `worker/`: loads an agent definition from `.grain/agents/<name>.md` (trigger, input, action, output, handoff), runs as a job, writes progress and audit events to Lakebase. In progress: definitions and run records are in (decision 43); the worker, its job and the smoke agent are in (decision 44). The issue page can start the smoke agent; the check on the dev workspace (`npm run e2e:runner`) is next.
+- [x] Agent runner in `worker/`: loads an agent definition from `.grain/agents/<name>.md` (trigger, input, action, output, handoff), runs as a job, writes progress and audit events to Lakebase. Definitions and run records (decision 43); the worker, its job and the smoke agent (decision 44). Proven on the dev workspace by `npm run e2e:runner` (`docs/findings/m2-agent-runner.md`).
 - [ ] Engine interface and the Lakeflow pipelines implementation: `scaffold`, `build`, `test`, `describe`, `deployResources`.
 - [ ] Requirements agent: drafts a PRD from the intake text and asks the requester clarifying questions in the app.
 - [ ] Design agent: turns a signed-off PRD into a TRD, including a structured model layout per new or changed model.

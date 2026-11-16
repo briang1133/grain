@@ -5,7 +5,8 @@ import { useTheme } from "./useTheme.ts";
 
 export default function Shell() {
   const [me, setMe] = useState<Me | null>(null);
-  const [config, setConfig] = useState<ConfigStatus | null>(null);
+  // null while the analytics repo's config is being read; "failed" if the app could not answer.
+  const [config, setConfig] = useState<ConfigStatus | "failed" | null>(null);
   const { resolved, toggle, error } = useTheme(me?.theme);
 
   useEffect(() => {
@@ -16,12 +17,22 @@ export default function Shell() {
     api
       .config()
       .then(setConfig)
-      .catch(() => setConfig(null));
+      .catch(() => setConfig("failed"));
   }, []);
 
-  const repoOk = config?.state === "valid";
-  const repo = config && "repo" in config ? config.repo : null;
-  const environments = config?.state === "valid" ? config.config.analytical.environments : null;
+  const status = config === null || config === "failed" ? null : config;
+  const repoOk = status?.state === "valid";
+  const repo = status && "repo" in status ? status.repo : null;
+  const environments = status?.state === "valid" ? status.config.analytical.environments : null;
+  // Say "checking" while the config is read, rather than flash "not configured".
+  const repoText =
+    config === null
+      ? "checking…"
+      : config === "failed"
+        ? "status unavailable"
+        : status?.state === "not_configured"
+          ? "not configured"
+          : (repo ?? "not configured");
 
   return (
     <>
@@ -44,9 +55,11 @@ export default function Shell() {
         </nav>
         <div className="shell-status">
           <div className="chip">
-            <span className={`dot ${repoOk ? "ok" : "waiting"}`} aria-hidden="true" />
-            <span className="mono">github: {repo ?? "not configured"}</span>
-            <span className="sr-only">{repoOk ? "connected" : "needs attention"}</span>
+            <span className={`dot ${repoOk ? "ok" : config === null ? "" : "waiting"}`} aria-hidden="true" />
+            <span className="mono">github: {repoText}</span>
+            <span className="sr-only">
+              {repoOk ? "connected" : config === null ? "checking" : "needs attention"}
+            </span>
           </div>
           {environments && (
             <div className="chip">
