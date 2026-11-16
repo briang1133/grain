@@ -57,6 +57,22 @@ export interface Issue {
   agentActivity?: string | null;
 }
 
+export type AgentRunStatus = "requested" | "queued" | "running" | "succeeded" | "failed" | "cancelled";
+
+export interface AgentRun {
+  id: number;
+  agent: string;
+  status: AgentRunStatus;
+  requestedBy: string;
+  requestedAt: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+  summary: string;
+  error: string | null;
+}
+
+export type AgentRunner = { state: "starting" | "ready" } | { state: "unavailable"; reason: string };
+
 export interface Epic {
   id: number;
   title: string;
@@ -220,6 +236,10 @@ export const api = {
   trd: (key: string) => getJson<TrdView>(`/api/issues/${encodeURIComponent(key)}/trd`),
   saveTrd: (key: string, version: number, trd: Trd, base: string | null) =>
     send<TrdView>("PUT", `/api/issues/${encodeURIComponent(key)}/trd`, { version, trd, base }),
+  agentRuns: (key: string) =>
+    getJson<{ runner: AgentRunner; runs: AgentRun[] }>(`/api/issues/${encodeURIComponent(key)}/agents`),
+  startAgent: (key: string, agent: string) =>
+    send<AgentRun>("POST", `/api/issues/${encodeURIComponent(key)}/agents/${agent}/runs`),
   epics: async () => (await getJson<{ epics: Epic[] }>("/api/epics")).epics,
   createEpic: (title: string) => send<Epic>("POST", "/api/epics", { title }),
   async saveTheme(theme: ThemePreference): Promise<Me> {

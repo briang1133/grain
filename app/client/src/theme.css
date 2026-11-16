@@ -144,6 +144,7 @@ body {
 }
 
 .dot {
+  flex-shrink: 0;
   width: 7px;
   height: 7px;
   border-radius: 50%;
@@ -952,4 +953,24 @@ textarea.prose {
   .audit li {
     grid-template-columns: 1fr;
   }
+}
+
+.agents-panel {
+  margin-bottom: 16px;
+}
+
+.agent-runs {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+}
+
+.agent-run {
+  padding: 10px 0;
+  border-top: 1px solid var(--line-soft);
+}
+
+.agent-run p {
+  margin: 4px 0 0 15px;
+  overflow-wrap: anywhere;
 }

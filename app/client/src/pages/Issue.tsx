@@ -4,6 +4,7 @@ import { Link, useParams } from "react-router";
 import { api, ApiError, type Epic, type Issue as IssueData } from "../api.ts";
 import IssueFields, { type IssueDraft } from "../components/IssueFields.tsx";
 import IssueTabs from "../components/IssueTabs.tsx";
+import AgentsPanel from "../components/AgentsPanel.tsx";
 import GatesPanel from "../components/GatesPanel.tsx";
 import StageControls from "../components/StageControls.tsx";
 import { useMe } from "../useMe.ts";
@@ -99,6 +100,7 @@ export default function Issue() {
       <div className="panel gates-panel">
         <GatesPanel issueKey={issue.key} onChange={() => setGatesChanged((n) => n + 1)} showHistory />
       </div>
+      <AgentsPanel issueKey={issue.key} />
 
       {draft ? (
         <form className="panel" onSubmit={(e) => void save(e)}>
