@@ -159,5 +159,5 @@ export const requirementsAgent: AgentCode = async ({
       ? `asked ${asked.length} ${asked.length === 1 ? "question" : "questions"}`
       : "no questions left",
   );
-  return { summary: `${parts.join(", ")}. Review, commit and sign it off on the PRD tab.` };
+  return { summary: `${parts.join(", ")}. Review it, then commit and sign off.` };
 };

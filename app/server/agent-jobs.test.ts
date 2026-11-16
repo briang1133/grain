@@ -1,5 +1,13 @@
 import type { AddressInfo } from "node:net";
-import { createIssue, getRun, type SqlClient } from "@grain/db";
+import {
+  approveGate,
+  askQuestions,
+  createIssue,
+  getRun,
+  requestRun,
+  settleQuestions,
+  type SqlClient,
+} from "@grain/db";
 import express from "express";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
@@ -199,7 +207,6 @@ describe("the agent runner's job", () => {
   });
 
   it("fails a run that never reached its job after five minutes", async () => {
-    const { requestRun } = await import("@grain/db");
     const run = await requestRun(client, { issueId, agent: "smoke", requestedBy: ANA });
     const ws = fakeWorkspace();
     expect(await reconcileRuns(client, ws.api, Date.now() + 60_000)).toEqual([]);
@@ -238,8 +245,15 @@ describe("agent runs API", () => {
   });
   afterEach(() => close());
 
-  const call = async (method: string, path: string, user: string | null = ANA) => {
-    const res = await fetch(base + path, { method, headers: user ? { "x-forwarded-email": user } : {} });
+  const call = async (method: string, path: string, user: string | null = ANA, body?: unknown) => {
+    const res = await fetch(base + path, {
+      method,
+      headers: {
+        ...(user ? { "x-forwarded-email": user } : {}),
+        ...(body === undefined ? {} : { "content-type": "application/json" }),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
     return { status: res.status, body: (await res.json()) as Record<string, unknown> };
   };
 
@@ -277,5 +291,37 @@ describe("agent runs API", () => {
       status: 502,
       body: { run: { status: "failed" } },
     });
+  });
+
+  it("will not start the requirements agent on a signed-off PRD", async () => {
+    await approveGate(client, issueId, "prd_signoff", ANA, "", { requirements: [] });
+    expect(await call("POST", "/api/issues/GR-1/agents/requirements/runs")).toMatchObject({
+      status: 409,
+      body: { error: expect.stringContaining("The PRD is signed off") },
+    });
+    expect((await call("POST", "/api/issues/GR-1/agents/smoke/runs")).status).toBe(202);
+  });
+
+  it("lists an agent's questions and takes answers from the signed-in person until a run settles them", async () => {
+    const run = await requestRun(client, { issueId, agent: "requirements", requestedBy: ANA });
+    const [q] = await askQuestions(client, run, ["Median or average?"]);
+    expect((await call("GET", "/api/issues/GR-1/questions")).body).toMatchObject({
+      questions: [{ question: "Median or average?", answer: null }],
+    });
+    expect(
+      await call("PUT", `/api/issues/GR-1/questions/${q!.id}`, ANA, { answer: " Median " }),
+    ).toMatchObject({
+      status: 200,
+      body: { answer: "Median", answeredBy: ANA },
+    });
+    expect((await call("PUT", `/api/issues/GR-1/questions/${q!.id}`, ANA, { answer: "" })).status).toBe(400);
+    expect((await call("PUT", `/api/issues/GR-1/questions/999`, ANA, { answer: "x" })).status).toBe(404);
+    expect((await call("PUT", `/api/issues/GR-1/questions/${q!.id}`, null, { answer: "x" })).status).toBe(
+      401,
+    );
+    await settleQuestions(client, run.id, [q!.id]);
+    expect(
+      (await call("PUT", `/api/issues/GR-1/questions/${q!.id}`, ANA, { answer: "Average" })).status,
+    ).toBe(409);
   });
 });

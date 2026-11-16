@@ -974,3 +974,35 @@ textarea.prose {
   margin: 4px 0 0 15px;
   overflow-wrap: anywhere;
 }
+
+.requirements-agent {
+  margin-bottom: 20px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.requirements-agent .agent-note {
+  flex-wrap: nowrap;
+  align-items: baseline;
+}
+
+.questions {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.question {
+  padding: 8px 0;
+  border-top: 1px solid var(--line-soft);
+}
+
+.question-text {
+  margin: 0 0 6px;
+  overflow-wrap: anywhere;
+}
+
+.question textarea {
+  width: 100%;
+  box-sizing: border-box;
+}

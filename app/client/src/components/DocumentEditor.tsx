@@ -35,6 +35,7 @@ export interface DraftDocument<V extends DocumentView, D> {
   /** Ask the agent to revise one prose section; resolves to the revised text. */
   revise: (section: string, instruction: string, text: string) => Promise<string>;
   problemsAt: Map<string, string[]>;
+  reload: () => Promise<void>;
 }
 
 /**
@@ -80,6 +81,18 @@ export function useDraftDocument<V extends DocumentView, D>(options: {
   const markdown = issue && doc ? render(doc, issue.key, issue.title) : "";
   // Compared as rendered Markdown, so spacing the file format drops never counts as a change.
   const dirty = Boolean(view && doc && markdown !== view.markdown);
+  const dirtyRef = useRef(false);
+  dirtyRef.current = dirty;
+
+  /** Load the document again, for example after an agent saved a new draft. Unsaved edits win. */
+  const reload = useCallback(async () => {
+    const v = await load(key);
+    if (dirtyRef.current) return;
+    setView(v);
+    setDoc(pick(v));
+    options.onLoaded?.(v);
+    // The callbacks are module functions and setters that never change.
+  }, [key]);
 
   const save = useCallback(
     async (versionOverride?: number) => {
@@ -181,6 +194,7 @@ export function useDraftDocument<V extends DocumentView, D>(options: {
       return (await api.reviseSection(type, issue.key, section, instruction, text)).text;
     },
     problemsAt,
+    reload,
   };
 }
 
