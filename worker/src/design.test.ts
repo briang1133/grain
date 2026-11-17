@@ -123,6 +123,46 @@ const start = async () => (await requestRun(client, { issueId, agent: "design", 
 const signOff = () => approveGate(client, issueId, "prd_signoff", ANA, "", { requirements: [] });
 
 describe("the design agent", () => {
+  it("compiles each test on the warehouse and asks again when one does not compile", async () => {
+    await signOff();
+    const statements: string[] = [];
+    const withWarehouse = {
+      call: async <T>(m: string, path: string, body?: unknown): Promise<T> => {
+        if (path === "/api/2.0/sql/warehouses")
+          return { warehouses: [{ id: "1807b65354242948", name: "serverless-starter" }] } as T;
+        if (path === "/api/2.0/sql/statements") {
+          const sql = String((body as { statement: string }).statement);
+          if (!sql.startsWith("WITH mart_payer_adjudication_monthly AS"))
+            return { statement_id: "v", status: { state: "SUCCEEDED" }, result: { data_array: [] } } as T;
+          statements.push(sql);
+          return (
+            sql.includes("no_such_column")
+              ? {
+                  statement_id: "s",
+                  status: {
+                    state: "FAILED",
+                    error: { message: "[UNRESOLVED_COLUMN] no_such_column cannot be resolved.\nmore" },
+                  },
+                }
+              : { statement_id: "s", status: { state: "SUCCEEDED" }, result: { data_array: [] } }
+          ) as T;
+        }
+        return workspace.call<T>(m, path);
+      },
+    };
+    const broken = structuredClone(LAYOUT) as Record<string, unknown>;
+    (broken.tests as Record<string, unknown>[])[0]!.sql =
+      "SELECT * FROM mart_payer_adjudication_monthly WHERE no_such_column > 0";
+    replies = [reply([broken]), reply()];
+    expect((await runAgent(deps({ workspace: withWarehouse }), await start())).ok).toBe(true);
+    expect(prompts[1]!.user).toContain(
+      "- mart_payer_adjudication_monthly test row_count_matches_fact_claim does not compile: [UNRESOLVED_COLUMN] no_such_column cannot be resolved.",
+    );
+    // Every model test of both drafts was compiled; none was run for rows.
+    expect(statements.every((s) => s.endsWith(") AS grain_check LIMIT 0"))).toBe(true);
+    expect(statements.length).toBe(8);
+  });
+
   it("drafts the TRD from the signed-off PRD with a model layout, reading the repo's models and the tables", async () => {
     await signOff();
     replies = [reply()];

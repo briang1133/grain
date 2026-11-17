@@ -1,6 +1,7 @@
 // What more than one agent needs: a spec document as it stands, and the tables some text names with
 // their real columns and values.
-import { specPath, type TableFacts } from "@grain/core/documents";
+import { compileTestStatement, specPath, type TableFacts } from "@grain/core/documents";
+import type { ModelLayout } from "@grain/core";
 import { issueBranch } from "@grain/core/issues";
 import { getDraft, type DocType } from "@grain/db";
 import { runStatement, warehouseId } from "@grain/engine-lakeflow";
@@ -90,4 +91,40 @@ export async function tableFacts(
     { tables: tables.map((t) => t.name), valuedColumns: valued },
   );
   return tables;
+}
+
+/**
+ * Compile each test the layouts carry on the SQL warehouse (decision 52). Returns a problem per test
+ * that does not compile; returns nothing when the warehouse cannot be reached, so drafting goes on.
+ */
+export async function compileLayoutTests(
+  ctx: Pick<AgentContext, "workspace" | "config">,
+  layouts: ModelLayout[],
+): Promise<string[]> {
+  const tests = layouts.flatMap((l) => l.tests.filter((t) => t.sql.trim()).map((t) => ({ l, t })));
+  if (tests.length === 0) return [];
+  let id: string;
+  try {
+    id = await warehouseId(ctx.workspace, ctx.config.analytical.warehouse);
+  } catch {
+    return [];
+  }
+  const prod = ctx.config.analytical.environments.prod;
+  const problems: string[] = [];
+  for (const { l, t } of tests) {
+    try {
+      await runStatement(
+        ctx.workspace,
+        sleep,
+        id,
+        { catalog: prod.catalog, schema: prod.schema ?? "default" },
+        compileTestStatement(l, t.sql),
+        60_000,
+      );
+    } catch (err) {
+      const message = (err as Error).message.trim().split("\n")[0]!.slice(0, 300);
+      problems.push(`${l.name} test ${t.name} does not compile: ${message}`);
+    }
+  }
+  return problems;
 }
