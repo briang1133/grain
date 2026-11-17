@@ -1,5 +1,6 @@
 // Requirement coverage (issue #20): for each PRD requirement, where the TRD covers it, and whether
 // that still holds after the PRD changed.
+import { layoutBlocks } from "./layouts.ts";
 import { oneLine } from "./markdown.ts";
 import type { Criterion } from "./trd.ts";
 import { requirementTags, TRD_SECTIONS, type Trd, type TrdProseKey } from "./trd.ts";
@@ -36,6 +37,20 @@ export function tagLocations(trd: Trd): Map<string, CoverageLocation[]> {
       const text = oneLine(line.replace(/^\s*(?:[-*+]|\d+[.)])\s+/, "")).slice(0, 200);
       for (const id of ids) found.set(id, [...(found.get(id) ?? []), { section: key, heading, text }]);
     }
+  }
+  // A test in a model layout covers the requirement it names (decision 51).
+  const add = (id: string, text: string) =>
+    found.set(id, [
+      ...(found.get(id) ?? []),
+      { section: "changes", heading: "Proposed changes", text: text.slice(0, 200) },
+    ]);
+  for (const { layout } of layoutBlocks(trd.changes)) {
+    if (!layout) continue;
+    add(layout.keys.requirement, `${layout.name}: ${layout.keys.primary.join(", ")} identify one row`);
+    for (const c of layout.columns)
+      for (const t of c.tests)
+        add(t.requirement, `${layout.name}: ${c.name} ${t.type.replace("_", " ")} test`);
+    for (const t of layout.tests) add(t.requirement, `${layout.name}: ${t.description}`);
   }
   return found;
 }

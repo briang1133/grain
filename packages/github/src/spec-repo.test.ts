@@ -33,6 +33,10 @@ function fakeGitHub() {
       const key = `${branch}:${decodeURIComponent(contents[1]!)}`;
       if (!refs.has(branch)) return json({ message: "No commit found for the ref" }, 404);
       const current = files.get(key);
+      const inDir = [...files.keys()].filter((k) => k.startsWith(`${key}/`));
+      if (init.method !== "PUT" && !current && inDir.length > 0) {
+        return json(inDir.map((k) => ({ type: "file", path: k.slice(branch.length + 1) })));
+      }
       if (init.method !== "PUT") {
         return current
           ? json({
@@ -134,6 +138,15 @@ describe("spec repo", () => {
         sha: null,
       }),
     ).toEqual({ state: "conflict" });
+  });
+
+  it("lists the files in a folder, and nothing for a folder that does not exist", async () => {
+    const gh = fakeGitHub();
+    gh.files.set("main:pipelines/a.sql", { content: "x", sha: "1" });
+    gh.files.set("main:pipelines/b.sql", { content: "y", sha: "2" });
+    const repo = githubSpecRepo(tokens, "acme/analytics", gh.fetchImpl);
+    expect(await repo.listFiles("pipelines", "main")).toEqual(["pipelines/a.sql", "pipelines/b.sql"]);
+    expect(await repo.listFiles("nothing", "main")).toEqual([]);
   });
 
   it("reads nothing from a branch or file that does not exist", async () => {

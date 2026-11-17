@@ -14,6 +14,7 @@
 // Acceptance criteria are carried from the PRD by ID. Elsewhere, any line can say which
 // requirements it serves with a tag such as [R1] or [R1, R3]; requirement coverage reads those.
 import { block, demoteHeadings, headings, normalise, oneLine } from "./markdown.ts";
+import { checkLayouts } from "./layouts.ts";
 import { REQUIREMENT_ID, type Requirement } from "./prd.ts";
 
 export const TRD_SECTIONS = [
@@ -202,6 +203,7 @@ export function checkTrd(trd: Trd, prdRequirements?: readonly Criterion[]): TrdP
         message: `[${id}] is tagged but is not an acceptance criterion.`,
       });
   }
+  problems.push(...checkLayouts(trd, prdRequirements));
   return problems;
 }
 

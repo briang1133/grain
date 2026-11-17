@@ -29,6 +29,12 @@ export function memoryRepo() {
     async readFile(path, branch) {
       return files.get(`${branch}:${path}`) ?? null;
     },
+    async listFiles(dir, branch) {
+      const prefix = `${branch}:${dir}/`;
+      return [...files.keys()]
+        .filter((k) => k.startsWith(prefix) && !k.slice(prefix.length).includes("/"))
+        .map((k) => k.slice(branch.length + 1));
+    },
     async ensureBranch(branch) {
       if (branches.has(branch)) return { created: false };
       branches.add(branch);

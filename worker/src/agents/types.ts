@@ -16,7 +16,7 @@ export interface AgentContext {
   /** The model, or null when the app has none configured. */
   model: ModelProvider | null;
   /** The analytics repo's files on any branch, such as the issue's spec documents. */
-  specs: Pick<SpecRepo, "readFile">;
+  specs: Pick<SpecRepo, "readFile" | "listFiles">;
   /** Report a step; shown on the board and written to the audit log. */
   progress(message: string, detail?: Record<string, unknown>): Promise<void>;
 }

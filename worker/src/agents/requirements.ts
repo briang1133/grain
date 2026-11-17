@@ -10,25 +10,20 @@ import {
   parsePrd,
   readPrdDraft,
   renderPrd,
-  specPath,
   type Prd,
   type PrdDraft,
 } from "@grain/core/documents";
-import { issueBranch } from "@grain/core/issues";
 import {
   agentAuthor,
   askQuestions,
   gateApproved,
-  getDraft,
   listQuestions,
   saveDraft,
   settleQuestions,
 } from "@grain/db";
-import { addColumnValues, namedTables } from "./tables.ts";
-import { runStatement, warehouseId } from "@grain/engine-lakeflow";
+import { currentDocument, tableFacts } from "./shared.ts";
 import type { AgentCode } from "./types.ts";
 
-const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 export const requirementsAgent: AgentCode = async ({
@@ -50,22 +45,9 @@ export const requirementsAgent: AgentCode = async ({
   }
 
   // The PRD as it stands: the saved draft, else the file on the issue's branch, else empty.
-  const path = specPath(config.paths.specs, issue.key, "prd");
-  const draft = await getDraft(db, issue.id, "prd");
-  let current: Prd = emptyPrd();
-  let baseBlobSha: string | null = null;
-  let source = "an empty PRD";
-  if (draft) {
-    current = parsePrd(draft.content).prd;
-    source = `the PRD draft (version ${draft.version})`;
-  } else {
-    const git = await specs.readFile(path, issue.branch ?? issueBranch(issue.key));
-    if (git) {
-      current = parsePrd(git.content).prd;
-      baseBlobSha = git.sha;
-      source = `${path} on the issue's branch`;
-    }
-  }
+  const doc = await currentDocument({ issue, config, db, specs }, "prd");
+  const current: Prd = doc.markdown ? parsePrd(doc.markdown).prd : emptyPrd();
+  const { baseBlobSha, source } = doc;
   const questions = await listQuestions(db, issue.id);
   const answered = questions.filter((q) => q.answer !== null && q.settledByRunId === null);
   const open = questions.filter((q) => q.answer === null && q.settledByRunId === null);
@@ -73,43 +55,12 @@ export const requirementsAgent: AgentCode = async ({
     `Read the request, ${source}, ${answered.length} new ${answered.length === 1 ? "answer" : "answers"} and ${open.length} open ${open.length === 1 ? "question" : "questions"}`,
   );
 
-  const tables = await namedTables(workspace, config, [
+  const tables = await tableFacts({ workspace, config, progress }, [
     issue.title,
     issue.description,
     renderPrd(current, issue.key, issue.title),
     ...answered.map((q) => q.answer!),
   ]);
-  if (tables.length > 0) {
-    // The values of short text columns, so the model uses real ones (decision 49).
-    let valued = 0;
-    try {
-      const id = await warehouseId(workspace, config.analytical.warehouse);
-      // Table names are full, so the default schema only has to be one the agents may use.
-      const prod = config.analytical.environments.prod;
-      valued = await addColumnValues(
-        {
-          query: async (sql) =>
-            (
-              await runStatement(
-                workspace,
-                sleep,
-                id,
-                { catalog: prod.catalog, schema: prod.schema ?? "default" },
-                sql,
-                120_000,
-              )
-            ).rows,
-        },
-        tables,
-      );
-    } catch {
-      // No warehouse for the agents: draft from names alone.
-    }
-    await progress(
-      `Looked up ${tables.map((t) => t.name).join(", ")} in Unity Catalog${valued > 0 ? `, with the values of ${valued} short text ${valued === 1 ? "column" : "columns"}` : ""}`,
-      { tables: tables.map((t) => t.name), valuedColumns: valued },
-    );
-  }
 
   const prompt = draftPrdPrompt(
     {
@@ -153,7 +104,7 @@ export const requirementsAgent: AgentCode = async ({
     agentAuthor(run.agent),
     issue.id,
     "prd",
-    draft?.version ?? 0,
+    doc.version,
     markdown,
     baseBlobSha,
   );

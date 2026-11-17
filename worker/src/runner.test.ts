@@ -72,7 +72,7 @@ const deps = (): RunnerDeps => ({
   repo,
   workspace,
   model: null,
-  specs: { readFile: async () => null },
+  specs: { readFile: async () => null, listFiles: async () => [] },
   agents: new Map([["smoke", smokeAgent]]),
   knownEngines: ["lakeflow"],
 });

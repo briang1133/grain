@@ -12,7 +12,7 @@ export interface RunnerDeps {
   repo: ConfigSource;
   workspace: Workspace;
   model: ModelProvider | null;
-  specs: Pick<SpecRepo, "readFile">;
+  specs: Pick<SpecRepo, "readFile" | "listFiles">;
   agents: ReadonlyMap<string, AgentCode>;
   knownEngines: string[];
 }

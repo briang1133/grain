@@ -72,7 +72,7 @@ const deps = (over: Partial<RunnerDeps> = {}): RunnerDeps => ({
   },
   workspace: { call: async () => ({}) as never },
   model,
-  specs: { readFile: async () => gitPrd },
+  specs: { readFile: async () => gitPrd, listFiles: async () => [] },
   agents: new Map([["requirements", requirementsAgent]]),
   knownEngines: ["lakeflow"],
   ...over,
