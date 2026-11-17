@@ -22,7 +22,13 @@ export interface AnsweredQuestion {
 export interface TableFacts {
   name: string;
   comment: string;
-  columns: { name: string; type: string; comment: string }[];
+  columns: {
+    name: string;
+    type: string;
+    comment: string;
+    /** Every value the column holds, when it holds only a few (decision 49). */
+    values?: string[];
+  }[];
 }
 
 export interface PrdDraftInput {
@@ -47,7 +53,10 @@ export function tableLines(tables: TableFacts[]): string {
     .map((t) =>
       [
         `${t.name}${t.comment ? `: ${t.comment}` : ""}`,
-        ...t.columns.map((c) => `- ${c.name} ${c.type}${c.comment ? `: ${c.comment}` : ""}`),
+        ...t.columns.map(
+          (c) =>
+            `- ${c.name} ${c.type}${c.comment ? `: ${c.comment}` : ""}${c.values?.length ? ` (values: ${c.values.join(", ")})` : ""}`,
+        ),
       ].join("\n"),
     )
     .join("\n\n");
@@ -84,7 +93,7 @@ export function draftPrdPrompt(input: PrdDraftInput, nonce: string): CompletionR
       "Write a complete PRD that keeps everything still true in the current PRD and adds what the request and the answers make clear. Rules:",
       "- Each requirement is one testable statement with an acceptance line saying exactly how a test or a person can tell it is met, in terms of rows, columns, counts or values.",
       '- Keep each existing requirement\'s id ("R1", "R2", ...). Give new requirements the id null; Grain numbers them.',
-      "- Use only table and column names that appear in the material, preferring the listed tables' real columns. Never invent table names, column names, figures, people or decisions. Never write placeholders such as <name>: when something needed is missing or ambiguous, ask a question instead of guessing.",
+      "- Use only table and column names that appear in the material, preferring the listed tables' real columns. Where a column's values are listed, use those exact values, in their case. Never invent table names, column names, figures, people or decisions. Never write placeholders such as <name>: when something needed is missing or ambiguous, ask a question instead of guessing.",
       "- Requirements describe the data the work produces: its rows, columns, values and how they reconcile with the sources. Do not add requirements about schedules, refresh methods, tools or documentation unless the request asks for them. Aim for three to eight requirements.",
       `- Ask at most ${MAX_QUESTIONS} questions, only ones whose answer would change the PRD, each answerable in a sentence. Do not repeat the open questions listed.`,
       '- Record each answered question in "questionsSettled" as "Question? Answer." lines, keeping what is already there.',
