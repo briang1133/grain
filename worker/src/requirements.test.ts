@@ -1,3 +1,5 @@
+import { createEngineRegistry } from "@grain/core";
+import { lakeflowEngine } from "@grain/engine-lakeflow";
 import { PGlite } from "@electric-sql/pglite";
 import type { CompletionRequest, ModelProvider } from "@grain/core";
 import {
@@ -72,9 +74,14 @@ const deps = (over: Partial<RunnerDeps> = {}): RunnerDeps => ({
   },
   workspace: { call: async () => ({}) as never },
   model,
-  specs: { readFile: async () => gitPrd, listFiles: async () => [] },
+  specs: {
+    readFile: async () => gitPrd,
+    listFiles: async () => [],
+    ensureBranch: async () => ({ created: false as const }),
+    writeFile: async () => ({ state: "conflict" as const }),
+  },
   agents: new Map([["requirements", requirementsAgent]]),
-  knownEngines: ["lakeflow"],
+  engines: createEngineRegistry([lakeflowEngine]),
   ...over,
 });
 

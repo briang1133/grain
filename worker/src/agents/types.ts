@@ -1,4 +1,4 @@
-import type { AgentDefinition, GrainConfig, ModelProvider } from "@grain/core";
+import type { AgentDefinition, Engine, GrainConfig, ModelProvider } from "@grain/core";
 import type { AgentRun, Issue, SqlClient } from "@grain/db";
 import type { SpecRepo } from "@grain/github";
 import type { Workspace } from "../workspace.ts";
@@ -16,7 +16,9 @@ export interface AgentContext {
   /** The model, or null when the app has none configured. */
   model: ModelProvider | null;
   /** The analytics repo's files on any branch, such as the issue's spec documents. */
-  specs: Pick<SpecRepo, "readFile" | "listFiles">;
+  specs: SpecRepo;
+  /** The transformation engine `.grain/grain.yml` names. */
+  engine: Engine;
   /** Report a step; shown on the board and written to the audit log. */
   progress(message: string, detail?: Record<string, unknown>): Promise<void>;
 }

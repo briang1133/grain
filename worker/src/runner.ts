@@ -1,6 +1,12 @@
 // Runs one agent run: marks it running, loads what the agent needs, calls its code, and records
 // the outcome. Every failure ends the run as failed with a reason a person can act on.
-import { loadAgentDefinition, loadGrainConfig, type ConfigSource, type ModelProvider } from "@grain/core";
+import {
+  loadAgentDefinition,
+  loadGrainConfig,
+  type ConfigSource,
+  type EngineRegistry,
+  type ModelProvider,
+} from "@grain/core";
 import type { SpecRepo } from "@grain/github";
 import { getIssue, getRun, runFinished, runProgress, runStarted, type SqlClient } from "@grain/db";
 import type { AgentCode } from "./agents/index.ts";
@@ -12,9 +18,9 @@ export interface RunnerDeps {
   repo: ConfigSource;
   workspace: Workspace;
   model: ModelProvider | null;
-  specs: Pick<SpecRepo, "readFile" | "listFiles">;
+  specs: SpecRepo;
   agents: ReadonlyMap<string, AgentCode>;
-  knownEngines: string[];
+  engines: EngineRegistry;
 }
 
 export async function runAgent(deps: RunnerDeps, runId: number): Promise<{ ok: boolean; message: string }> {
@@ -37,7 +43,7 @@ export async function runAgent(deps: RunnerDeps, runId: number): Promise<{ ok: b
       );
     const code = deps.agents.get(run.agent);
     if (!code) return fail(`Grain has no code for the ${run.agent} agent yet.`);
-    const config = await loadGrainConfig(deps.repo, { knownEngines: deps.knownEngines });
+    const config = await loadGrainConfig(deps.repo, { knownEngines: deps.engines.ids() });
     if (!config.ok)
       return fail(
         `.grain/grain.yml is ${config.reason}: ${config.issues.map((i) => `${i.path} ${i.message}`).join("; ")}`,
@@ -52,6 +58,7 @@ export async function runAgent(deps: RunnerDeps, runId: number): Promise<{ ok: b
       db: deps.db,
       model: deps.model,
       specs: deps.specs,
+      engine: deps.engines.get(config.config.engine),
       progress: async (message, detail) => {
         await runProgress(deps.db, runId, run.agent, message, detail);
       },
