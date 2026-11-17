@@ -6,7 +6,9 @@ import {
   TRD_SECTIONS,
   type Trd as TrdData,
 } from "@grain/core/documents";
+import { useCallback } from "react";
 import { useParams } from "react-router";
+import DesignAgentPanel from "../components/DesignAgentPanel.tsx";
 import GatesPanel from "../components/GatesPanel.tsx";
 import { api, type TrdView } from "../api.ts";
 import {
@@ -30,7 +32,8 @@ export default function Trd() {
     pick: (v) => v.trd,
     render: renderTrd,
   });
-  const { issue, view, doc: trd, setDoc: setTrd, problemsAt } = state;
+  const { issue, view, doc: trd, setDoc: setTrd, problemsAt, reload } = state;
+  const onDrafted = useCallback(() => void reload(), [reload]);
 
   if (state.error && !view) return <LoadFailed error={state.error} />;
   if (!issue || !view || !trd) return <main className="page muted">Loading…</main>;
@@ -44,6 +47,12 @@ export default function Trd() {
       label="TRD"
       side={
         <>
+          <DesignAgentPanel
+            issueKey={issue.key}
+            blocked={state.dirty || state.saving ? "Wait for your changes to save." : null}
+            onDrafted={onDrafted}
+            refresh={view.draft ? `${view.draft.version}:${view.commit.lastCommit?.sha}` : view.source}
+          />
           <ProblemsPanel
             view={view}
             gate="design approval"

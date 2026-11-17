@@ -1,10 +1,11 @@
 // The requirements agent on the PRD tab (issue #26, decision 48). A person starts it with the
 // button; it drafts the PRD and asks questions, which people answer here. Answering and then
 // redrafting writes the answers into the PRD. Blue marks the agent at work, always with words.
-import { useCallback, useEffect, useRef, useState } from "react";
-import { api, ApiError, type AgentQuestion, type AgentRun } from "../api.ts";
+import { useCallback, useState } from "react";
+import AgentRunStatus from "./AgentRunStatus.tsx";
+import { useAgentRun } from "./useAgentRun.ts";
+import { api, ApiError, type AgentQuestion } from "../api.ts";
 
-const ACTIVE = new Set(["requested", "queued", "running"]);
 const AGENT = "requirements";
 
 function QuestionRow({
@@ -95,57 +96,16 @@ export default function RequirementsAgentPanel({
   /** The agent saved a new draft: load it. */
   onDrafted: () => void;
 }) {
-  const [run, setRun] = useState<AgentRun | null>(null);
-  const [runner, setRunner] = useState<string>("starting");
   const [questions, setQuestions] = useState<AgentQuestion[]>([]);
-  const [error, setError] = useState<string | null>(null);
-  const [starting, setStarting] = useState(false);
-  const wasActive = useRef(false);
-
-  const load = useCallback(async () => {
-    try {
-      const [agents, qs] = await Promise.all([api.agentRuns(issueKey), api.questions(issueKey)]);
-      const latest = agents.runs.find((r) => r.agent === AGENT) ?? null;
-      setRunner(
-        agents.runner.state === "unavailable" ? `unavailable: ${agents.runner.reason}` : agents.runner.state,
-      );
-      setRun(latest);
-      setQuestions(qs.filter((q) => q.agent === AGENT));
-      const active = latest !== null && ACTIVE.has(latest.status);
-      if (wasActive.current && !active && latest?.status === "succeeded") onDrafted();
-      wasActive.current = active;
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Loading the agent's state failed.");
-    }
-  }, [issueKey, onDrafted]);
-
-  const active = run !== null && ACTIVE.has(run.status);
-  useEffect(() => {
-    void load();
-  }, [load]);
-  useEffect(() => {
-    if (!active) return;
-    const timer = setInterval(() => void load(), 3000);
-    return () => clearInterval(timer);
-  }, [active, load]);
+  const loadQuestions = useCallback(async () => {
+    setQuestions((await api.questions(issueKey)).filter((q) => q.agent === AGENT));
+  }, [issueKey]);
+  const state = useAgentRun(issueKey, AGENT, onDrafted, loadQuestions);
+  const { run, runner, active, starting, start } = state;
 
   const open = questions.filter((q) => q.settledByRunId === null);
   const answered = open.filter((q) => q.answer !== null);
   const settled = questions.length - open.length;
-
-  const start = async () => {
-    setStarting(true);
-    setError(null);
-    try {
-      setRun(await api.startAgent(issueKey, AGENT));
-      wasActive.current = true;
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Starting the agent failed.");
-    } finally {
-      setStarting(false);
-      void load();
-    }
-  };
 
   const label =
     answered.length > 0
@@ -171,26 +131,7 @@ export default function RequirementsAgentPanel({
         {starting ? "Starting…" : active ? "Working…" : label}
       </button>
       {why && !active && <p className="muted small">{why}</p>}
-      {run && (
-        <p
-          className={`small ${active ? "agent-note" : run.status === "failed" ? "error" : "muted"}`}
-          role="status"
-        >
-          {active && <span className="dot agent" aria-hidden="true" />}
-          <span>
-            {active
-              ? `Working: ${run.summary || "starting"}`
-              : run.status === "failed"
-                ? `Failed: ${run.error ?? "no reason given"}`
-                : run.summary}
-          </span>
-        </p>
-      )}
-      {error && (
-        <p role="alert" className="error small">
-          {error}
-        </p>
-      )}
+      <AgentRunStatus state={state} />
       {open.length > 0 && (
         <>
           <h3 className="small" style={{ margin: "12px 0 4px" }}>

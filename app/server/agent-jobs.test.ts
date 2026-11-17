@@ -302,6 +302,18 @@ describe("agent runs API", () => {
     expect((await call("POST", "/api/issues/GR-1/agents/smoke/runs")).status).toBe(202);
   });
 
+  it("starts the design agent only on a signed-off PRD whose design is not approved", async () => {
+    expect(await call("POST", "/api/issues/GR-1/agents/design/runs")).toMatchObject({
+      status: 409,
+      body: { error: "Sign off the PRD first: the design agent starts from a signed-off PRD." },
+    });
+    await approveGate(client, issueId, "prd_signoff", ANA, "", { requirements: [] });
+    await approveGate(client, issueId, "approve_design", ANA, "", {});
+    expect((await call("POST", "/api/issues/GR-1/agents/design/runs")).body.error).toContain(
+      "The design is approved",
+    );
+  });
+
   it("lists an agent's questions and takes answers from the signed-in person until a run settles them", async () => {
     const run = await requestRun(client, { issueId, agent: "requirements", requestedBy: ANA });
     const [q] = await askQuestions(client, run, ["Median or average?"]);
