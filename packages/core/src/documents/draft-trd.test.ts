@@ -3,7 +3,13 @@ import { join } from "node:path";
 import { parse } from "yaml";
 import { describe, expect, it } from "vitest";
 import { coverage } from "./coverage.ts";
-import { draftTrdPrompt, readTrdDraft, tidyLayout, type TrdDraftInput } from "./draft-trd.ts";
+import {
+  compileTestStatement,
+  draftTrdPrompt,
+  readTrdDraft,
+  tidyLayout,
+  type TrdDraftInput,
+} from "./draft-trd.ts";
 import { checkLayouts, layoutBlock, layoutBlocks } from "./layouts.ts";
 import { parsePrd } from "./prd.ts";
 import { checkTrd, emptyTrd, parseTrd, renderTrd } from "./trd.ts";
@@ -111,6 +117,25 @@ describe("reading the design agent's reply", () => {
     );
   });
 
+  it("reports tests that can never pass: a relationship to its own model, and counts listed with UNION ALL", () => {
+    const l = sample();
+    (l.columns as Record<string, unknown>[])[4]!.tests = [
+      {
+        type: "relationship",
+        requirement: "R3",
+        to: "mart_payer_adjudication_monthly",
+        column: "median_days_to_adjudication",
+      },
+    ];
+    (l.tests as Record<string, unknown>[])[0]!.sql =
+      "SELECT COUNT(*) FROM mart_payer_adjudication_monthly UNION ALL SELECT COUNT(*) FROM workspace.dental_claims.fact_claim";
+    const read = readTrdDraft(reply([l]), input());
+    expect(read.ok && read.draft.problems).toEqual([
+      "mart_payer_adjudication_monthly.median_days_to_adjudication has a relationship test against its own model; test against another table's key, or use a model test.",
+      "mart_payer_adjudication_monthly test row_count_matches_fact_claim lists values with UNION ALL, so it always returns rows and always fails; compare them with WHERE expected <> actual.",
+    ]);
+  });
+
   it("refuses replies that are not JSON or have no models", () => {
     expect(readTrdDraft("Here is the design.", input())).toEqual({
       ok: false,
@@ -120,6 +145,26 @@ describe("reading the design agent's reply", () => {
       ok: false,
       error: expect.stringContaining("models"),
     });
+  });
+});
+
+describe("compiling a layout's test", () => {
+  it("stands an empty, typed model in for the real one and asks for no rows", () => {
+    const read = readTrdDraft(reply(), input());
+    if (!read.ok) throw new Error(read.error);
+    const l = read.draft.layouts[0]!;
+    const sql = compileTestStatement(
+      l,
+      "SELECT * FROM mart_payer_adjudication_monthly WHERE p90_days_to_adjudication < 0;",
+    );
+    expect(sql.split("\n")[0]).toMatch(
+      /^WITH mart_payer_adjudication_monthly AS \(SELECT CAST\(NULL AS STRING\) AS payer_organization_id, .*CAST\(NULL AS DECIMAL\(18,2\)\) AS paid_amount WHERE false\)$/,
+    );
+    expect(sql.split("\n").slice(1)).toEqual([
+      "SELECT * FROM (",
+      "SELECT * FROM mart_payer_adjudication_monthly WHERE p90_days_to_adjudication < 0",
+      ") AS grain_check LIMIT 0",
+    ]);
   });
 });
 
