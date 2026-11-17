@@ -29,7 +29,10 @@ const input = (over: Partial<PrdDraftInput> = {}): PrdDraftInput => ({
     {
       name: "workspace.dental_claims.fact_claim",
       comment: "One row per claim",
-      columns: [{ name: "final_adjudication_date", type: "date", comment: "Date of the 835" }],
+      columns: [
+        { name: "final_adjudication_date", type: "date", comment: "Date of the 835" },
+        { name: "claim_status", type: "string", comment: "", values: ["denied", "paid"] },
+      ],
     },
   ],
   ...over,

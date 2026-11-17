@@ -60,3 +60,62 @@ export async function namedTables(
   }
   return facts;
 }
+
+/** At most this many distinct values for a column to be listed. */
+export const MAX_VALUES = 20;
+const MAX_VALUE_LENGTH = 60;
+const MAX_TEXT_COLUMNS = 25;
+/** Columns that may hold personal details are never read, however few their values. */
+const PERSONAL =
+  /name|email|phone|address|street|zip|postal|birth|dob|ssn|social|member_id|subscriber|patient_id|first|last/i;
+
+const quote = (name: string) => `\`${name.replace(/`/g, "``")}\``;
+const tableRef = (full: string) => full.split(".").map(quote).join(".");
+
+export interface Warehouse {
+  /** Runs one read-only statement; returns its rows as strings. */
+  query(sql: string): Promise<(string | null)[][]>;
+}
+
+/**
+ * Add the values of the tables' low-cardinality text columns (decision 49): one query per table
+ * counts each text column's distinct values, a second reads the values of those with few. Values
+ * are data like every other part of the prompt. A table whose values cannot be read keeps none.
+ */
+export async function addColumnValues(warehouse: Warehouse, tables: TableFacts[]): Promise<number> {
+  let listed = 0;
+  for (const table of tables) {
+    const text = table.columns
+      .filter((c) => c.type.toLowerCase() === "string" && !PERSONAL.test(c.name))
+      .slice(0, MAX_TEXT_COLUMNS);
+    if (text.length === 0) continue;
+    try {
+      const [counts] = await warehouse.query(
+        `SELECT ${text.map((c) => `approx_count_distinct(${quote(c.name)})`).join(", ")} FROM ${tableRef(table.name)}`,
+      );
+      const few = text.filter((_, i) => Number(counts?.[i] ?? Infinity) <= MAX_VALUES);
+      if (few.length === 0) continue;
+      const rows = await warehouse.query(
+        few
+          .map(
+            (c, i) =>
+              `SELECT ${i} AS col, CAST(${quote(c.name)} AS STRING) AS value FROM ${tableRef(table.name)} WHERE ${quote(c.name)} IS NOT NULL GROUP BY ${quote(c.name)}`,
+          )
+          .join(" UNION ALL "),
+      );
+      few.forEach((c, i) => {
+        const values = rows
+          .filter((r) => Number(r[0]) === i && r[1] !== null)
+          .map((r) => r[1]!.slice(0, MAX_VALUE_LENGTH));
+        // approx_count_distinct can undercount a little; list only what really is few.
+        if (values.length > 0 && values.length <= MAX_VALUES) {
+          c.values = values.toSorted();
+          listed++;
+        }
+      });
+    } catch {
+      // Values help but are not needed: draft without them.
+    }
+  }
+  return listed;
+}

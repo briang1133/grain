@@ -24,9 +24,11 @@ import {
   saveDraft,
   settleQuestions,
 } from "@grain/db";
-import { namedTables } from "./tables.ts";
+import { addColumnValues, namedTables } from "./tables.ts";
+import { runStatement, warehouseId } from "@grain/engine-lakeflow";
 import type { AgentCode } from "./types.ts";
 
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 export const requirementsAgent: AgentCode = async ({
@@ -78,9 +80,35 @@ export const requirementsAgent: AgentCode = async ({
     ...answered.map((q) => q.answer!),
   ]);
   if (tables.length > 0) {
-    await progress(`Looked up ${tables.map((t) => t.name).join(", ")} in Unity Catalog`, {
-      tables: tables.map((t) => t.name),
-    });
+    // The values of short text columns, so the model uses real ones (decision 49).
+    let valued = 0;
+    try {
+      const id = await warehouseId(workspace, config.analytical.warehouse);
+      // Table names are full, so the default schema only has to be one the agents may use.
+      const prod = config.analytical.environments.prod;
+      valued = await addColumnValues(
+        {
+          query: async (sql) =>
+            (
+              await runStatement(
+                workspace,
+                sleep,
+                id,
+                { catalog: prod.catalog, schema: prod.schema ?? "default" },
+                sql,
+                120_000,
+              )
+            ).rows,
+        },
+        tables,
+      );
+    } catch {
+      // No warehouse for the agents: draft from names alone.
+    }
+    await progress(
+      `Looked up ${tables.map((t) => t.name).join(", ")} in Unity Catalog${valued > 0 ? `, with the values of ${valued} short text ${valued === 1 ? "column" : "columns"}` : ""}`,
+      { tables: tables.map((t) => t.name), valuedColumns: valued },
+    );
   }
 
   const prompt = draftPrdPrompt(
