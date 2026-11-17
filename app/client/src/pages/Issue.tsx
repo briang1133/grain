@@ -100,7 +100,7 @@ export default function Issue() {
       <div className="panel gates-panel">
         <GatesPanel issueKey={issue.key} onChange={() => setGatesChanged((n) => n + 1)} showHistory />
       </div>
-      <AgentsPanel issueKey={issue.key} />
+      <AgentsPanel issueKey={issue.key} refresh={gatesChanged} />
 
       {draft ? (
         <form className="panel" onSubmit={(e) => void save(e)}>

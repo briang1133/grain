@@ -124,3 +124,23 @@ npm run e2e:design
 
 The report, the TRD the agent drafted and a screenshot go to `e2e/results/design-<time>/`.
 
+## Build agent (issue #29)
+
+`src/build.ts` checks the build agent on the workspace. It creates one issue titled `E2E build <time>`. Through the app's API it commits and signs off the M2 sample PRD, then commits and approves a TRD with the sample model layout (`examples/sample-issue/layout.yml`). It then presses **Build with the agent** in the issue's Agents panel. It passes when:
+
+- the build agent's run succeeds;
+- `pipelines/mart_payer_adjudication_monthly.sql` (with a real query) and its tests file are on `grain/gr-<n>`, committed with the author "Grain build agent";
+- every requirement R1 to R5 has a test in the tests file;
+- the model is a materialized view in `workspace.grain_dev_gr_<n>` with exactly the layout's columns and types;
+- the page had no errors.
+
+**It writes to the analytics repo and the workspace:** the branch `grain/gr-<n>` (PRD, TRD, model and tests), the dev schema `workspace.grain_dev_gr_<n>` and its pipeline `grain-dev-gr-<n>`. Nothing in prod. Before the first run, `.grain/agents/build.md` must be merged into the analytics repo.
+
+You need `GITHUB_TOKEN` or `gh auth login` (to read the branch), and the Databricks CLI signed in to the workspace (to read the dev schema), as for the M1 check.
+
+```bash
+npm run e2e:build
+```
+
+The first build of an issue takes a few minutes while the pipeline starts. The report, the SQL the agent committed and a screenshot go to `e2e/results/build-<time>/`.
+

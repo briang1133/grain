@@ -314,6 +314,15 @@ describe("agent runs API", () => {
     );
   });
 
+  it("starts the build agent only once the design is approved", async () => {
+    expect(await call("POST", "/api/issues/GR-1/agents/build/runs")).toMatchObject({
+      status: 409,
+      body: { error: "Approve the design first: the build agent builds from an approved design." },
+    });
+    await approveGate(client, issueId, "approve_design", ANA, "", {});
+    expect((await call("POST", "/api/issues/GR-1/agents/build/runs")).status).toBe(202);
+  });
+
   it("lists an agent's questions and takes answers from the signed-in person until a run settles them", async () => {
     const run = await requestRun(client, { issueId, agent: "requirements", requestedBy: ANA });
     const [q] = await askQuestions(client, run, ["Median or average?"]);
