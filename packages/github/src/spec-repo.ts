@@ -34,6 +34,8 @@ export type WriteResult =
 export interface SpecRepo {
   /** The file on a branch, or null when the branch or the file does not exist. */
   readFile(path: string, branch: string): Promise<SpecFile | null>;
+  /** Paths of the files directly in a folder on a branch; empty when the folder does not exist. */
+  listFiles(dir: string, branch: string): Promise<string[]>;
   /** Create the branch from the default branch's head unless it exists. */
   ensureBranch(branch: string): Promise<{ created: boolean }>;
   writeFile(request: WriteRequest): Promise<WriteResult>;
@@ -71,6 +73,15 @@ export function githubSpecRepo(tokens: InstallationTokens, repo: string, fetchIm
         throw new GitHubError(422, `${path} in ${repo} is not a readable file.`);
       }
       return { content: Buffer.from(body.content, "base64").toString("utf8"), sha: body.sha };
+    },
+
+    async listFiles(dir, branch) {
+      const res = await call("GET", `/contents/${encodePath(dir)}?ref=${encodeURIComponent(branch)}`);
+      if (res.status === 404) return [];
+      if (!res.ok) return fail(res, `list ${dir}`);
+      const body = (await res.json()) as { type?: string; path?: string }[] | { type?: string };
+      if (!Array.isArray(body)) return [];
+      return body.filter((e) => e.type === "file" && typeof e.path === "string").map((e) => e.path!);
     },
 
     async ensureBranch(branch) {

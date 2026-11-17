@@ -27,6 +27,9 @@ function memoryRepo() {
     async readFile(path, branch) {
       return files.get(`${branch}:${path}`) ?? null;
     },
+    async listFiles() {
+      return [];
+    },
     async ensureBranch(branch) {
       if (branches.has(branch)) return { created: false };
       branches.add(branch);

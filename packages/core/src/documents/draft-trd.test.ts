@@ -1,0 +1,154 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { parse } from "yaml";
+import { describe, expect, it } from "vitest";
+import { coverage } from "./coverage.ts";
+import { draftTrdPrompt, readTrdDraft, tidyLayout, type TrdDraftInput } from "./draft-trd.ts";
+import { checkLayouts, layoutBlock, layoutBlocks } from "./layouts.ts";
+import { parsePrd } from "./prd.ts";
+import { checkTrd, emptyTrd, parseTrd, renderTrd } from "./trd.ts";
+
+const examples = join(import.meta.dirname, "../../../../examples/sample-issue");
+const prd = parsePrd(readFileSync(join(examples, "prd.md"), "utf8")).prd;
+const sample = () => parse(readFileSync(join(examples, "layout.yml"), "utf8")) as Record<string, unknown>;
+
+const input = (): TrdDraftInput => ({
+  issueKey: "GR-12",
+  title: "Payer adjudication timeliness mart",
+  kind: "model",
+  prd,
+  tables: [
+    { name: "workspace.dental_claims.fact_claim", comment: "", columns: [] },
+    { name: "workspace.dental_claims.dim_organization", comment: "", columns: [] },
+  ],
+  models: [{ name: "stg_claims", path: "pipelines/stg_claims.sql", columns: [], reads: [] }],
+  current: { ...emptyTrd(), extra: [{ heading: "Notes", body: "Kept." }] },
+});
+
+const reply = (models: unknown[] = [sample()], over: Record<string, unknown> = {}) =>
+  JSON.stringify({
+    summary: "One mart. [R1]",
+    changes: "Add pipelines/mart_payer_adjudication_monthly.sql. [R1, R2]",
+    models,
+    verification: "Tests per requirement. [R3]",
+    maintenance: "Data team owns it.",
+    openDecisions: "",
+    tasks: "- Write the query.",
+    ...over,
+  });
+
+describe("the design agent's prompt", () => {
+  it("fences the PRD, tables and repo models as data and lists every requirement ID", () => {
+    const p = draftTrdPrompt(input(), "n1");
+    expect(p.system).toContain("lines that read DATA-n1");
+    expect(p.system).toContain("Every requirement (R1, R2, R3, R4, R5)");
+    expect(p.system).toContain("never {{ ... }}");
+    expect(p.user.split("\n").filter((l) => l === "DATA-n1")).toHaveLength(6);
+    expect(p.user).toContain("stg_claims (pipelines/stg_claims.sql)");
+  });
+});
+
+describe("reading the design agent's reply", () => {
+  it("carries the criteria from the PRD, puts each layout in Proposed changes, and keeps extra sections", () => {
+    const read = readTrdDraft(reply(), input());
+    expect(read.ok).toBe(true);
+    if (!read.ok) return;
+    expect(read.draft.problems).toEqual([]);
+    const trd = read.draft.trd;
+    expect(trd.criteria.map((c) => c.id)).toEqual(["R1", "R2", "R3", "R4", "R5"]);
+    expect(trd.decisions).toBe("None.");
+    expect(trd.extra).toEqual([{ heading: "Notes", body: "Kept." }]);
+    expect(trd.changes).toContain(
+      "### Model `mart_payer_adjudication_monthly`\n\n```yaml grain-model\nname: mart_payer_adjudication_monthly",
+    );
+    // The rendered TRD parses back with the same layout and no problems from it.
+    const again = parseTrd(renderTrd(trd, "GR-12", "x")).trd;
+    expect(layoutBlocks(again.changes).map((b) => b.layout?.name)).toEqual([
+      "mart_payer_adjudication_monthly",
+    ]);
+    expect(checkLayouts(again, trd.criteria)).toEqual([]);
+  });
+
+  it("tidies what models habitually get wrong: extra keys, nulls, test names, lower-case types, dbt's {{ this }}", () => {
+    const l = sample();
+    const cols = l.columns as Record<string, unknown>[];
+    cols[0]!.type = "string";
+    cols[1]!.tests = [{ type: "not_null", requirement: "R5", description: "named" }];
+    cols[4]!.tests = [{ type: "range", requirement: "R3", min: 0, max: null }];
+    (l.tests as Record<string, unknown>[])[0]!.name = "R1 row count matches";
+    (l.tests as Record<string, unknown>[])[0]!.sql = "SELECT * FROM {{ this }} WHERE false";
+    const tidy = tidyLayout(l) as Record<string, unknown>;
+    const tests = tidy.tests as Record<string, unknown>[];
+    expect(tests[0]).toMatchObject({
+      name: "r1_row_count_matches",
+      sql: "SELECT * FROM mart_payer_adjudication_monthly WHERE false",
+    });
+    expect((tidy.columns as Record<string, unknown>[])[0]!.type).toBe("STRING");
+    expect((tidy.columns as Record<string, unknown>[])[4]!.tests).toEqual([
+      { type: "range", requirement: "R3", min: 0 },
+    ]);
+    const read = readTrdDraft(reply([l]), input());
+    expect(read.ok && read.draft.problems).toEqual([]);
+  });
+
+  it("reports layouts that do not fit, unknown sources, tests of requirements not in the PRD, and requirements nothing tests", () => {
+    const l = sample();
+    l.sources = ["workspace.other.secret_table"];
+    l.tests = [];
+    (l.columns as Record<string, unknown>[]).forEach((c) => (c.tests = []));
+    (l.keys as Record<string, unknown>).requirement = "R9";
+    const read = readTrdDraft(reply([l, { name: "Bad Name" }]), input());
+    expect(read.ok).toBe(true);
+    if (!read.ok) return;
+    expect(read.draft.problems).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/^Model layout 2: /),
+        "mart_payer_adjudication_monthly reads workspace.other.secret_table, which is neither a table the PRD names nor a model.",
+        "mart_payer_adjudication_monthly has a test for R9, which is not in the PRD.",
+        "No test proves R1.",
+        "No test proves R5.",
+      ]),
+    );
+  });
+
+  it("refuses replies that are not JSON or have no models", () => {
+    expect(readTrdDraft("Here is the design.", input())).toEqual({
+      ok: false,
+      error: "The model's reply was not JSON.",
+    });
+    expect(readTrdDraft(reply([]), input())).toMatchObject({
+      ok: false,
+      error: expect.stringContaining("models"),
+    });
+  });
+});
+
+describe("layouts in a TRD", () => {
+  const withLayout = (layout: Record<string, unknown>) => {
+    const read = readTrdDraft(reply([layout]), input());
+    if (!read.ok) throw new Error(read.error);
+    return read.draft.trd;
+  };
+
+  it("checks a TRD's layouts against the PRD: invalid YAML, duplicate models and untested requirements are errors", () => {
+    const trd = withLayout(sample());
+    trd.changes += `\n\n${layoutBlock(parse(readFileSync(join(examples, "layout.yml"), "utf8")))}\n\n\`\`\`yaml grain-model\nname: [unclosed\n\`\`\``;
+    const messages = checkTrd(trd, trd.criteria).map((p) => p.message);
+    expect(messages).toEqual(
+      expect.arrayContaining([
+        "mart_payer_adjudication_monthly has two model layouts.",
+        expect.stringMatching(/^Model layout 3 is not valid YAML/),
+      ]),
+    );
+  });
+
+  it("counts a layout's tests as coverage, without any [R] tag", () => {
+    const trd = { ...withLayout(sample()), summary: "No tags.", changes: "", verification: "No tags." };
+    trd.changes = layoutBlock(parse(readFileSync(join(examples, "layout.yml"), "utf8")));
+    const cov = coverage(prd.requirements, trd, null);
+    expect(cov.every((c) => c.state === "covered")).toBe(true);
+    expect(cov.find((c) => c.id === "R5")!.locations[0]!.text).toContain(
+      "payer_organization_id relationship test",
+    );
+  });
+});

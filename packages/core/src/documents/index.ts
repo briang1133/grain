@@ -8,3 +8,5 @@ export * from "./trd.ts";
 export * from "./revise.ts";
 export * from "./coverage.ts";
 export * from "./draft-prd.ts";
+export * from "./layouts.ts";
+export * from "./draft-trd.ts";
