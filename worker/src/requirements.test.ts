@@ -174,6 +174,18 @@ describe("the requirements agent", () => {
     expect(prompts[0]!.user).not.toContain("dim_patient");
   });
 
+  it("does not ask again a question that is still open", async () => {
+    replies = [reply({ questions: ["Median or average?", "Which month?"] })];
+    await runAgent(deps(), await start());
+    replies = [reply({ questions: ["median or average", "Which payers?"] })];
+    await runAgent(deps(), await start());
+    expect((await listQuestions(client, issueId)).map((q) => q.question)).toEqual([
+      "Median or average?",
+      "Which month?",
+      "Which payers?",
+    ]);
+  });
+
   it("tries the model twice, then fails with the reason", async () => {
     replies = ["Sure! Here is your PRD.", reply()];
     expect((await runAgent(deps(), await start())).ok).toBe(true);

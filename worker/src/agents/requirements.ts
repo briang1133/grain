@@ -5,6 +5,7 @@
 import { randomBytes } from "node:crypto";
 import {
   draftPrdPrompt,
+  newQuestions,
   emptyPrd,
   parsePrd,
   readPrdDraft,
@@ -146,7 +147,14 @@ export const requirementsAgent: AgentCode = async ({
     run.id,
     answered.map((q) => q.id),
   );
-  const asked = await askQuestions(db, run, result.questions);
+  const asked = await askQuestions(
+    db,
+    run,
+    newQuestions(
+      result.questions,
+      open.map((q) => q.question),
+    ),
+  );
   if (asked.length > 0)
     await progress(`Asked ${asked.length} ${asked.length === 1 ? "question" : "questions"} on the PRD tab`);
 

@@ -201,3 +201,25 @@ export function readPrdDraft(
     },
   };
 }
+
+const normaliseQuestion = (q: string) =>
+  q
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+
+/**
+ * The new questions worth asking: not one already open (models repeat them even when told not to),
+ * not twice, and only as many as keep the open questions at MAX_QUESTIONS or fewer.
+ */
+export function newQuestions(asked: string[], open: string[]): string[] {
+  const seen = new Set(open.map(normaliseQuestion));
+  const out: string[] = [];
+  for (const q of asked) {
+    const key = normaliseQuestion(q);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    out.push(q);
+  }
+  return out.slice(0, Math.max(0, MAX_QUESTIONS - open.length));
+}
