@@ -6,11 +6,13 @@ import {
   TRD_SECTIONS,
   type Trd as TrdData,
 } from "@grain/core/documents";
-import { useCallback } from "react";
+import { devSchemaFor } from "@grain/core/environments";
+import { useCallback, useEffect, useState } from "react";
 import { useParams } from "react-router";
 import DesignAgentPanel from "../components/DesignAgentPanel.tsx";
+import { ProposedChanges, type LayoutTargets } from "../components/ModelLayouts.tsx";
 import GatesPanel from "../components/GatesPanel.tsx";
-import { api, type TrdView } from "../api.ts";
+import { api, type ConfigStatus, type TrdView } from "../api.ts";
 import {
   DocumentPage,
   CoveragePanel,
@@ -34,9 +36,36 @@ export default function Trd() {
   });
   const { issue, view, doc: trd, setDoc: setTrd, problemsAt, reload } = state;
   const onDrafted = useCallback(() => void reload(), [reload]);
+  const [config, setConfig] = useState<ConfigStatus | null>(null);
+  useEffect(() => {
+    api
+      .config()
+      .then(setConfig)
+      .catch(() => setConfig(null));
+  }, []);
 
   if (state.error && !view) return <LoadFailed error={state.error} />;
   if (!issue || !view || !trd) return <main className="page muted">Loading…</main>;
+
+  const env = config?.state === "valid" ? config.config.analytical.environments : null;
+  const dev = env ? devSchemaFor(env as never, issue.key) : null;
+  const targets: LayoutTargets = {
+    prod: env ? (env.prod.schema ? `${env.prod.catalog}.${env.prod.schema}` : env.prod.catalog) : null,
+    dev: dev ? `${dev.catalog}.${dev.schema}` : null,
+  };
+  const pipelinesDir =
+    config?.state === "valid" ? (config.config.paths?.pipelines ?? "pipelines") : "pipelines";
+  const prose = (k: "changes", value: string, onChange: (v: string) => void) => (
+    <ProseSection
+      key={k}
+      id={k}
+      heading="Proposed changes"
+      hint={TRD_PROSE_HINTS[k]}
+      value={value}
+      onRevise={(instruction, text) => state.revise(k, instruction, text)}
+      onChange={onChange}
+    />
+  );
 
   const carried = carryCriteria(view.prdRequirements.map((r) => ({ ...r, notes: "" })));
   const inSync = JSON.stringify(carried) === JSON.stringify(trd.criteria);
@@ -111,6 +140,17 @@ export default function Trd() {
                     : "Carry again from the PRD"}
               </button>
             )}
+          </section>
+        ) : k === "changes" ? (
+          <section key={k} className="doc-section-group">
+            <ProposedChanges
+              value={trd.changes}
+              onChange={(changes) => setTrd({ ...trd, changes })}
+              prose={(text, onText) => prose("changes", text, onText)}
+              targets={targets}
+              requirementIds={view.prdRequirements.map((r) => r.id)}
+              pipelinesDir={pipelinesDir}
+            />
           </section>
         ) : (
           <ProseSection
