@@ -111,6 +111,25 @@ describe("reading the design agent's reply", () => {
     );
   });
 
+  it("reports tests that can never pass: a relationship to its own model, and counts listed with UNION ALL", () => {
+    const l = sample();
+    (l.columns as Record<string, unknown>[])[4]!.tests = [
+      {
+        type: "relationship",
+        requirement: "R3",
+        to: "mart_payer_adjudication_monthly",
+        column: "median_days_to_adjudication",
+      },
+    ];
+    (l.tests as Record<string, unknown>[])[0]!.sql =
+      "SELECT COUNT(*) FROM mart_payer_adjudication_monthly UNION ALL SELECT COUNT(*) FROM workspace.dental_claims.fact_claim";
+    const read = readTrdDraft(reply([l]), input());
+    expect(read.ok && read.draft.problems).toEqual([
+      "mart_payer_adjudication_monthly.median_days_to_adjudication has a relationship test against its own model; test against another table's key, or use a model test.",
+      "mart_payer_adjudication_monthly test row_count_matches_fact_claim lists values with UNION ALL, so it always returns rows and always fails; compare them with WHERE expected <> actual.",
+    ]);
+  });
+
   it("refuses replies that are not JSON or have no models", () => {
     expect(readTrdDraft("Here is the design.", input())).toEqual({
       ok: false,

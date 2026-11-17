@@ -62,7 +62,8 @@ export function draftTrdPrompt(input: TrdDraftInput, nonce: string): CompletionR
       "- Design the smallest set of models that meets every requirement. Prefer one mart model unless the PRD needs more. Change an existing model only when the PRD asks for it.",
       `- Give one model layout per new or changed model. Every requirement (${ids}) must be proved by at least one test in the layouts, and every test names exactly one requirement. The primary key's uniqueness is tested automatically under keys.requirement.`,
       "- Use only table names, column names and values that appear in the material. Sources outside the repo are fully qualified (catalog.schema.table); another model is named bare. Never write placeholders such as <name>. If something cannot be decided from the material, say so in openDecisions with your recommendation.",
-      "- Model tests are queries that return the rows that break them, naming the model bare. Write the SQL when you can do it with real names only; otherwise leave sql empty and describe the check.",
+      "- Model tests are queries that return the rows that break them, and no rows when the check holds, naming the model bare. To compare two numbers, write SELECT expected, actual FROM (SELECT (<query>) AS expected, (<query>) AS actual) WHERE expected <> actual; never list both numbers with UNION ALL, which always returns rows. Round money to cents before comparing. Write the SQL when you can do it with real names only; otherwise leave sql empty and describe the check.",
+      "- A relationship test checks a column against another table's key, never against a column of the same model. Column types must match what the definition produces: percentile, median and avg return DOUBLE; count returns BIGINT; sum of a DOUBLE is DOUBLE.",
       "- In the prose sections, tag each line with the requirements it serves, such as [R1] or [R2, R3]. Plain Markdown; no headings.",
       "- The team does not use dbt or Jinja: write plain SQL and never {{ ... }}. Each model is one file, pipelines/<model>.sql, and its tests are in tests/models/<model>.sql; Grain builds the model in the issue's own dev schema and runs the tests there. Databricks tables have no indexes. Omit a field rather than set it to null.",
       "Reply with one JSON object and nothing else, with exactly these keys:",
@@ -228,6 +229,22 @@ export function readTrdDraft(
   ]);
   const tested = new Set<string>();
   for (const l of layouts) {
+    for (const c of l.columns) {
+      for (const t of c.tests) {
+        if (t.type === "relationship" && t.to === l.name) {
+          problems.push(
+            `${l.name}.${c.name} has a relationship test against its own model; test against another table's key, or use a model test.`,
+          );
+        }
+      }
+    }
+    for (const t of l.tests) {
+      if (/\bunion\s+all\b/i.test(t.sql) && !/\bwhere\b[\s\S]*(<>|!=)/i.test(t.sql)) {
+        problems.push(
+          `${l.name} test ${t.name} lists values with UNION ALL, so it always returns rows and always fails; compare them with WHERE expected <> actual.`,
+        );
+      }
+    }
     for (const s of l.sources) {
       if (!known.has(s.toLowerCase()))
         problems.push(`${l.name} reads ${s}, which is neither a table the PRD names nor a model.`);
