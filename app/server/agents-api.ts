@@ -35,6 +35,9 @@ async function preconditions(db: SqlClient, agent: string, issueId: number): Pro
   if (agent === "requirements" && (await gateApproved(db, issueId, "prd_signoff"))) {
     return "The PRD is signed off, so the agent will not redraft it. Withdraw the sign-off first.";
   }
+  if (agent === "build" && !(await gateApproved(db, issueId, "approve_design"))) {
+    return "Approve the design first: the build agent builds from an approved design.";
+  }
   if (agent === "design") {
     if (!(await gateApproved(db, issueId, "prd_signoff"))) {
       return "Sign off the PRD first: the design agent starts from a signed-off PRD.";

@@ -1,5 +1,6 @@
-// Agent runs on an issue (issue #24). Blue marks an agent at work, always with words. A person can
-// start the smoke agent to check that the runner works; later agents start from their stages.
+// Agent runs on an issue (issues #24 and #29). Blue marks an agent at work, always with words. A
+// person starts the build agent here once the design is approved, and can start the smoke agent to
+// check that the runner works. The requirements and design agents start from the PRD and TRD tabs.
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError, type AgentRun, type AgentRunner } from "../api.ts";
 
@@ -21,11 +22,20 @@ function seconds(run: AgentRun) {
   return Math.round((Date.parse(run.finishedAt) - Date.parse(run.requestedAt)) / 1000);
 }
 
-export default function AgentsPanel({ issueKey }: { issueKey: string }) {
+export default function AgentsPanel({ issueKey, refresh }: { issueKey: string; refresh?: unknown }) {
   const [runner, setRunner] = useState<AgentRunner | null>(null);
   const [runs, setRuns] = useState<AgentRun[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [designApproved, setDesignApproved] = useState<boolean | null>(null);
+  useEffect(() => {
+    api
+      .gates(issueKey)
+      .then(({ gates }) =>
+        setDesignApproved(gates.find((g) => g.gate === "approve_design")?.state === "approved"),
+      )
+      .catch(() => setDesignApproved(null));
+  }, [issueKey, refresh]);
 
   const load = useCallback(async () => {
     try {
@@ -48,15 +58,15 @@ export default function AgentsPanel({ issueKey }: { issueKey: string }) {
     return () => clearInterval(timer);
   }, [active, runner?.state, load]);
 
-  const check = async () => {
-    setBusy(true);
+  const start = async (agent: string) => {
+    setBusy(agent);
     setError(null);
     try {
-      await api.startAgent(issueKey, "smoke");
+      await api.startAgent(issueKey, agent);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Starting the agent failed.");
     } finally {
-      setBusy(false);
+      setBusy(null);
       await load();
     }
   };
@@ -70,12 +80,26 @@ export default function AgentsPanel({ issueKey }: { issueKey: string }) {
         <button
           type="button"
           className="button agent"
-          onClick={() => void check()}
-          disabled={busy || active || runner?.state !== "ready"}
+          onClick={() => void start("build")}
+          disabled={busy !== null || active || runner?.state !== "ready" || designApproved !== true}
         >
-          {busy ? "Starting…" : "Check the agent runner"}
+          {busy === "build" ? "Starting…" : "Build with the agent"}
+        </button>
+        <button
+          type="button"
+          className="button"
+          onClick={() => void start("smoke")}
+          disabled={busy !== null || active || runner?.state !== "ready"}
+        >
+          {busy === "smoke" ? "Starting…" : "Check the agent runner"}
         </button>
       </div>
+      {designApproved === false && (
+        <p className="muted small">
+          The build agent writes the pipeline SQL from the TRD's model layouts, commits it to the issue's
+          branch and builds it in the issue's dev schema, once the design is approved.
+        </p>
+      )}
       {runner?.state === "starting" && <p className="muted">The agent runner is starting.</p>}
       {runner?.state === "unavailable" && (
         <p role="alert" className="error">
