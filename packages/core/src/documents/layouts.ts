@@ -91,3 +91,73 @@ export function checkLayouts(trd: Trd, prdRequirements?: readonly Criterion[]): 
   }
   return problems;
 }
+
+/** A model's place in Proposed changes: the YAML as written, and the layout when it is valid. */
+export interface LayoutEntry {
+  yaml: string;
+  layout: ModelLayout | null;
+  problems: string[];
+}
+
+const MODEL_HEADING = /^#{3,6}\s+Model\s+`?[a-z0-9_]+`?\s*$/;
+
+/**
+ * Split "Proposed changes" into its prose and its layouts, so the TRD screen can show the prose as
+ * text and each layout as a form. Each layout block and the "### Model `name`" heading just above
+ * it are taken out of the prose; joinChanges puts them back. An invalid block keeps its YAML.
+ */
+export function splitChanges(changes: string): { prose: string; layouts: LayoutEntry[] } {
+  const lines = changes.replace(/\r\n?/g, "\n").split("\n");
+  const kept: string[] = [];
+  const layouts: LayoutEntry[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const open = OPEN.exec(lines[i]!);
+    if (!open) {
+      kept.push(lines[i]!);
+      continue;
+    }
+    const fence = open[1]!;
+    let end = i + 1;
+    while (end < lines.length && !lines[end]!.trim().startsWith(fence[0]!.repeat(fence.length))) end++;
+    const yaml = lines.slice(i + 1, end).join("\n");
+    // Drop the heading that introduces the model, and the blank lines between them.
+    while (kept.length > 0 && kept.at(-1)!.trim() === "") kept.pop();
+    if (kept.length > 0 && MODEL_HEADING.test(kept.at(-1)!.trim())) kept.pop();
+    const [block] = layoutBlocks(["```" + LAYOUT_INFO, yaml, "```"].join("\n"));
+    layouts.push({ yaml, layout: block?.layout ?? null, problems: block?.problems ?? [] });
+    i = end;
+  }
+  return {
+    prose: kept
+      .join("\n")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim(),
+    layouts,
+  };
+}
+
+/** Proposed changes from prose and layouts: each layout under its own heading, as the design agent writes it. */
+export function joinChanges(prose: string, layouts: LayoutEntry[]): string {
+  return [
+    prose.trim(),
+    ...layouts.map((e) => {
+      const name = e.layout?.name ?? /^name:\s*([a-z0-9_]+)/m.exec(e.yaml)?.[1] ?? "unnamed";
+      return `### Model \`${name}\`\n\n${"```" + LAYOUT_INFO}\n${e.yaml.trimEnd()}\n\`\`\``;
+    }),
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+}
+
+/** Read YAML a person typed into a layout entry. Never throws. */
+export function layoutEntry(yaml: string): LayoutEntry {
+  const [block] = layoutBlocks(["```" + LAYOUT_INFO, yaml, "```"].join("\n"));
+  return { yaml, layout: block?.layout ?? null, problems: block?.problems ?? ["is empty"] };
+}
+
+/** An entry from a layout the form produced. */
+export const entryFor = (layout: ModelLayout): LayoutEntry => ({
+  yaml: stringify(layout, { lineWidth: 0 }).trimEnd(),
+  layout,
+  problems: [],
+});
