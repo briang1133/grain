@@ -16,7 +16,7 @@ import {
 import { issueBranch } from "@grain/core/issues";
 import { agentAuthor, gateApproved, saveDraft } from "@grain/db";
 import { parseModel } from "@grain/engine-lakeflow";
-import { currentDocument, tableFacts } from "./shared.ts";
+import { compileLayoutTests, currentDocument, tableFacts } from "./shared.ts";
 import type { AgentCode, AgentContext } from "./types.ts";
 
 const MAX_MODELS = 40;
@@ -89,6 +89,9 @@ export const designAgent: AgentCode = async (ctx) => {
       await progress(`The model's reply could not be used: ${read.error}`, { model: reply.model, attempt });
       continue;
     }
+    // Tests that do not compile are problems like any other (decision 52).
+    const compiled = await compileLayoutTests(ctx, read.draft.layouts);
+    read.draft.problems.push(...compiled);
     const { problems } = read.draft;
     await progress(
       problems.length === 0

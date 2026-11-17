@@ -3,7 +3,13 @@ import { join } from "node:path";
 import { parse } from "yaml";
 import { describe, expect, it } from "vitest";
 import { coverage } from "./coverage.ts";
-import { draftTrdPrompt, readTrdDraft, tidyLayout, type TrdDraftInput } from "./draft-trd.ts";
+import {
+  compileTestStatement,
+  draftTrdPrompt,
+  readTrdDraft,
+  tidyLayout,
+  type TrdDraftInput,
+} from "./draft-trd.ts";
 import { checkLayouts, layoutBlock, layoutBlocks } from "./layouts.ts";
 import { parsePrd } from "./prd.ts";
 import { checkTrd, emptyTrd, parseTrd, renderTrd } from "./trd.ts";
@@ -139,6 +145,26 @@ describe("reading the design agent's reply", () => {
       ok: false,
       error: expect.stringContaining("models"),
     });
+  });
+});
+
+describe("compiling a layout's test", () => {
+  it("stands an empty, typed model in for the real one and asks for no rows", () => {
+    const read = readTrdDraft(reply(), input());
+    if (!read.ok) throw new Error(read.error);
+    const l = read.draft.layouts[0]!;
+    const sql = compileTestStatement(
+      l,
+      "SELECT * FROM mart_payer_adjudication_monthly WHERE p90_days_to_adjudication < 0;",
+    );
+    expect(sql.split("\n")[0]).toMatch(
+      /^WITH mart_payer_adjudication_monthly AS \(SELECT CAST\(NULL AS STRING\) AS payer_organization_id, .*CAST\(NULL AS DECIMAL\(18,2\)\) AS paid_amount WHERE false\)$/,
+    );
+    expect(sql.split("\n").slice(1)).toEqual([
+      "SELECT * FROM (",
+      "SELECT * FROM mart_payer_adjudication_monthly WHERE p90_days_to_adjudication < 0",
+      ") AS grain_check LIMIT 0",
+    ]);
   });
 });
 

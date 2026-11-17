@@ -277,3 +277,15 @@ export function readTrdDraft(
     },
   };
 }
+
+/**
+ * A statement that compiles a layout's test without running it (decision 52): the model is an
+ * empty stand-in with the layout's typed columns, and LIMIT 0 asks for no rows. The warehouse
+ * reports unknown columns, unknown tables and bad syntax as it would at test time. Names and types
+ * come from a validated layout; the test's SQL is the agent's, and is only ever compiled.
+ */
+export function compileTestStatement(layout: ModelLayout, sql: string): string {
+  const columns = layout.columns.map((c) => `CAST(NULL AS ${c.type}) AS ${c.name}`).join(", ");
+  const body = sql.trim().replace(/;\s*$/, "");
+  return `WITH ${layout.name} AS (SELECT ${columns} WHERE false)\nSELECT * FROM (\n${body}\n) AS grain_check LIMIT 0`;
+}
