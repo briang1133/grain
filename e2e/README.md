@@ -106,3 +106,21 @@ npm run e2e:requirements
 
 The model writes different words each time, so the checks look at structure and names, not wording. The report and screenshots go to `e2e/results/requirements-<time>/`.
 
+## Design agent (issue #27)
+
+`src/design.ts` checks the design agent on the workspace. It creates one issue titled `E2E design <time>`. Through the app's API it saves the M2 sample PRD (`examples/sample-issue/prd.md`), commits it and signs it off. It then presses **Draft with the agent** on the TRD tab. It passes when:
+
+- the agent drafts the TRD as a draft of its own, with valid model layouts;
+- the TRD's acceptance criteria are the PRD's;
+- every source in the layouts is a real table in `workspace.dental_claims` or another layout's model;
+- every requirement is covered, and no error stops design approval;
+- the page had no errors.
+
+**It writes to the analytics repo:** committing the PRD creates the branch `grain/gr-<n>` with `specs/GR-<n>/prd.md`, as the M1 check does. The TRD stays a draft in Grain. Before the first run, `.grain/agents/design.md` must be merged into the analytics repo.
+
+```bash
+npm run e2e:design
+```
+
+The report, the TRD the agent drafted and a screenshot go to `e2e/results/design-<time>/`.
+

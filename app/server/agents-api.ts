@@ -30,6 +30,22 @@ export interface AgentApiDeps {
 /** What a person sees about the runner; the job id is the workspace's business. */
 const publicRunner = (r: RunnerState) => (r.state === "ready" ? { state: "ready" as const } : r);
 
+/** Why an agent cannot start on an issue now, or null when it can. */
+async function preconditions(db: SqlClient, agent: string, issueId: number): Promise<string | null> {
+  if (agent === "requirements" && (await gateApproved(db, issueId, "prd_signoff"))) {
+    return "The PRD is signed off, so the agent will not redraft it. Withdraw the sign-off first.";
+  }
+  if (agent === "design") {
+    if (!(await gateApproved(db, issueId, "prd_signoff"))) {
+      return "Sign off the PRD first: the design agent starts from a signed-off PRD.";
+    }
+    if (await gateApproved(db, issueId, "approve_design")) {
+      return "The design is approved, so the agent will not redraft it. Clear the design approval first.";
+    }
+  }
+  return null;
+}
+
 export function registerAgentRoutes(app: Application, deps: AgentApiDeps): void {
   const route =
     (handler: (req: Request, res: Response, user: string, issueId: number) => Promise<void>) =>
@@ -88,10 +104,9 @@ export function registerAgentRoutes(app: Application, deps: AgentApiDeps): void 
         return;
       }
       // Checks an agent would fail on anyway, made before a job starts so the answer is immediate.
-      if (agent === "requirements" && (await gateApproved(deps.db, issueId, "prd_signoff"))) {
-        res.status(409).json({
-          error: "The PRD is signed off, so the agent will not redraft it. Withdraw the sign-off first.",
-        });
+      const refusal = await preconditions(deps.db, agent, issueId);
+      if (refusal) {
+        res.status(409).json({ error: refusal });
         return;
       }
       // One agent at a time on an issue, so the board shows one thing happening.
