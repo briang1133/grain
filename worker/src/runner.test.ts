@@ -1,3 +1,5 @@
+import { createEngineRegistry } from "@grain/core";
+import { lakeflowEngine } from "@grain/engine-lakeflow";
 import { PGlite } from "@electric-sql/pglite";
 import { createIssue, getRun, MIGRATIONS, requestRun, runMigrations, type SqlClient } from "@grain/db";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -72,9 +74,14 @@ const deps = (): RunnerDeps => ({
   repo,
   workspace,
   model: null,
-  specs: { readFile: async () => null, listFiles: async () => [] },
+  specs: {
+    readFile: async () => null,
+    listFiles: async () => [],
+    ensureBranch: async () => ({ created: false as const }),
+    writeFile: async () => ({ state: "conflict" as const }),
+  },
   agents: new Map([["smoke", smokeAgent]]),
-  knownEngines: ["lakeflow"],
+  engines: createEngineRegistry([lakeflowEngine]),
 });
 
 beforeEach(async () => {

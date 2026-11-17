@@ -1,3 +1,5 @@
+import { createEngineRegistry } from "@grain/core";
+import { lakeflowEngine } from "@grain/engine-lakeflow";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
@@ -84,11 +86,13 @@ const deps = (over: Partial<RunnerDeps> = {}): RunnerDeps => ({
   workspace,
   model,
   specs: {
+    ensureBranch: async () => ({ created: false as const }),
+    writeFile: async () => ({ state: "conflict" as const }),
     readFile: async (p) => (repoFiles[p] === undefined ? null : { content: repoFiles[p]!, sha: `sha-${p}` }),
     listFiles: async (dir) => Object.keys(repoFiles).filter((p) => p.startsWith(`${dir}/`)),
   },
   agents: new Map([["design", designAgent]]),
-  knownEngines: ["lakeflow"],
+  engines: createEngineRegistry([lakeflowEngine]),
   ...over,
 });
 

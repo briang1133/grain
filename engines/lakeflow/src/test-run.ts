@@ -11,12 +11,14 @@ import { parseTests } from "./tests-file.ts";
 interface Statement {
   statement_id: string;
   status: { state: string; error?: { error_code?: string; message?: string } };
-  manifest?: { schema?: { columns?: { name: string }[] } };
+  manifest?: { schema?: { columns?: { name: string; type_text?: string }[] } };
   result?: { data_array?: (string | null)[][] };
 }
 
 export interface StatementResult {
   columns: string[];
+  /** Each column's SQL type as the warehouse reports it, such as `bigint` or `decimal(18,2)`. */
+  types: string[];
   rows: (string | null)[][];
 }
 
@@ -72,6 +74,7 @@ export async function runStatement(
   }
   return {
     columns: (s.manifest?.schema?.columns ?? []).map((c) => c.name),
+    types: (s.manifest?.schema?.columns ?? []).map((c) => c.type_text ?? ""),
     rows: s.result?.data_array ?? [],
   };
 }

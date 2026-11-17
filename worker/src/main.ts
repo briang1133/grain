@@ -32,7 +32,7 @@ try {
       model: env.modelEndpoint ? workerModel(workspace, env.modelEndpoint) : null,
       specs: githubSpecRepo(tokens, env.github.repo),
       agents: AGENTS,
-      knownEngines: createEngineRegistry([lakeflowEngine]).ids(),
+      engines: createEngineRegistry([lakeflowEngine]),
     },
     args.runId,
   );
