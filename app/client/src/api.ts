@@ -115,6 +115,45 @@ export type TestsView =
       coverage: TestCoverage;
     };
 
+/** One model's comparison with main's version (issue #31, decision 56); mirrors DiffResult in core. */
+export interface DiffResultView {
+  asset: { kind: string; name: string; path: string };
+  status: "compared" | "new" | "duplicate_keys" | "failed";
+  keys: string[];
+  baseRows: number | null;
+  issueRows: number | null;
+  added: number;
+  removed: number;
+  changed: number;
+  unchanged: number;
+  duplicateKeys: { base: number; issue: number };
+  columns: {
+    name: string;
+    changed: number | null;
+    baseTotal: number | null;
+    issueTotal: number | null;
+    on: "both" | "base" | "issue";
+  }[];
+  periodColumn: string | null;
+  periods: { period: string; totals: { column: string; base: number | null; issue: number | null }[] }[];
+  examples: { added: string[]; removed: string[]; changed: string[]; duplicate: string[] };
+  detail?: string;
+  /** The comparison in one plain sentence. */
+  summary: string;
+}
+
+/** The newest data diff, and why a new one cannot start (null when it can). */
+export interface DiffView {
+  blocked: string | null;
+  run: {
+    agentRunId: number;
+    baseTarget: string;
+    target: string;
+    at: string;
+    results: DiffResultView[];
+  } | null;
+}
+
 export interface Epic {
   id: number;
   title: string;
@@ -282,6 +321,7 @@ export const api = {
     getJson<{ runner: AgentRunner; runs: AgentRun[] }>(`/api/issues/${encodeURIComponent(key)}/agents`),
   startAgent: (key: string, agent: string) =>
     send<AgentRun>("POST", `/api/issues/${encodeURIComponent(key)}/agents/${agent}/runs`),
+  diff: (key: string) => getJson<DiffView>(`/api/issues/${encodeURIComponent(key)}/diff`),
   tests: (key: string) => getJson<TestsView>(`/api/issues/${encodeURIComponent(key)}/tests`),
   questions: async (key: string) =>
     (await getJson<{ questions: AgentQuestion[] }>(`/api/issues/${encodeURIComponent(key)}/questions`))

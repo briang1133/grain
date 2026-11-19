@@ -1154,3 +1154,65 @@ ul.plain li {
   margin: 2px 0 0 15px;
   overflow-wrap: anywhere;
 }
+
+.diff-panel {
+  margin-bottom: 16px;
+}
+
+.diff-models {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.diff-model {
+  padding: 12px 0;
+  border-top: 1px solid var(--line-soft);
+}
+
+.diff-model p {
+  overflow-wrap: anywhere;
+}
+
+.diff-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 8px;
+  margin: 8px 0 12px;
+}
+
+.diff-tile {
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--card);
+}
+
+.diff-tile-value {
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+.diff-table {
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.diff-table th,
+.diff-table td {
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--line-soft);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.diff-table th:first-child,
+.diff-table td:first-child {
+  text-align: left;
+}
+
+.diff-subhead {
+  margin: 14px 0 6px;
+  font-size: 13px;
+}
