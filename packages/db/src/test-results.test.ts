@@ -1,11 +1,12 @@
 import { PGlite } from "@electric-sql/pglite";
 import type { AssetRef, TestResult } from "@grain/core";
 import { beforeEach, describe, expect, it } from "vitest";
-import { latestRun, requestRun } from "./agent-runs.ts";
+import { latestRun, requestRun, runFinished, runStarted } from "./agent-runs.ts";
+import { approveGate } from "./gates.ts";
 import { createIssue } from "./issues.ts";
 import { MIGRATIONS } from "./migrations/index.ts";
 import { runMigrations, type SqlClient } from "./runner.ts";
-import { latestTestRun, recordTestResults } from "./test-results.ts";
+import { latestTestRun, recordTestResults, testsGateRefusal } from "./test-results.ts";
 
 const ANA = "ana@example.com";
 let db: PGlite;
@@ -128,5 +129,48 @@ describe("test results", () => {
     const second = await requestRun(client, { issueId, agent: "build", requestedBy: ANA });
     await requestRun(client, { issueId, agent: "test", requestedBy: ANA });
     expect((await latestRun(client, issueId, "build"))?.id).toBe(second.id);
+  });
+
+  it("lets the data diff start only once the latest test run passed and covered every signed-off requirement", async () => {
+    expect(await testsGateRefusal(client, issueId)).toBe(
+      "Run the tests first: the data diff runs once the tests pass.",
+    );
+    await approveGate(client, issueId, "prd_signoff", ANA, "", {
+      requirements: [
+        { id: "R1", text: "Keys", acceptance: "" },
+        { id: "R2", text: "Counts", acceptance: "" },
+      ],
+    });
+    const finished = async (results: TestResult[] | null, ok = true) => {
+      const run = await requestRun(client, { issueId, agent: "test", requestedBy: ANA });
+      await runStarted(client, run.id, "test");
+      if (results)
+        await recordTestResults(client, {
+          agentRunId: run.id,
+          issueId,
+          agent: "test",
+          target: "w.s",
+          results,
+          outcome: {},
+        });
+      await runFinished(
+        client,
+        run.id,
+        "test",
+        ok ? { ok: true, summary: "Done" } : { ok: false, error: "No" },
+      );
+    };
+    await finished(null, false);
+    expect(await testsGateRefusal(client, issueId)).toBe(
+      "The latest test run failed. Run the tests again first.",
+    );
+    await finished([RESULTS[0]!, RESULTS[1]!]);
+    expect(await testsGateRefusal(client, issueId)).toBe(
+      "The latest test run did not pass: 1 of 2 tests passed. Fix the tests first; the data diff runs once they pass.",
+    );
+    await finished([RESULTS[0]!]);
+    expect(await testsGateRefusal(client, issueId)).toContain("1 of 1 tests passed, and R2 has no test.");
+    await finished([RESULTS[0]!, { ...RESULTS[1]!, passed: true }]);
+    expect(await testsGateRefusal(client, issueId)).toBeNull();
   });
 });

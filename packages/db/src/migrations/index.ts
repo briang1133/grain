@@ -9,6 +9,7 @@ import { migration0007 } from "./0007_gate_snapshot.ts";
 import { migration0008 } from "./0008_agent_run.ts";
 import { migration0009 } from "./0009_agent_question.ts";
 import { migration0010 } from "./0010_test_result.ts";
+import { migration0011 } from "./0011_data_diff.ts";
 
 /** Every migration, in order. Append new ones; never edit or reorder applied ones. */
 export const MIGRATIONS: Migration[] = [
@@ -22,4 +23,5 @@ export const MIGRATIONS: Migration[] = [
   migration0008,
   migration0009,
   migration0010,
+  migration0011,
 ];

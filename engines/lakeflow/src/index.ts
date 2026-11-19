@@ -3,6 +3,7 @@
 import type { Engine } from "@grain/core";
 import { buildModels } from "./build.ts";
 import { describeModel } from "./describe.ts";
+import { diffModels } from "./diff.ts";
 import { deployResources } from "./resources.ts";
 import { scaffoldModel } from "./scaffold.ts";
 import { testModels } from "./test-run.ts";
@@ -14,12 +15,14 @@ export { PIPELINE_KEY, resourcesPath } from "./resources.ts";
 
 export { devPipelineName, pipelineSpec } from "./build.ts";
 export { runStatement, warehouseId } from "./test-run.ts";
+export { FLOAT_TOLERANCE } from "./diff.ts";
 
 export const lakeflowEngine: Engine = {
   id: "lakeflow",
   scaffold: async (ctx, layout) => scaffoldModel(layout, ctx.paths, "the model layout in the issue's TRD"),
   build: buildModels,
   test: testModels,
+  diff: diffModels,
   describe: describeModel,
   deployResources,
 };
