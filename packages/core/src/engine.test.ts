@@ -6,6 +6,7 @@ const fakeEngine = (id: string): Engine => ({
   scaffold: async () => [],
   build: async () => [],
   test: async () => [],
+  diff: async () => [],
   describe: async (_ctx, asset) => ({
     asset,
     description: "",

@@ -6,6 +6,7 @@ import { issueBranch } from "@grain/core/issues";
 import { getDraft, type DocType } from "@grain/db";
 import { runStatement, warehouseId } from "@grain/engine-lakeflow";
 import { addColumnValues, namedTables } from "./tables.ts";
+import { WorkspaceError } from "../workspace.ts";
 import type { AgentContext } from "./types.ts";
 
 export const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -127,4 +128,22 @@ export async function compileLayoutTests(
     }
   }
   return problems;
+}
+
+/** Create a dev schema unless it exists. Only ever called for a per-issue dev schema. */
+export async function ensureDevSchema(
+  workspace: AgentContext["workspace"],
+  target: { catalog: string; schema: string },
+  comment: string,
+): Promise<void> {
+  try {
+    await workspace.call("POST", "/api/2.1/unity-catalog/schemas", {
+      catalog_name: target.catalog,
+      name: target.schema,
+      comment,
+    });
+  } catch (err) {
+    if (!(err instanceof WorkspaceError && (err.status === 409 || err.code === "SCHEMA_ALREADY_EXISTS")))
+      throw err;
+  }
 }

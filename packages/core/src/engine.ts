@@ -46,6 +46,55 @@ export interface TestResult {
   detail?: string;
 }
 
+/** A model to compare (decision 56): its keys and the columns its layout declares. */
+export interface DiffModel {
+  asset: AssetRef;
+  keys: string[];
+  columns: { name: string; type: string }[];
+}
+
+/** One column of a compared model. Totals are only for numeric columns; null on a side that lacks it. */
+export interface ColumnDiff {
+  name: string;
+  /** Matched rows whose value differs. Null when the column is not on both sides. */
+  changed: number | null;
+  baseTotal: number | null;
+  issueTotal: number | null;
+  /** Whether the column is on main's version, the issue's, or both. */
+  on: "both" | "base" | "issue";
+}
+
+/** Numeric totals for one period, when a key column is a date. */
+export interface PeriodTotals {
+  period: string;
+  totals: { column: string; base: number | null; issue: number | null }[];
+}
+
+/**
+ * How the issue's version of a model differs from main's, built at the same time (decision 56).
+ * `compared`: rows matched by key. `new`: main has no such model. `duplicate_keys`: a key repeats on
+ * a side, so rows were not matched and only totals are given. `failed`: the comparison could not run.
+ */
+export interface DiffResult {
+  asset: AssetRef;
+  status: "compared" | "new" | "duplicate_keys" | "failed";
+  keys: string[];
+  baseRows: number | null;
+  issueRows: number | null;
+  added: number;
+  removed: number;
+  changed: number;
+  unchanged: number;
+  duplicateKeys: { base: number; issue: number };
+  columns: ColumnDiff[];
+  /** The date key the totals are broken down by, if any. */
+  periodColumn: string | null;
+  periods: PeriodTotals[];
+  /** Up to five keys of each kind, as `key=value, key=value`. */
+  examples: { added: string[]; removed: string[]; changed: string[]; duplicate: string[] };
+  detail?: string;
+}
+
 export interface ColumnDescription {
   name: string;
   type: string;
@@ -105,6 +154,16 @@ export interface Engine {
   build(ctx: EngineContext, target: DevTarget, assets: AssetRef[]): Promise<BuildResult[]>;
   /** Run the assets' tests in a schema; every result names its requirement. */
   test(ctx: EngineContext, target: SchemaTarget, assets: AssetRef[]): Promise<TestResult[]>;
+  /**
+   * Compare each model in `issue` with the same model in `base`, by its keys, in the warehouse
+   * (decision 56). Never changes either schema.
+   */
+  diff(
+    ctx: EngineContext,
+    base: SchemaTarget,
+    issue: SchemaTarget,
+    models: DiffModel[],
+  ): Promise<DiffResult[]>;
   /** Columns, keys, upstream and downstream assets, from the repo's files. */
   describe(ctx: EngineContext, asset: AssetRef): Promise<AssetDescription>;
   /** Bundle resource definitions that deploy the assets to prod. */

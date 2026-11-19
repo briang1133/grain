@@ -11,6 +11,7 @@ import {
   lastPrdSignOff,
   latestRun,
   latestTestRun,
+  testsGateRefusal,
   listQuestions,
   listRuns,
   type SqlClient,
@@ -51,6 +52,12 @@ async function preconditions(db: SqlClient, agent: string, issueId: number): Pro
         ? "The latest build did not succeed. Build with the agent first; the test agent tests a successful build."
         : "Nothing has been built for this issue yet. Build with the agent first.";
     }
+  }
+  if (agent === "data-diff") {
+    if (!(await gateApproved(db, issueId, "approve_design"))) {
+      return "Approve the design first: the data diff compares what was built from an approved design.";
+    }
+    return testsGateRefusal(db, issueId);
   }
   if (agent === "design") {
     if (!(await gateApproved(db, issueId, "prd_signoff"))) {

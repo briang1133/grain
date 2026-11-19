@@ -66,10 +66,11 @@ One interface, one implementation in the MVP (Lakeflow pipelines). dbt and Snowf
 | `scaffold(ctx, layout)` | Turn a TRD model layout into source files: the model and its tests |
 | `build(ctx, target, assets)` | Build changed assets into the issue's dev schema |
 | `test(ctx, target, assets)` | Run the assets' tests in a schema; every result names its requirement ID |
+| `diff(ctx, base, issue, models)` | Compare each model in the issue's schema with main's version, built at the same time, by its keys; counts, changed columns, totals by period and example keys, all computed in the warehouse (decision 56) |
 | `describe(ctx, asset)` | Columns, keys, upstream and downstream assets, from the repo's files |
 | `deployResources(ctx, prod, assets)` | Bundle resource definitions that deploy the assets to prod |
 
-Each operation gets a context with the repo paths from `.grain/grain.yml` and read access to the analytics repo (on the issue's branch when there is one); build and test also get what they need to reach the platform. An engine reaches nothing it is not given. The model layout (`packages/core/src/models/layout.ts`) is engine-neutral: name, description, layer, materialization, grain, schedule, owner, sensitivity, tags, sources, primary key, columns with types and tests, and model-level tests. Every test names a requirement ID.
+Each operation gets a context with the repo paths from `.grain/grain.yml` and read access to the analytics repo (on the issue's branch when there is one); build, test and diff also get what they need to reach the platform. An engine reaches nothing it is not given. The model layout (`packages/core/src/models/layout.ts`) is engine-neutral: name, description, layer, materialization, grain, schedule, owner, sensitivity, tags, sources, primary key, columns with types and tests, and model-level tests. Every test names a requirement ID.
 
 For the Lakeflow engine, a model is `<pipelines>/<name>.sql` and its tests are `<model_tests>/<name>.sql`: one query per test that returns the rows that break it, headed by its name, requirement and what it checks. In prod, one serverless pipeline, `grain_models`, lists every model Grain builds (decision 46).
 
@@ -98,6 +99,7 @@ Proposed starting point, to be refined in M1.
 | `agent_run` | issue id, agent, status (requested, queued, running, succeeded, failed, cancelled), job run id, who asked, started, finished, latest progress, error, heartbeat |
 | `event` | agent run id or user id, time, type, payload: progress and audit log |
 | `gate` | issue id, gate type, decision (approved or cleared), decided by, reason, what was approved (snapshot), time; append-only, newest row wins |
+| `data_diff` | agent run id, issue id, baseline and issue schemas, asset, status (compared, new, duplicate keys, failed), the engine's whole result; one row per model per data diff run (decision 56) |
 | `test_result` | agent run id, issue id, schema tested, asset, test name, requirement id, passed, failing rows, detail; one row per test per test agent run (decision 54) |
 
 Git is the source of truth for committed documents. Lakebase holds drafts, state and history.

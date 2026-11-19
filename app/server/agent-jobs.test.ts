@@ -386,6 +386,38 @@ describe("agent runs API", () => {
     expect((await call("GET", "/api/issues/GR-1/tests", null)).status).toBe(401);
   });
 
+  it("starts the data diff only once the design is approved and the latest tests passed", async () => {
+    expect((await call("POST", "/api/issues/GR-1/agents/data-diff/runs")).body.error).toBe(
+      "Approve the design first: the data diff compares what was built from an approved design.",
+    );
+    await approveGate(client, issueId, "approve_design", ANA, "", {});
+    await approveGate(client, issueId, "prd_signoff", ANA, "", {
+      requirements: [{ id: "R1", text: "Keys", acceptance: "" }],
+    });
+    expect((await call("POST", "/api/issues/GR-1/agents/data-diff/runs")).body.error).toBe(
+      "Run the tests first: the data diff runs once the tests pass.",
+    );
+    const run = await requestRun(client, { issueId, agent: "test", requestedBy: ANA });
+    await runStarted(client, run.id, "test");
+    await recordTestResults(client, {
+      agentRunId: run.id,
+      issueId,
+      agent: "test",
+      target: "workspace.grain_dev_gr_1",
+      results: [
+        {
+          name: "pk",
+          asset: { kind: "model", name: "mart_x", path: "pipelines/mart_x.sql" },
+          requirementId: "R1",
+          passed: true,
+        },
+      ],
+      outcome: {},
+    });
+    await runFinished(client, run.id, "test", { ok: true, summary: "All passed" });
+    expect((await call("POST", "/api/issues/GR-1/agents/data-diff/runs")).status).toBe(202);
+  });
+
   it("lists an agent's questions and takes answers from the signed-in person until a run settles them", async () => {
     const run = await requestRun(client, { issueId, agent: "requirements", requestedBy: ANA });
     const [q] = await askQuestions(client, run, ["Median or average?"]);
