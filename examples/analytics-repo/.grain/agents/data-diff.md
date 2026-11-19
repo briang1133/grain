@@ -7,11 +7,11 @@ The tests gate turns green on an issue in Verify.
 
 ## Input
 - The changed models and their keys, from the TRD model layouts
-- The prod table names and the per-issue dev schema
+- The per-issue dev schema, and a baseline schema built from `main` at the same time
 - Named metrics that read the changed models
 
 ## Action
-Compare prod with dev by key for each changed model: rows added, removed and changed, and key uniqueness. Re-total each affected metric in both and report the difference by period.
+Compare the baseline with the issue's build by key for each changed model: rows added, removed and changed, and key uniqueness. Re-total each affected metric in both and report the difference by period.
 
 ## Output
 A diff summary and a plain-language note, written to the evidence pack.
