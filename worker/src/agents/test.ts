@@ -1,0 +1,96 @@
+// The test agent (issue #30): runs each model's tests in the issue's dev schema with the engine and
+// checks the results against the signed-off PRD: every test names one of its requirements, and every
+// requirement has at least one test (M2 criterion 3). It uses no language model. It tests the files on
+// the issue's branch as they stand, against what the latest build put in the dev schema.
+//
+// A failing test is the agent's finding, not its failure: the run succeeds and its summary leads
+// with what failed. The run fails only when the agent cannot test at all.
+import type { AssetRef, EngineContext } from "@grain/core";
+import { describeCoverage, devSchemaFor, testCoverage } from "@grain/core";
+import { layoutBlocks, parseTrd } from "@grain/core/documents";
+import { issueBranch } from "@grain/core/issues";
+import { gateApproved, lastPrdSignOff, latestRun, recordTestResults } from "@grain/db";
+import { currentDocument } from "./shared.ts";
+import type { AgentCode } from "./types.ts";
+
+export const testAgent: AgentCode = async (ctx) => {
+  const { issue, config, db, progress, definition, workspace } = ctx;
+  await progress(`Loaded the ${definition.name} agent's definition from the analytics repo`);
+  if (!(await gateApproved(db, issue.id, "approve_design"))) {
+    throw new Error(
+      "The design is not approved. The test agent tests what was built from an approved design.",
+    );
+  }
+  const build = await latestRun(db, issue.id, "build");
+  if (build?.status !== "succeeded") {
+    throw new Error(
+      build
+        ? `The latest build ${build.status === "failed" ? "failed" : `is ${build.status}`}. Build with the agent first; the test agent tests a successful build.`
+        : "Nothing has been built for this issue yet. Build with the agent first.",
+    );
+  }
+  const signOff = await lastPrdSignOff(db, issue.id);
+  if (!signOff || signOff.requirements.length === 0) {
+    throw new Error("The PRD has no signed-off requirements to test against.");
+  }
+
+  const trdDoc = await currentDocument(ctx, "trd");
+  const blocks = layoutBlocks(parseTrd(trdDoc.markdown).trd.changes);
+  if (blocks.length === 0) throw new Error("The approved TRD has no model layouts to test.");
+  const broken = blocks.filter((b) => !b.layout);
+  if (broken.length > 0) {
+    throw new Error(
+      `Model layout ${broken.map((b) => b.index).join(", ")} in the TRD is not valid: ${broken[0]!.problems.join(" ")}`,
+    );
+  }
+  const layouts = blocks.map((b) => b.layout!);
+
+  const branch = issue.branch ?? issueBranch(issue.key);
+  const paths = {
+    pipelines: config.paths.pipelines,
+    modelTests: config.paths.model_tests,
+    resources: config.paths.resources,
+  };
+  const engine: EngineContext = {
+    paths,
+    files: {
+      readFile: async (p) => (await ctx.specs.readFile(p, branch))?.content ?? null,
+      listFiles: (dir) => ctx.specs.listFiles(dir, branch),
+    },
+    workspace,
+    warehouse: config.analytical.warehouse,
+    progress: (m) => progress(m),
+  };
+  const dev = devSchemaFor(config.analytical.environments, issue.key);
+  const where = `${dev.catalog}.${dev.schema}`;
+  const assets: AssetRef[] = layouts.map((l) => ({
+    kind: "model",
+    name: l.name,
+    path: `${paths.pipelines}/${l.name}.sql`,
+  }));
+  await progress(
+    `Testing ${assets.map((a) => a.name).join(", ")} in ${where}, from the tests on ${branch}, against requirements ${signOff.requirements.map((r) => r.id).join(", ")}`,
+  );
+
+  const results = await ctx.engine.test(engine, dev, assets);
+  const requirementIds = signOff.requirements.map((r) => r.id);
+  const coverage = testCoverage(requirementIds, results);
+  const summary = describeCoverage(coverage, results, where);
+  await recordTestResults(db, {
+    agentRunId: ctx.run.id,
+    issueId: issue.id,
+    agent: definition.name,
+    target: where,
+    results,
+    outcome: {
+      ok: coverage.ok,
+      passed: coverage.passed,
+      failed: results.filter((r) => !r.passed).map((r) => r.name),
+      requirements: coverage.requirements,
+      uncovered: coverage.uncovered,
+      unmapped: coverage.unmapped,
+    },
+  });
+  await progress(summary, { ok: coverage.ok, requirements: coverage.requirements });
+  return { summary };
+};

@@ -217,6 +217,15 @@ export async function listRuns(client: SqlClient, issueId: number, limit = 20): 
   return rows.map(toRun);
 }
 
+/** The newest run of one agent on an issue, whatever its status, or null when it has never run. */
+export async function latestRun(client: SqlClient, issueId: number, agent: string): Promise<AgentRun | null> {
+  const { rows } = await client.query<RunRow>(
+    "select * from grain.agent_run where issue_id = $1 and agent = $2 order by id desc limit 1",
+    [issueId, agent],
+  );
+  return rows[0] ? toRun(rows[0]) : null;
+}
+
 /** The newest active run of each issue that has one: what the board shows as "agent working". */
 export async function activeRuns(client: SqlClient): Promise<Map<number, AgentRun>> {
   const { rows } = await client.query<RunRow>(

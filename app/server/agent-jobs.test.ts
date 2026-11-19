@@ -5,6 +5,8 @@ import {
   createIssue,
   getRun,
   requestRun,
+  runFinished,
+  runStarted,
   settleQuestions,
   type SqlClient,
 } from "@grain/db";
@@ -321,6 +323,26 @@ describe("agent runs API", () => {
     });
     await approveGate(client, issueId, "approve_design", ANA, "", {});
     expect((await call("POST", "/api/issues/GR-1/agents/build/runs")).status).toBe(202);
+  });
+
+  it("starts the test agent only once the design is approved and the latest build succeeded", async () => {
+    expect((await call("POST", "/api/issues/GR-1/agents/test/runs")).body.error).toBe(
+      "Approve the design first: the test agent tests what was built from an approved design.",
+    );
+    await approveGate(client, issueId, "approve_design", ANA, "", {});
+    expect((await call("POST", "/api/issues/GR-1/agents/test/runs")).body.error).toBe(
+      "Nothing has been built for this issue yet. Build with the agent first.",
+    );
+    const build = await requestRun(client, { issueId, agent: "build", requestedBy: ANA });
+    await runStarted(client, build.id, "build");
+    await runFinished(client, build.id, "build", { ok: false, error: "No" });
+    expect((await call("POST", "/api/issues/GR-1/agents/test/runs")).body.error).toBe(
+      "The latest build did not succeed. Build with the agent first; the test agent tests a successful build.",
+    );
+    const again = await requestRun(client, { issueId, agent: "build", requestedBy: ANA });
+    await runStarted(client, again.id, "build");
+    await runFinished(client, again.id, "build", { ok: true, summary: "Built" });
+    expect((await call("POST", "/api/issues/GR-1/agents/test/runs")).status).toBe(202);
   });
 
   it("lists an agent's questions and takes answers from the signed-in person until a run settles them", async () => {
