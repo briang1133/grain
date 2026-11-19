@@ -1,6 +1,30 @@
 # M2: the test agent on the dev workspace (issue #30)
 
-## First run: the agent worked; it tested a stale build
+## Result: all eight checks passed on the second run
+
+Run by the owner on 19 November 2026 (13:26 UTC) with `GRAIN_E2E_ISSUE=GR-13 npm run e2e:test`, after
+#128 (the refresh, decision 55) and briang1133/dental-synthetic-data-generator#18 were merged.
+
+| Check | Detail |
+|---|---|
+| The agent runs the tests | Done in 84 s, the refresh included: "All 11 tests passed in workspace.grain_dev_gr_13, and every requirement (R1, R2, R3, R4, R5) has at least one." |
+| Every test is recorded, in the issue's dev schema | Run 9: 11 tests in `workspace.grain_dev_gr_13` |
+| Every test names a signed-off requirement, and every requirement has a test | R1 2/2, R2 2/2, R3 4/4, R4 1/1, R5 2/2 passing |
+| Every test passes on the sample mart | 11 of 11, including the two reconciliation tests that failed on the stale build |
+| The Tests panel shows the results by requirement | "11 of 11 passing" |
+| A failing test is the agent's finding: the run succeeds and its summary leads with the failures | Done in 40 s: "1 of 12 tests failed in workspace.grain_dev_gr_13: e2e__breaks_on_purpose." |
+| The failing test is reported with its requirement and the rows that break it | `e2e__breaks_on_purpose` under R1, 2 rows, with examples (`payer_organization_id=ORG-001133, adjudication_month=2026-07-01; ...`) |
+| No errors in the page | None |
+
+The refresh fixed the stale build: after it, the mart reconciled with that day's `fact_claim` to the
+claim and to the cent. A test run took 84 s the first time and 40 s the next, the refresh included each time. The check put the tests file back
+afterwards.
+
+This meets M2 criterion 3 for the sample mart: every test names a requirement ID, and every
+requirement ID has at least one test. The evidence pack task will carry these results into
+`specs/<ISSUE-ID>/evidence.md`.
+
+## First run: the agent worked, but it tested a stale build
 
 Run by the owner on 19 November 2026 (12:51 UTC) with `GRAIN_E2E_ISSUE=GR-13 npm run e2e:test`
 against the deployed app, after #126, #127 and the reference repo's `.grain/agents/test.md`
@@ -62,8 +86,3 @@ the tests file afterwards.
 - **The owner's own identity cannot read `workspace.grain_dev_gr_13`** (no `USE SCHEMA`); only the
   app's identity can. This is the intended split, and it is why the totals above came from
   `fact_claim` and the test results rather than from the mart directly.
-
-## Next
-
-Run `GRAIN_E2E_ISSUE=GR-13 npm run e2e:test` again once the refresh is deployed. Every test should
-then pass, since the mart is refreshed from that day's `fact_claim` before the tests run.
