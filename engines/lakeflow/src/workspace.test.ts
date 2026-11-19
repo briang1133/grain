@@ -224,7 +224,7 @@ describe("test", () => {
     "",
     "-- test: mart_a__reconciles",
     "-- requirement: R4",
-    "-- checks: totals match",
+    "-- checks: totals match.",
     "SELECT expected, actual FROM totals WHERE expected <> actual;",
     "",
     "-- test: mart_a__broken",

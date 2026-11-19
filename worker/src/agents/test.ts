@@ -1,7 +1,11 @@
 // The test agent (issue #30): runs each model's tests in the issue's dev schema with the engine and
 // checks the results against the signed-off PRD: every test names one of its requirements, and every
-// requirement has at least one test (M2 criterion 3). It uses no language model. It tests the files on
-// the issue's branch as they stand, against what the latest build put in the dev schema.
+// requirement has at least one test (M2 criterion 3). It uses no language model.
+//
+// It first reruns the issue's dev pipeline from the branch as it stands (decision 55), so the models
+// it tests match the branch and today's sources. Tests that compare a model with its sources would
+// otherwise fail whenever a source changes after the build: on the dev workspace `fact_claim` is
+// rebuilt every morning. The refresh writes only to the issue's own dev schema.
 //
 // A failing test is the agent's finding, not its failure: the run succeeds and its summary leads
 // with what failed. The run fails only when the agent cannot test at all.
@@ -68,6 +72,16 @@ export const testAgent: AgentCode = async (ctx) => {
     name: l.name,
     path: `${paths.pipelines}/${l.name}.sql`,
   }));
+  await progress(
+    `Refreshing ${assets.map((a) => a.name).join(", ")} in ${where} from ${branch} before testing`,
+  );
+  const refreshed = await ctx.engine.build(engine, { issueKey: issue.key, ...dev }, assets);
+  const stale = refreshed.filter((r) => !r.ok);
+  if (stale.length > 0) {
+    throw new Error(
+      `Refreshing the models before testing failed, so nothing was tested: ${stale.map((r) => `${r.asset.name}: ${r.detail ?? "no reason given"}`).join(" ")} Build with the agent again.`,
+    );
+  }
   await progress(
     `Testing ${assets.map((a) => a.name).join(", ")} in ${where}, from the tests on ${branch}, against requirements ${signOff.requirements.map((r) => r.id).join(", ")}`,
   );

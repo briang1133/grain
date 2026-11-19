@@ -5,7 +5,8 @@
 // `npm run e2e:build` created). It presses "Run the tests" in the issue's Agents panel and checks the
 // results through the app's API and the Tests panel. Then, to prove a failing test is reported, it
 // adds one test that always finds two rows to the tests file on the issue's branch, runs the tests
-// again, and puts the file back as it was. It writes only that file on the issue's branch.
+// again, and puts the file back as it was. It writes only that file on the issue's branch; the agent
+// itself reruns the issue's dev pipeline before each test run (decision 55).
 import { execFile } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -219,19 +220,22 @@ async function main() {
     const second = await runTests(page, key);
     const after = await call<Tests>(page, "GET", `/api/issues/${key}/tests`);
     const failed = (after.run?.results ?? []).filter((r) => !r.passed);
+    const newly = failed.filter((r) => !failing.some((f) => f.name === r.name));
     record(
-      "A failing test is the agent's finding: the run succeeds and its summary leads with it",
-      second?.status === "succeeded" && second.summary.startsWith("1 of ") && second.summary.includes(BROKEN),
+      "A failing test is the agent's finding: the run succeeds and its summary leads with the failures",
+      // Compared with the first run, so tests that already failed there do not hide this one.
+      second?.status === "succeeded" && second.summary.startsWith(`${failing.length + 1} of `),
       second ? `${second.status}: ${second.summary || second.error}` : "no run",
     );
     record(
       "The failing test is reported with its requirement and the rows that break it",
-      failed.length === 1 &&
-        failed[0]!.name === BROKEN &&
-        failed[0]!.requirementId === "R1" &&
-        failed[0]!.failingRows === 2 &&
-        failed[0]!.detail.includes("payer_organization_id="),
-      failed.map((r) => `${r.name} (${r.requirementId}, ${r.failingRows} rows): ${r.detail}`).join("; ") ||
+      failed.length === failing.length + 1 &&
+        newly.length === 1 &&
+        newly[0]!.name === BROKEN &&
+        newly[0]!.requirementId === "R1" &&
+        newly[0]!.failingRows === 2 &&
+        newly[0]!.detail.includes("payer_organization_id="),
+      newly.map((r) => `${r.name} (${r.requirementId}, ${r.failingRows} rows): ${r.detail}`).join("; ") ||
         "none failed",
     );
     await page.reload();
