@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
-import { createEngineRegistry, parseModelLayout } from "@grain/core";
+import { createEngineRegistry, parseModelLayout, type Engine } from "@grain/core";
 import { carryCriteria, emptyTrd, layoutBlock, parsePrd, renderTrd } from "@grain/core/documents";
 import {
   approveGate,
@@ -48,6 +48,9 @@ let client: SqlClient;
 let issueId: number;
 let files: Map<string, { content: string; sha: string }>;
 let statements: { sql: string; schema: string }[];
+/** What reached the platform, in order: "build <schema>" for a refresh, "sql" for each statement. */
+let calls: string[];
+let refreshFails: boolean;
 
 // The warehouse: a test whose SQL mentions `broken_rows` finds two rows that break it; any other passes.
 const workspace = {
@@ -57,6 +60,7 @@ const workspace = {
     if (path === "/api/2.0/sql/statements") {
       const { statement, catalog, schema } = body as { statement: string; catalog: string; schema: string };
       statements.push({ sql: statement, schema: `${catalog}.${schema}` });
+      calls.push("sql");
       const broken = statement.includes("broken_rows");
       const counting = statement.startsWith("SELECT COUNT(*)");
       return {
@@ -80,6 +84,19 @@ const repo: SpecRepo = {
   },
 };
 
+// The real engine's tests; its build (a pipeline update) is faked and recorded.
+const engine: Engine = {
+  ...lakeflowEngine,
+  build: async (_ctx, target, assets) => {
+    calls.push(`build ${target.catalog}.${target.schema}`);
+    return assets.map((asset) =>
+      refreshFails
+        ? { asset, ok: false, detail: "[TABLE_OR_VIEW_NOT_FOUND] fact_claim" }
+        : { asset, ok: true },
+    );
+  },
+};
+
 const deps = (): RunnerDeps => ({
   db: client,
   repo: {
@@ -91,7 +108,7 @@ const deps = (): RunnerDeps => ({
   model: null,
   specs: repo,
   agents: new Map([["test", testAgent]]),
-  engines: createEngineRegistry([lakeflowEngine]),
+  engines: createEngineRegistry([engine]),
 });
 
 /** The tests file the build agent would have committed for the sample layout. */
@@ -125,6 +142,8 @@ beforeEach(async () => {
   await saveDraft(client, ANA, issueId, "trd", 0, renderTrd(trd, "GR-1", "Payer mart"));
   files = new Map([[`grain/gr-1:${TESTS_PATH}`, { content: await committedTests(), sha: "t1" }]]);
   statements = [];
+  calls = [];
+  refreshFails = false;
 });
 
 const signOff = (ids = PRD.requirements.map((r) => r.id)) =>
@@ -170,6 +189,27 @@ describe("the test agent", () => {
     expect(stored?.target).toBe("workspace.grain_dev_gr_1");
     expect(stored?.results.every((r) => r.passed && ids.includes(r.requirementId))).toBe(true);
     expect(new Set(stored?.results.map((r) => r.requirementId))).toEqual(new Set(ids));
+  });
+
+  it("refreshes the issue's dev pipeline from the branch before it runs any test", async () => {
+    await ready();
+    expect((await runAgent(deps(), await start())).ok).toBe(true);
+    expect(calls[0]).toBe("build workspace.grain_dev_gr_1");
+    expect(calls.filter((c) => c.startsWith("build"))).toHaveLength(1);
+    expect(calls.slice(1).every((c) => c === "sql")).toBe(true);
+  });
+
+  it("tests nothing when the refresh fails, and says why", async () => {
+    await ready();
+    refreshFails = true;
+    const result = await runAgent(deps(), await start());
+    expect(result).toEqual({
+      ok: false,
+      message:
+        "Refreshing the models before testing failed, so nothing was tested: mart_payer_adjudication_monthly: [TABLE_OR_VIEW_NOT_FOUND] fact_claim Build with the agent again.",
+    });
+    expect(statements).toEqual([]);
+    expect(await latestTestRun(client, issueId)).toBeNull();
   });
 
   it("succeeds with the failures in its summary: a test that finds rows, a requirement without a test, and a test naming a requirement the PRD lacks", async () => {

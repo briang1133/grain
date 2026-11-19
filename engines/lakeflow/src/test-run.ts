@@ -147,7 +147,7 @@ export async function testModels(
             target,
             `SELECT * FROM (\n${t.sql}\n) AS grain_test LIMIT 3`,
           );
-          detail = `${failing} ${failing === 1 ? "row breaks" : "rows break"} it: ${t.checks}. ${failing === 1 ? "It is" : "For example"}: ${sampleRows(sample)}`;
+          detail = `${failing} ${failing === 1 ? "row breaks" : "rows break"} it: ${t.checks.replace(/\.+$/, "")}. ${failing === 1 ? "It is" : "For example"}: ${sampleRows(sample)}`;
         }
         results.push({ ...base, passed: failing === 0, failingRows: failing, detail });
       } catch (err) {

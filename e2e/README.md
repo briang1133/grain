@@ -150,12 +150,12 @@ The first build of an issue takes a few minutes while the pipeline starts. The r
 
 - the test agent's run succeeds, and every test is recorded with the issue's dev schema;
 - every test names a requirement in the signed-off PRD, and every requirement R1 to R5 has a test;
-- every test the build agent wrote passes on the sample mart;
+- every test the build agent wrote passes on the sample mart, which the agent refreshed from today's sources first;
 - the Tests panel shows the results by requirement;
-- with the broken test added, the run still succeeds, its summary leads with the failure, and the failure is recorded under R1 with 2 failing rows and examples of them;
+- with the broken test added, the run still succeeds, its summary leads with the failures, and the broken test is the only new failure, recorded under R1 with 2 failing rows and examples of them;
 - the page had no errors.
 
-**It writes to the analytics repo:** two commits to `tests/models/mart_payer_adjudication_monthly.sql` on the issue's branch `grain/gr-<n>`, one adding the broken test and one putting the file back, as you (with `GITHUB_TOKEN` or `gh auth login`). It reads the dev schema but changes nothing in the workspace. Before the first run, `.grain/agents/test.md` must be merged into the analytics repo.
+**It writes to the analytics repo:** two commits to `tests/models/mart_payer_adjudication_monthly.sql` on the issue's branch `grain/gr-<n>`, one adding the broken test and one putting the file back, as you (with `GITHUB_TOKEN` or `gh auth login`). The test agent itself reruns the issue's dev pipeline `grain-dev-gr-<n>` before each test run, so `workspace.grain_dev_gr_<n>` is refreshed twice; nothing in prod. Before the first run, `.grain/agents/test.md` must be merged into the analytics repo.
 
 ```bash
 GRAIN_E2E_ISSUE=GR-13 npm run e2e:test
