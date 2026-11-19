@@ -100,6 +100,7 @@ Proposed starting point, to be refined in M1.
 | `event` | agent run id or user id, time, type, payload: progress and audit log |
 | `gate` | issue id, gate type, decision (approved or cleared), decided by, reason, what was approved (snapshot), time; append-only, newest row wins |
 | `data_diff` | agent run id, issue id, baseline and issue schemas, asset, status (compared, new, duplicate keys, failed), the engine's whole result; one row per model per data diff run (decision 56) |
+| `pull_request` | issue id, number, url, head and base branches, who opened it, the evidence commit, who published last; one row per pull request Grain opened (decision 57) |
 | `test_result` | agent run id, issue id, schema tested, asset, test name, requirement id, passed, failing rows, detail; one row per test per test agent run (decision 54) |
 
 Git is the source of truth for committed documents. Lakebase holds drafts, state and history.

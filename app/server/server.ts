@@ -3,12 +3,13 @@
 import { createApp, createWorkspaceClient, lakebase, server } from "@databricks/appkit";
 import { createEngineRegistry } from "@grain/core";
 import { lakeflowEngine } from "@grain/engine-lakeflow";
-import { githubFileSource, githubSpecRepo, InstallationTokens } from "@grain/github";
+import { githubFileSource, githubPullRequests, githubSpecRepo, InstallationTokens } from "@grain/github";
 import { configStatus, readAnalyticsRepoSettings } from "./config-status.ts";
 import { getTheme, isTheme, MIGRATIONS, runMigrations, setTheme, type SqlClient } from "@grain/db";
 import { buildHello, type DatabaseStatus, type LakebaseCheck } from "./hello.ts";
 import { BodyError, requestJson, signedInUser } from "./identity.ts";
 import { registerDocumentRoutes } from "./documents-api.ts";
+import { registerEvidenceRoutes } from "./evidence-api.ts";
 import { registerEventRoutes } from "./events-api.ts";
 import { registerGateRoutes } from "./gates-api.ts";
 import { registerIssueRoutes } from "./issues-api.ts";
@@ -203,6 +204,20 @@ createApp({
       registerDocumentRoutes(app, documentDeps);
       registerGateRoutes(app, documentDeps);
       registerEventRoutes(app, documentDeps);
+
+      const pullRequests =
+        analyticsRepo.ok && tokens ? githubPullRequests(tokens, analyticsRepo.settings.repo) : null;
+      registerEvidenceRoutes(app, {
+        db,
+        databaseReady: () => database.state === "ready",
+        specsDir,
+        specRepo: () => specRepo,
+        pullRequests: () => pullRequests,
+        defaultBranch: async () => {
+          const status = await readConfig();
+          return status.state === "valid" ? status.config.git.default_branch : "main";
+        },
+      });
 
       app.get("/api/config", (_req, res, next) => {
         readConfig()

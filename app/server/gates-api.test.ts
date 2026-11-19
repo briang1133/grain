@@ -1,5 +1,15 @@
 import type { AddressInfo } from "node:net";
 import type { PGlite } from "@electric-sql/pglite";
+import type { DiffResult } from "@grain/core";
+import {
+  approveGate,
+  recordDiffResults,
+  recordTestResults,
+  requestRun,
+  runFinished,
+  runStarted,
+  type SqlClient,
+} from "@grain/db";
 import { emptyPrd, type Prd } from "@grain/core/documents";
 import express from "express";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -13,10 +23,12 @@ let base: string;
 let close: () => void;
 let db: PGlite;
 let git: ReturnType<typeof memoryRepo>;
+let client: SqlClient;
 
 beforeEach(async () => {
   const mem = await memoryDatabase();
   db = mem.db;
+  client = mem.client;
   git = memoryRepo();
   const deps = {
     db: mem.client,
@@ -81,6 +93,7 @@ type Gates = {
   required: boolean;
   blockers: string[];
   current: { decidedBy: string } | null;
+  stale: string | null;
 }[];
 const gates = async () => (await call("GET", "/api/issues/GR-1/gates")).body.gates as Gates;
 const gate = async (name: string) => (await gates()).find((g) => g.gate === name)!;
@@ -227,7 +240,7 @@ describe("sign-offs and approvals", () => {
     expect(await gate("prd_signoff")).toMatchObject({ state: "cleared" });
   });
 
-  it("shows which gates policy requires, and that evidence and pull request gates wait for M2", async () => {
+  it("shows which gates policy requires, and that the evidence waits for a build, tests and a data diff", async () => {
     await call("POST", "/api/issues", { title: "Payer mart", kind: "model" });
     const all = await gates();
     expect(all.map((g) => [g.gate, g.required])).toEqual([
@@ -237,8 +250,65 @@ describe("sign-offs and approvals", () => {
       ["approve_pull_request", true],
     ]);
     expect(all.find((g) => g.gate === "accept_evidence")!.blockers).toEqual([
-      "Arrives with Verify and pull requests in M2.",
+      "Build with the agent first: the evidence starts from a successful build.",
+    ]);
+    expect(all.find((g) => g.gate === "approve_pull_request")!.blockers).toEqual([
+      "Arrives with the reviewer agent in M2.",
     ]);
     expect((await call("POST", "/api/issues/GR-1/gates/nope/approve", {})).status).toBe(404);
+  });
+
+  it("accepts the evidence for the runs it came from, and asks again when a later run replaces them", async () => {
+    await call("POST", "/api/issues", { title: "Payer mart", kind: "model" });
+    await approveGate(client, 1, "prd_signoff", ANA, "", {
+      requirements: [{ id: "R1", text: "Keys", acceptance: "" }],
+    });
+    const asset = { kind: "model" as const, name: "mart_x", path: "pipelines/mart_x.sql" };
+    const finished = async (agent: string) => {
+      const run = await requestRun(client, { issueId: 1, agent, requestedBy: ANA });
+      await runStarted(client, run.id, agent);
+      if (agent === "test")
+        await recordTestResults(client, {
+          agentRunId: run.id,
+          issueId: 1,
+          agent,
+          target: "w.s",
+          results: [{ name: "pk", asset, requirementId: "R1", passed: true }],
+          outcome: {},
+        });
+      if (agent === "data-diff")
+        await recordDiffResults(client, {
+          agentRunId: run.id,
+          issueId: 1,
+          agent,
+          baseTarget: "w.s_base",
+          target: "w.s",
+          results: [{ asset, status: "new" } as DiffResult],
+          outcome: {},
+        });
+      await runFinished(client, run.id, agent, { ok: true, summary: "Done" });
+      return run.id;
+    };
+    const build = await finished("build");
+    const test = await finished("test");
+    const diff = await finished("data-diff");
+    const accepted = await call("POST", "/api/issues/GR-1/gates/accept_evidence/approve", {
+      reason: "Looks right",
+    });
+    expect(accepted.status).toBe(200);
+    const { rows } = await db.query<{ snapshot: unknown }>(
+      "select snapshot from grain.gate where gate_type = 'accept_evidence' order by id desc limit 1",
+    );
+    expect(rows[0]!.snapshot).toEqual({ runs: { build, test, diff }, required: true });
+    expect((await call("POST", "/api/issues/GR-1/gates/accept_evidence/approve", {})).status).toBe(409);
+
+    await finished("test");
+    await finished("data-diff");
+    const evidence = (await gates()).find((g) => g.gate === "accept_evidence")!;
+    expect(evidence.stale).toBe(
+      "The build, tests or data diff ran again after the evidence was accepted. Accept it again.",
+    );
+    expect((await call("POST", "/api/issues/GR-1/gates/accept_evidence/approve", {})).status).toBe(200);
+    expect((await gates()).find((g) => g.gate === "accept_evidence")!.stale).toBeNull();
   });
 });
