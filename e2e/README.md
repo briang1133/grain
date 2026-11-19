@@ -163,3 +163,26 @@ GRAIN_E2E_ISSUE=GR-13 npm run e2e:test
 
 The report and two screenshots (all passing, then one failing) go to `e2e/results/test-agent-<time>/`.
 
+## Data diff agent (issue #31, M2 criterion 2)
+
+`src/data-diff.ts` checks that the data diff correctly reports a deliberately introduced change to an existing model. The existing model is the M2 sample mart, which must be on the analytics repo's `main` branch first. The change is the one planned in `examples/sample-issue/README.md`: count partially paid claims as paid.
+
+It creates one issue of kind "fix" titled `E2E data diff <time>`. Through the app's API it commits and signs off a PRD whose R4 says so, then commits and approves a TRD whose layout changes `paid_claim_count`. In the issue's Agents panel it then presses **Build with the agent**, which writes the changed query, **Run the tests** and **Compare with main**. It passes when:
+
+- the build succeeds and every test passes on the change;
+- the data diff compares the issue's build with `main`'s, built in `workspace.grain_dev_gr_<n>_base`;
+- both sides have the same rows, none added or removed, with unique keys;
+- only `paid_claim_count` changed;
+- its total changed by exactly the number of adjudicated partially paid claims in `fact_claim`, counted directly as you (read-only);
+- the Data diff panel shows it, and the page had no errors.
+
+**It writes to the analytics repo and the workspace:** the branch `grain/gr-<n>` (PRD, TRD, model and tests), the dev schemas `workspace.grain_dev_gr_<n>` and `workspace.grain_dev_gr_<n>_base`, and their pipelines. Nothing in prod. `.grain/agents/data-diff.md` must be on the analytics repo's `main`.
+
+You need `GITHUB_TOKEN` or `gh auth login`, and the Databricks CLI signed in to the workspace, as for the build check.
+
+```bash
+npm run e2e:diff
+```
+
+The build, tests and diff take several minutes in all. The report, the diff's full result (`diff.json`) and a screenshot go to `e2e/results/data-diff-<time>/`.
+

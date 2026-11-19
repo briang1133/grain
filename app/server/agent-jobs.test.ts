@@ -4,6 +4,7 @@ import {
   askQuestions,
   createIssue,
   getRun,
+  recordDiffResults,
   recordTestResults,
   requestRun,
   runFinished,
@@ -415,7 +416,49 @@ describe("agent runs API", () => {
       outcome: {},
     });
     await runFinished(client, run.id, "test", { ok: true, summary: "All passed" });
+    expect((await call("GET", "/api/issues/GR-1/diff")).body).toEqual({ blocked: null, run: null });
     expect((await call("POST", "/api/issues/GR-1/agents/data-diff/runs")).status).toBe(202);
+  });
+
+  it("shows the newest data diff with a summary of each model", async () => {
+    expect((await call("GET", "/api/issues/GR-1/diff")).body).toEqual({
+      blocked: "Approve the design first: the data diff compares what was built from an approved design.",
+      run: null,
+    });
+    const run = await requestRun(client, { issueId, agent: "data-diff", requestedBy: ANA });
+    await recordDiffResults(client, {
+      agentRunId: run.id,
+      issueId,
+      agent: "data-diff",
+      baseTarget: "workspace.grain_dev_gr_1_base",
+      target: "workspace.grain_dev_gr_1",
+      results: [
+        {
+          asset: { kind: "model", name: "mart_x", path: "pipelines/mart_x.sql" },
+          status: "compared",
+          keys: ["k"],
+          baseRows: 3,
+          issueRows: 3,
+          added: 0,
+          removed: 0,
+          changed: 1,
+          unchanged: 2,
+          duplicateKeys: { base: 0, issue: 0 },
+          columns: [{ name: "n", changed: 1, baseTotal: 5, issueTotal: 7, on: "both" }],
+          periodColumn: null,
+          periods: [],
+          examples: { added: [], removed: [], changed: ["k=1"], duplicate: [] },
+        },
+      ],
+      outcome: {},
+    });
+    expect((await call("GET", "/api/issues/GR-1/diff")).body.run).toMatchObject({
+      agentRunId: run.id,
+      baseTarget: "workspace.grain_dev_gr_1_base",
+      results: [
+        { changed: 1, summary: "mart_x: 3 rows on both sides; 1 changed, all in n, total 5 → 7 (+2)." },
+      ],
+    });
   });
 
   it("lists an agent's questions and takes answers from the signed-in person until a run settles them", async () => {

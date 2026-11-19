@@ -11,7 +11,8 @@
     "requirements": "tsx src/requirements.ts",
     "design": "tsx src/design.ts",
     "build-agent": "tsx src/build.ts",
-    "test-agent": "tsx src/test-agent.ts"
+    "test-agent": "tsx src/test-agent.ts",
+    "data-diff": "tsx src/data-diff.ts"
   },
   "devDependencies": {
     "playwright": "1.63.0",

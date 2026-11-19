@@ -1,7 +1,7 @@
-// Agent runs on an issue (issues #24, #29 and #30). Blue marks an agent at work, always with words.
-// A person starts the build agent here once the design is approved, the test agent once a build has
-// succeeded, and can start the smoke agent to check that the runner works. The requirements and
-// design agents start from the PRD and TRD tabs.
+// Agent runs on an issue (issues #24, #29, #30 and #31). Blue marks an agent at work, always with
+// words. A person starts the build agent here once the design is approved, the test agent once a
+// build has succeeded and the data diff once the tests pass, and can start the smoke agent to check
+// that the runner works. The requirements and design agents start from the PRD and TRD tabs.
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError, type AgentRun, type AgentRunner } from "../api.ts";
 
@@ -73,6 +73,17 @@ export default function AgentsPanel({
   const latestBuild = runs.find((r) => r.agent === "build");
   const built = latestBuild?.status === "succeeded";
 
+  // The data diff waits for tests that pass; the server says why it cannot start yet (null: it can).
+  // Asked again whenever a run finishes.
+  const [diffBlocked, setDiffBlocked] = useState<string | null | undefined>(undefined);
+  const lastFinished = runs.find((r) => !ACTIVE.has(r.status))?.id ?? 0;
+  useEffect(() => {
+    api
+      .diff(issueKey)
+      .then((v) => setDiffBlocked(v.blocked))
+      .catch(() => setDiffBlocked(undefined));
+  }, [issueKey, refresh, lastFinished]);
+
   const start = async (agent: string) => {
     setBusy(agent);
     setError(null);
@@ -110,6 +121,14 @@ export default function AgentsPanel({
         </button>
         <button
           type="button"
+          className="button agent"
+          onClick={() => void start("data-diff")}
+          disabled={busy !== null || active || runner?.state !== "ready" || diffBlocked !== null}
+        >
+          {busy === "data-diff" ? "Starting…" : "Compare with main"}
+        </button>
+        <button
+          type="button"
           className="button"
           onClick={() => void start("smoke")}
           disabled={busy !== null || active || runner?.state !== "ready"}
@@ -130,6 +149,7 @@ export default function AgentsPanel({
             : "Once the build agent has built the models, the test agent runs their tests in the issue's dev schema and maps each to a requirement."}
         </p>
       )}
+      {built && !active && diffBlocked && <p className="muted small">Compare with main: {diffBlocked}</p>}
       {runner?.state === "starting" && <p className="muted">The agent runner is starting.</p>}
       {runner?.state === "unavailable" && (
         <p role="alert" className="error">

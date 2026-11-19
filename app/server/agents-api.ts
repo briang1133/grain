@@ -1,7 +1,7 @@
 // Agent runs on an issue (issue #24). A signed-in person starts a run; the run, and who asked for
 // it, is recorded in Lakebase before its job starts.
 import type { Application, NextFunction, Request, Response } from "express";
-import { AGENT_NAME, testCoverage, type TestResult } from "@grain/core";
+import { AGENT_NAME, describeDiff, testCoverage, type TestResult } from "@grain/core";
 import { parseIssueKey } from "@grain/core/issues";
 import {
   activeRuns,
@@ -9,6 +9,7 @@ import {
   gateApproved,
   getIssue,
   lastPrdSignOff,
+  latestDiffRun,
   latestRun,
   latestTestRun,
   testsGateRefusal,
@@ -167,6 +168,22 @@ export function registerAgentRoutes(app: Application, deps: AgentApiDeps): void 
         passed: r.passed,
       }));
       res.json({ run, coverage: testCoverage(signOff?.requirements.map((r) => r.id) ?? [], results) });
+    }),
+  );
+
+  // The newest data diff, each model with its one-line summary, and why a diff cannot start yet
+  // (null when it can), so the Agents panel and the agent use the same check (issue #31).
+  app.get(
+    "/api/issues/:key/diff",
+    route(async (_req, res, _user, issueId) => {
+      const [run, blocked] = await Promise.all([
+        latestDiffRun(deps.db, issueId),
+        preconditions(deps.db, "data-diff", issueId),
+      ]);
+      res.json({
+        blocked,
+        run: run && { ...run, results: run.results.map((r) => ({ ...r, summary: describeDiff(r) })) },
+      });
     }),
   );
 
