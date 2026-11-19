@@ -4,6 +4,7 @@ import {
   askQuestions,
   createIssue,
   getRun,
+  recordTestResults,
   requestRun,
   runFinished,
   runStarted,
@@ -343,6 +344,46 @@ describe("agent runs API", () => {
     await runStarted(client, again.id, "build");
     await runFinished(client, again.id, "build", { ok: true, summary: "Built" });
     expect((await call("POST", "/api/issues/GR-1/agents/test/runs")).status).toBe(202);
+  });
+
+  it("shows the newest test run's results and how they cover the signed-off requirements", async () => {
+    expect((await call("GET", "/api/issues/GR-1/tests")).body).toEqual({ run: null, coverage: null });
+    await approveGate(client, issueId, "prd_signoff", ANA, "", {
+      requirements: [
+        { id: "R1", text: "Keys", acceptance: "" },
+        { id: "R2", text: "Counts", acceptance: "" },
+      ],
+    });
+    const run = await requestRun(client, { issueId, agent: "test", requestedBy: ANA });
+    const asset = { kind: "model" as const, name: "mart_x", path: "pipelines/mart_x.sql" };
+    await recordTestResults(client, {
+      agentRunId: run.id,
+      issueId,
+      agent: "test",
+      target: "workspace.grain_dev_gr_1",
+      results: [
+        { name: "pk", asset, requirementId: "R1", passed: true, failingRows: 0, detail: "keys" },
+        { name: "odd", asset, requirementId: "R7", passed: false, failingRows: 2, detail: "2 rows" },
+      ],
+      outcome: {},
+    });
+    const { status, body } = await call("GET", "/api/issues/GR-1/tests");
+    expect(status).toBe(200);
+    expect(body).toMatchObject({
+      run: {
+        agentRunId: run.id,
+        target: "workspace.grain_dev_gr_1",
+        results: [{ name: "pk" }, { name: "odd" }],
+      },
+      coverage: {
+        total: 2,
+        passed: 1,
+        uncovered: ["R2"],
+        unmapped: [{ name: "odd", requirementId: "R7" }],
+        ok: false,
+      },
+    });
+    expect((await call("GET", "/api/issues/GR-1/tests", null)).status).toBe(401);
   });
 
   it("lists an agent's questions and takes answers from the signed-in person until a run settles them", async () => {

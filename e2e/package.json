@@ -10,7 +10,8 @@
     "runner": "tsx src/runner.ts",
     "requirements": "tsx src/requirements.ts",
     "design": "tsx src/design.ts",
-    "build-agent": "tsx src/build.ts"
+    "build-agent": "tsx src/build.ts",
+    "test-agent": "tsx src/test-agent.ts"
   },
   "devDependencies": {
     "playwright": "1.63.0",

@@ -1,6 +1,7 @@
-// Agent runs on an issue (issues #24 and #29). Blue marks an agent at work, always with words. A
-// person starts the build agent here once the design is approved, and can start the smoke agent to
-// check that the runner works. The requirements and design agents start from the PRD and TRD tabs.
+// Agent runs on an issue (issues #24, #29 and #30). Blue marks an agent at work, always with words.
+// A person starts the build agent here once the design is approved, the test agent once a build has
+// succeeded, and can start the smoke agent to check that the runner works. The requirements and
+// design agents start from the PRD and TRD tabs.
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError, type AgentRun, type AgentRunner } from "../api.ts";
 
@@ -22,7 +23,16 @@ function seconds(run: AgentRun) {
   return Math.round((Date.parse(run.finishedAt) - Date.parse(run.requestedAt)) / 1000);
 }
 
-export default function AgentsPanel({ issueKey, refresh }: { issueKey: string; refresh?: unknown }) {
+export default function AgentsPanel({
+  issueKey,
+  refresh,
+  onRuns,
+}: {
+  issueKey: string;
+  refresh?: unknown;
+  /** Hears the runs each time they load, newest first. */
+  onRuns?: (runs: AgentRun[]) => void;
+}) {
   const [runner, setRunner] = useState<AgentRunner | null>(null);
   const [runs, setRuns] = useState<AgentRun[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -42,10 +52,11 @@ export default function AgentsPanel({ issueKey, refresh }: { issueKey: string; r
       const data = await api.agentRuns(issueKey);
       setRunner(data.runner);
       setRuns(data.runs);
+      onRuns?.(data.runs);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Loading agent runs failed.");
     }
-  }, [issueKey]);
+  }, [issueKey, onRuns]);
 
   const active = runs.some((r) => ACTIVE.has(r.status));
   useEffect(() => {
@@ -57,6 +68,10 @@ export default function AgentsPanel({ issueKey, refresh }: { issueKey: string; r
     const timer = setInterval(() => void load(), 3000);
     return () => clearInterval(timer);
   }, [active, runner?.state, load]);
+
+  // The test agent tests the latest build, so it waits for one that succeeded.
+  const latestBuild = runs.find((r) => r.agent === "build");
+  const built = latestBuild?.status === "succeeded";
 
   const start = async (agent: string) => {
     setBusy(agent);
@@ -87,6 +102,14 @@ export default function AgentsPanel({ issueKey, refresh }: { issueKey: string; r
         </button>
         <button
           type="button"
+          className="button agent"
+          onClick={() => void start("test")}
+          disabled={busy !== null || active || runner?.state !== "ready" || designApproved !== true || !built}
+        >
+          {busy === "test" ? "Starting…" : "Run the tests"}
+        </button>
+        <button
+          type="button"
           className="button"
           onClick={() => void start("smoke")}
           disabled={busy !== null || active || runner?.state !== "ready"}
@@ -98,6 +121,13 @@ export default function AgentsPanel({ issueKey, refresh }: { issueKey: string; r
         <p className="muted small">
           The build agent writes the pipeline SQL from the TRD's model layouts, commits it to the issue's
           branch and builds it in the issue's dev schema, once the design is approved.
+        </p>
+      )}
+      {designApproved === true && !built && !active && (
+        <p className="muted small">
+          {latestBuild
+            ? "The latest build did not succeed. Build again before running the tests."
+            : "Once the build agent has built the models, the test agent runs their tests in the issue's dev schema and maps each to a requirement."}
         </p>
       )}
       {runner?.state === "starting" && <p className="muted">The agent runner is starting.</p>}

@@ -1,10 +1,11 @@
 import { KIND_LABELS, RISK_LABELS, STAGE_LABELS } from "@grain/core/issues";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { api, ApiError, type Epic, type Issue as IssueData } from "../api.ts";
 import IssueFields, { type IssueDraft } from "../components/IssueFields.tsx";
 import IssueTabs from "../components/IssueTabs.tsx";
 import AgentsPanel from "../components/AgentsPanel.tsx";
+import TestsPanel from "../components/TestsPanel.tsx";
 import GatesPanel from "../components/GatesPanel.tsx";
 import StageControls from "../components/StageControls.tsx";
 import { useMe } from "../useMe.ts";
@@ -28,6 +29,14 @@ export default function Issue() {
   const [saving, setSaving] = useState(false);
   // Bumped when a sign-off or approval changes, so the stage moves are checked again.
   const [gatesChanged, setGatesChanged] = useState(0);
+  // The newest finished test agent run, so the Tests panel reloads when a run ends.
+  const [testsSeen, setTestsSeen] = useState<number | null>(null);
+  const onRuns = useCallback((runs: { id: number; agent: string; status: string }[]) => {
+    const done = runs.find(
+      (r) => r.agent === "test" && !["requested", "queued", "running"].includes(r.status),
+    );
+    setTestsSeen(done?.id ?? null);
+  }, []);
 
   useEffect(() => {
     api
@@ -100,7 +109,8 @@ export default function Issue() {
       <div className="panel gates-panel">
         <GatesPanel issueKey={issue.key} onChange={() => setGatesChanged((n) => n + 1)} showHistory />
       </div>
-      <AgentsPanel issueKey={issue.key} refresh={gatesChanged} />
+      <AgentsPanel issueKey={issue.key} refresh={gatesChanged} onRuns={onRuns} />
+      <TestsPanel issueKey={issue.key} refresh={testsSeen} />
 
       {draft ? (
         <form className="panel" onSubmit={(e) => void save(e)}>

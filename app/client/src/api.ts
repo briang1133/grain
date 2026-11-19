@@ -85,6 +85,36 @@ export interface AgentQuestion {
 
 export type AgentRunner = { state: "starting" | "ready" } | { state: "unavailable"; reason: string };
 
+/** One test the test agent ran (issue #30). */
+export interface TestResultView {
+  assetKind: string;
+  assetName: string;
+  name: string;
+  /** Empty when the test names no requirement. */
+  requirementId: string;
+  passed: boolean;
+  failingRows: number | null;
+  detail: string;
+}
+
+/** How a test run covers the signed-off requirements, as the server computes it (TestCoverage in core). */
+export interface TestCoverage {
+  total: number;
+  passed: number;
+  requirements: { id: string; tests: number; passing: number }[];
+  uncovered: string[];
+  unmapped: { name: string; requirementId: string }[];
+  ok: boolean;
+}
+
+/** The newest test run on an issue, and how it covers the signed-off requirements. */
+export type TestsView =
+  | { run: null; coverage: null }
+  | {
+      run: { agentRunId: number; target: string; at: string; results: TestResultView[] };
+      coverage: TestCoverage;
+    };
+
 export interface Epic {
   id: number;
   title: string;
@@ -252,6 +282,7 @@ export const api = {
     getJson<{ runner: AgentRunner; runs: AgentRun[] }>(`/api/issues/${encodeURIComponent(key)}/agents`),
   startAgent: (key: string, agent: string) =>
     send<AgentRun>("POST", `/api/issues/${encodeURIComponent(key)}/agents/${agent}/runs`),
+  tests: (key: string) => getJson<TestsView>(`/api/issues/${encodeURIComponent(key)}/tests`),
   questions: async (key: string) =>
     (await getJson<{ questions: AgentQuestion[] }>(`/api/issues/${encodeURIComponent(key)}/questions`))
       .questions,
