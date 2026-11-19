@@ -1,14 +1,16 @@
 // Agent runs on an issue (issue #24). A signed-in person starts a run; the run, and who asked for
 // it, is recorded in Lakebase before its job starts.
 import type { Application, NextFunction, Request, Response } from "express";
-import { AGENT_NAME } from "@grain/core";
+import { AGENT_NAME, testCoverage, type TestResult } from "@grain/core";
 import { parseIssueKey } from "@grain/core/issues";
 import {
   activeRuns,
   answerQuestion,
   gateApproved,
   getIssue,
+  lastPrdSignOff,
   latestRun,
+  latestTestRun,
   listQuestions,
   listRuns,
   type SqlClient,
@@ -136,6 +138,28 @@ export function registerAgentRoutes(app: Application, deps: AgentApiDeps): void 
       res
         .status(run.status === "failed" ? 502 : 202)
         .json(run.status === "failed" ? { error: run.error, run } : run);
+    }),
+  );
+
+  // The newest test run's results, and how they cover the signed-off requirements (issue #30).
+  app.get(
+    "/api/issues/:key/tests",
+    route(async (_req, res, _user, issueId) => {
+      const [run, signOff] = await Promise.all([
+        latestTestRun(deps.db, issueId),
+        lastPrdSignOff(deps.db, issueId),
+      ]);
+      if (!run) {
+        res.json({ run: null, coverage: null });
+        return;
+      }
+      const results: TestResult[] = run.results.map((r) => ({
+        name: r.name,
+        asset: { kind: r.assetKind, name: r.assetName, path: "" },
+        requirementId: r.requirementId,
+        passed: r.passed,
+      }));
+      res.json({ run, coverage: testCoverage(signOff?.requirements.map((r) => r.id) ?? [], results) });
     }),
   );
 

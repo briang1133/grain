@@ -144,3 +144,22 @@ npm run e2e:build
 
 The first build of an issue takes a few minutes while the pipeline starts. The report, the SQL the agent committed and a screenshot go to `e2e/results/build-<time>/`.
 
+## Test agent (issue #30)
+
+`src/test-agent.ts` checks the test agent on the workspace. It needs an issue whose build has succeeded, such as the one `npm run e2e:build` created, named by `GRAIN_E2E_ISSUE`. It presses **Run the tests** in the issue's Agents panel. Then it adds a test that always finds two rows to the issue's tests file, runs the tests again, and puts the file back. It passes when:
+
+- the test agent's run succeeds, and every test is recorded with the issue's dev schema;
+- every test names a requirement in the signed-off PRD, and every requirement R1 to R5 has a test;
+- every test the build agent wrote passes on the sample mart;
+- the Tests panel shows the results by requirement;
+- with the broken test added, the run still succeeds, its summary leads with the failure, and the failure is recorded under R1 with 2 failing rows and examples of them;
+- the page had no errors.
+
+**It writes to the analytics repo:** two commits to `tests/models/mart_payer_adjudication_monthly.sql` on the issue's branch `grain/gr-<n>`, one adding the broken test and one putting the file back, as you (with `GITHUB_TOKEN` or `gh auth login`). It reads the dev schema but changes nothing in the workspace. Before the first run, `.grain/agents/test.md` must be merged into the analytics repo.
+
+```bash
+GRAIN_E2E_ISSUE=GR-13 npm run e2e:test
+```
+
+The report and two screenshots (all passing, then one failing) go to `e2e/results/test-agent-<time>/`.
+

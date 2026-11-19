@@ -1121,3 +1121,36 @@ ul.plain li {
   box-sizing: border-box;
   font-size: 12px;
 }
+
+.dot.failed {
+  background: var(--high-t);
+}
+
+.tests-panel {
+  margin-bottom: 16px;
+}
+
+.test-requirements,
+.test-results {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.test-requirements > li {
+  padding: 10px 0;
+  border-top: 1px solid var(--line-soft);
+}
+
+.test-results {
+  margin: 6px 0 0 4px;
+}
+
+.test-result {
+  padding: 4px 0;
+}
+
+.test-result p {
+  margin: 2px 0 0 15px;
+  overflow-wrap: anywhere;
+}
