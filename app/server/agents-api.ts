@@ -8,6 +8,7 @@ import {
   answerQuestion,
   gateApproved,
   getIssue,
+  latestRun,
   listQuestions,
   listRuns,
   type SqlClient,
@@ -37,6 +38,17 @@ async function preconditions(db: SqlClient, agent: string, issueId: number): Pro
   }
   if (agent === "build" && !(await gateApproved(db, issueId, "approve_design"))) {
     return "Approve the design first: the build agent builds from an approved design.";
+  }
+  if (agent === "test") {
+    if (!(await gateApproved(db, issueId, "approve_design"))) {
+      return "Approve the design first: the test agent tests what was built from an approved design.";
+    }
+    const build = await latestRun(db, issueId, "build");
+    if (build?.status !== "succeeded") {
+      return build
+        ? "The latest build did not succeed. Build with the agent first; the test agent tests a successful build."
+        : "Nothing has been built for this issue yet. Build with the agent first.";
+    }
   }
   if (agent === "design") {
     if (!(await gateApproved(db, issueId, "prd_signoff"))) {

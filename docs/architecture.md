@@ -98,6 +98,7 @@ Proposed starting point, to be refined in M1.
 | `agent_run` | issue id, agent, status (requested, queued, running, succeeded, failed, cancelled), job run id, who asked, started, finished, latest progress, error, heartbeat |
 | `event` | agent run id or user id, time, type, payload: progress and audit log |
 | `gate` | issue id, gate type, decision (approved or cleared), decided by, reason, what was approved (snapshot), time; append-only, newest row wins |
+| `test_result` | agent run id, issue id, schema tested, asset, test name, requirement id, passed, failing rows, detail; one row per test per test agent run (decision 54) |
 
 Git is the source of truth for committed documents. Lakebase holds drafts, state and history.
 

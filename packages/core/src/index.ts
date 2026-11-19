@@ -5,3 +5,4 @@ export * from "./documents/index.ts";
 export * from "./model.ts";
 export * from "./agents/index.ts";
 export * from "./models/layout.ts";
+export * from "./models/test-coverage.ts";

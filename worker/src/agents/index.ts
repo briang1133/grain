@@ -4,6 +4,7 @@ import { buildAgent } from "./build.ts";
 import { designAgent } from "./design.ts";
 import { requirementsAgent } from "./requirements.ts";
 import { smokeAgent } from "./smoke.ts";
+import { testAgent } from "./test.ts";
 import type { AgentCode } from "./types.ts";
 
 export const AGENTS: ReadonlyMap<string, AgentCode> = new Map([
@@ -11,5 +12,6 @@ export const AGENTS: ReadonlyMap<string, AgentCode> = new Map([
   ["requirements", requirementsAgent],
   ["design", designAgent],
   ["build", buildAgent],
+  ["test", testAgent],
 ]);
 export type { AgentCode, AgentContext, AgentResult } from "./types.ts";

@@ -8,3 +8,4 @@ export * from "./events.ts";
 export * from "./gates.ts";
 export * from "./agent-runs.ts";
 export * from "./questions.ts";
+export * from "./test-results.ts";
