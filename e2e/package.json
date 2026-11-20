@@ -12,7 +12,8 @@
     "design": "tsx src/design.ts",
     "build-agent": "tsx src/build.ts",
     "test-agent": "tsx src/test-agent.ts",
-    "data-diff": "tsx src/data-diff.ts"
+    "data-diff": "tsx src/data-diff.ts",
+    "evidence": "tsx src/evidence.ts"
   },
   "devDependencies": {
     "playwright": "1.63.0",

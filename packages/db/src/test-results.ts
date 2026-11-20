@@ -124,13 +124,18 @@ export async function latestTestRun(client: SqlClient, issueId: number): Promise
  * The latest test agent run must have succeeded, and its results must all pass and cover every
  * signed-off requirement.
  */
-export async function testsGateRefusal(client: SqlClient, issueId: number): Promise<string | null> {
+export async function testsGateRefusal(
+  client: SqlClient,
+  issueId: number,
+  /** What waits for the tests, as in "the data diff runs" or "the evidence is written". */
+  next = "the data diff runs",
+): Promise<string | null> {
   const { rows } = await client.query<{ status: string; id: string | number }>(
     "select id, status from grain.agent_run where issue_id = $1 and agent = 'test' order by id desc limit 1",
     [issueId],
   );
   const run = rows[0];
-  if (!run) return "Run the tests first: the data diff runs once the tests pass.";
+  if (!run) return `Run the tests first: ${next} once the tests pass.`;
   if (run.status !== "succeeded")
     return `The latest test run ${run.status === "failed" ? "failed" : `is ${run.status}`}. Run the tests again first.`;
   const results = await latestTestRun(client, issueId);
@@ -147,6 +152,6 @@ export async function testsGateRefusal(client: SqlClient, issueId: number): Prom
     })),
   );
   if (!coverage.ok)
-    return `The latest test run did not pass: ${coverage.passed} of ${coverage.total} tests passed${coverage.uncovered.length > 0 ? `, and ${coverage.uncovered.join(", ")} ${coverage.uncovered.length === 1 ? "has" : "have"} no test` : ""}. Fix the tests first; the data diff runs once they pass.`;
+    return `The latest test run did not pass: ${coverage.passed} of ${coverage.total} tests passed${coverage.uncovered.length > 0 ? `, and ${coverage.uncovered.join(", ")} ${coverage.uncovered.length === 1 ? "has" : "have"} no test` : ""}. Fix the tests first; ${next} once they pass.`;
   return null;
 }

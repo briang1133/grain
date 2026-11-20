@@ -11,3 +11,4 @@ export * from "./draft-prd.ts";
 export * from "./layouts.ts";
 export * from "./draft-trd.ts";
 export * from "./build-query.ts";
+export * from "./evidence.ts";

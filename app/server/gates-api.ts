@@ -14,11 +14,14 @@ import {
 import {
   approveGate,
   approvedGates,
+  acceptsRuns,
   clearGates,
+  evidenceRuns,
   gateHistory,
   getDraft,
   getIssue,
   lastPrdSignOff,
+  runIds,
   type GateRecord,
   type Issue,
 } from "@grain/db";
@@ -37,6 +40,8 @@ export interface GateView {
   blockers: string[];
   /** For a given PRD sign-off: requirements changed since, so it can be signed off again. */
   changedSince: string[];
+  /** For given evidence acceptance: why the evidence accepted is no longer the latest, or null. */
+  stale: string | null;
 }
 
 const MAX_REASON = 500;
@@ -73,6 +78,7 @@ async function assess(deps: DocumentApiDeps, issue: Issue): Promise<Assessment> 
   const requirements = requirementsOf(prd.markdown);
   const signOff = await lastPrdSignOff(deps.db, issue.id);
   const policy = DEFAULT_POLICY_GATES[issue.riskTier];
+  const evidence = await evidenceRuns(deps.db, issue.id);
 
   const blockersFor = (gate: GateType): string[] => {
     if (gate === "prd_signoff") {
@@ -96,7 +102,8 @@ async function assess(deps: DocumentApiDeps, issue: Issue): Promise<Assessment> 
       }
       return [...new Set(blockers)];
     }
-    return ["Arrives with Verify and pull requests in M2."];
+    if (gate === "accept_evidence") return evidence.ok ? [] : [evidence.reason];
+    return ["Arrives with the reviewer agent in M2."];
   };
 
   const changedSince = signOff ? changedRequirements(signOff.requirements, requirements) : [];
@@ -104,14 +111,20 @@ async function assess(deps: DocumentApiDeps, issue: Issue): Promise<Assessment> 
     const current = history.find((h) => h.gate === gate) ?? null;
     const given = current?.decision === "approved";
     const again = gate === "prd_signoff" && given ? changedSince : [];
+    // Accepted evidence goes stale when a later build, test run or data diff replaces it.
+    const stale =
+      gate === "accept_evidence" && given && evidence.ok && !acceptsRuns(current, runIds(evidence.runs))
+        ? "The build, tests or data diff ran again after the evidence was accepted. Accept it again."
+        : null;
     return {
       gate,
       label: GATE_LABELS[gate],
       required: gate === "prd_signoff" || policy.includes(gate),
       state: current ? current.decision : "none",
       current,
-      blockers: given && again.length === 0 ? [] : blockersFor(gate),
+      blockers: given && again.length === 0 && !stale ? [] : blockersFor(gate),
       changedSince: again,
+      stale,
     };
   });
   return { views, prd, trd };
@@ -181,7 +194,7 @@ export function registerGateRoutes(app: Application, deps: DocumentApiDeps): voi
       }
       const { views, prd, trd } = await assess(deps, issue);
       const view = views.find((v) => v.gate === gate)!;
-      const again = view.state === "approved" && view.changedSince.length > 0;
+      const again = view.state === "approved" && (view.changedSince.length > 0 || view.stale !== null);
       if (view.state === "approved" && !again) {
         res.status(409).json({ error: `${view.label} is already given.` });
         return;
@@ -190,10 +203,13 @@ export function registerGateRoutes(app: Application, deps: DocumentApiDeps): voi
         res.status(422).json({ error: `${view.label} cannot be given yet.`, blockers: view.blockers });
         return;
       }
+      const evidence = gate === "accept_evidence" ? await evidenceRuns(deps.db, issue.id) : null;
       const snapshot =
         gate === "prd_signoff"
           ? { ...committed(prd), requirements: requirementsOf(prd.markdown), required: view.required }
-          : { ...committed(trd), required: view.required };
+          : evidence?.ok
+            ? { runs: runIds(evidence.runs), required: view.required }
+            : { ...committed(trd), required: view.required };
       await approveGate(deps.db, issue.id, gate, user, reason, snapshot, again);
       res.json({ gates: (await assess(deps, issue)).views, history: await gateHistory(deps.db, issue.id) });
     }),

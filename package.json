@@ -28,7 +28,8 @@
     "e2e:design": "npm run design -w e2e",
     "e2e:build": "npm run build-agent -w e2e",
     "e2e:test": "npm run test-agent -w e2e",
-    "e2e:diff": "npm run data-diff -w e2e"
+    "e2e:diff": "npm run data-diff -w e2e",
+    "e2e:evidence": "npm run evidence -w e2e"
   },
   "devDependencies": {
     "@types/node": "22.20.5",

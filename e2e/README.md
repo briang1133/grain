@@ -186,3 +186,26 @@ npm run e2e:diff
 
 The build, tests and diff take several minutes in all. The report, the diff's full result (`diff.json`) and a screenshot go to `e2e/results/data-diff-<time>/`.
 
+## Evidence pack (issue #34, M2 criteria 1 and 3)
+
+`src/evidence.ts` checks that, starting from a signed-off PRD for a new mart model, with no manual code, Grain produces a pull request containing pipeline SQL, tests and an evidence pack. It also checks that every test in the evidence names a requirement and every requirement has a test.
+
+It creates one issue titled `E2E evidence <time>` from the M2 sample PRD, and commits and signs off the PRD through the app's API. From then on the agents do the work. The design agent drafts the TRD, which the check commits and approves through the API as a person would. In the issue's Agents panel it then presses **Build with the agent**, **Run the tests** and **Compare with main**, and in the Evidence panel **Accept and open PR**. It passes when:
+
+- every agent run succeeds, and the TRD can be approved as drafted;
+- the pull request is open, unmerged, from `grain/gr-<n>` into `main`;
+- it contains `pipelines/<model>.sql`, `tests/models/<model>.sql` and `specs/GR-<n>/evidence.md`;
+- the pipeline SQL was committed by "Grain build agent" only;
+- in the evidence, every requirement R1 to R5 has a test and no test names an unknown requirement;
+- the pull request's description is the evidence, and the page had no errors.
+
+**It writes to the analytics repo and the workspace, and opens a pull request:** the branch `grain/gr-<n>`, the dev schemas `workspace.grain_dev_gr_<n>` and `workspace.grain_dev_gr_<n>_base`, their pipelines, and one open pull request. Nothing in prod. **Close the pull request without merging it** after reading the report.
+
+You need `GITHUB_TOKEN` or `gh auth login` to read the pull request.
+
+```bash
+npm run e2e:evidence
+```
+
+The design, build, tests and diff take several minutes in all. The report, the TRD the design agent drafted, the evidence pack and a screenshot go to `e2e/results/evidence-<time>/`.
+
