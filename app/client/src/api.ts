@@ -154,6 +154,29 @@ export interface DiffView {
   } | null;
 }
 
+/** The pull request Grain opened for an issue (issue #34). */
+export interface IssuePullRequest {
+  number: number;
+  url: string;
+  head: string;
+  base: string;
+  openedBy: string;
+  evidenceCommit: string;
+  publishedBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** The evidence pack as it would be published now, and the pull request so far. */
+export interface EvidenceView {
+  /** Why there is no evidence to publish yet, or null when there is. */
+  blocked: string | null;
+  acceptance: { required: boolean; accepted: boolean };
+  runs: { build: number; test: number; diff: number } | null;
+  markdown: string | null;
+  pullRequest: IssuePullRequest | null;
+}
+
 export interface Epic {
   id: number;
   title: string;
@@ -321,6 +344,12 @@ export const api = {
     getJson<{ runner: AgentRunner; runs: AgentRun[] }>(`/api/issues/${encodeURIComponent(key)}/agents`),
   startAgent: (key: string, agent: string) =>
     send<AgentRun>("POST", `/api/issues/${encodeURIComponent(key)}/agents/${agent}/runs`),
+  evidence: (key: string) => getJson<EvidenceView>(`/api/issues/${encodeURIComponent(key)}/evidence`),
+  publishEvidence: (key: string) =>
+    send<{ pullRequest: IssuePullRequest; opened: boolean; path: string; commit: string | null }>(
+      "POST",
+      `/api/issues/${encodeURIComponent(key)}/evidence/publish`,
+    ),
   diff: (key: string) => getJson<DiffView>(`/api/issues/${encodeURIComponent(key)}/diff`),
   tests: (key: string) => getJson<TestsView>(`/api/issues/${encodeURIComponent(key)}/tests`),
   questions: async (key: string) =>

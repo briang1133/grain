@@ -1216,3 +1216,19 @@ ul.plain li {
   margin: 14px 0 6px;
   font-size: 13px;
 }
+
+.evidence-panel {
+  margin-bottom: 16px;
+}
+
+.evidence-preview pre {
+  max-height: 480px;
+  overflow: auto;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--card);
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
