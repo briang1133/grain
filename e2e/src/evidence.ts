@@ -3,7 +3,8 @@
 // pipeline SQL, tests and an evidence pack, and every test in the evidence names a requirement that
 // has at least one test.
 //
-// It creates one issue from the M2 sample PRD, commits it and signs it off through the app's API.
+// It creates one issue from the new-mart sample PRD (examples/sample-new-mart: a mart that is not on
+// the analytics repo's main branch), commits it and signs it off through the app's API.
 // Everything after that is the agents' work, started from the issue's page: the design agent drafts
 // the TRD (committed and approved through the API, as a person would), then "Build with the agent",
 // "Run the tests", "Compare with main" and finally "Accept and open PR". It checks the pull request
@@ -23,7 +24,7 @@ const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
 const out = join(env.resultsDir, `evidence-${stamp}`);
 mkdirSync(out, { recursive: true });
 const PRD = parsePrd(
-  readFileSync(join(import.meta.dirname, "../../examples/sample-issue/prd.md"), "utf8"),
+  readFileSync(join(import.meta.dirname, "../../examples/sample-new-mart/prd.md"), "utf8"),
 ).prd;
 
 interface Check {
@@ -110,7 +111,7 @@ async function main() {
       {
         title: `E2E evidence ${stamp}`,
         kind: "model",
-        description: "The M2 sample, from signed-off PRD to pull request (criteria 1 and 3).",
+        description: "A new payer denials mart, from signed-off PRD to pull request (criteria 1 and 3).",
       },
     );
     const key = issue.key;
@@ -158,6 +159,11 @@ async function main() {
       );
       if (found) onMain.push(m);
     }
+    record(
+      "The design is for a new mart, not on main yet",
+      models.length > 0 && onMain.length === 0,
+      onMain.length ? `already on main: ${onMain.join(", ")}` : `new: ${models.join(", ")}`,
+    );
 
     // The agents, from the issue's page.
     if (!(await runAgent(page, key, "build", "Build with the agent"))) return;
@@ -252,10 +258,6 @@ async function main() {
       pull.body.trim() === md.trim() || pull.body.startsWith(`# Evidence for ${key}`),
       pull.body.split("\n")[0] ?? "",
     );
-    if (onMain.length > 0)
-      console.log(
-        `  note: ${onMain.join(", ")} already on main, so this pull request changes it rather than adding it`,
-      );
     record("No errors in the page", pageErrors.length === 0, pageErrors.join("; ") || "none");
   } catch (err) {
     record("Run the check", false, (err as Error).message);
