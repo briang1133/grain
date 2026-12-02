@@ -13,7 +13,8 @@
     "build-agent": "tsx src/build.ts",
     "test-agent": "tsx src/test-agent.ts",
     "data-diff": "tsx src/data-diff.ts",
-    "evidence": "tsx src/evidence.ts"
+    "evidence": "tsx src/evidence.ts",
+    "redeploy": "tsx src/redeploy.ts"
   },
   "devDependencies": {
     "playwright": "1.63.0",

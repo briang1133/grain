@@ -210,3 +210,24 @@ npm run e2e:evidence
 
 The design, build, tests and diff take several minutes in all. The report, the TRD the design agent drafted, the evidence pack and a screenshot go to `e2e/results/evidence-<time>/`.
 
+## Redeploy during a build (M2 criterion 4)
+
+`src/redeploy.ts` checks that redeploying the app during a build does not interrupt the build, and that the board shows its progress afterwards. Agents run as a job and report to Lakebase, so the app can go away and come back without the build noticing; this proves it.
+
+It creates one issue titled `E2E redeploy <time>` and, through the app's API, commits and signs off the M2 sample PRD and commits and approves a TRD with the sample model layout, as the build check does. It presses **Build with the agent**, waits until the build's job is running, then redeploys the app with `databricks apps deploy <app> --source-code-path <the active deployment's source>` while the build goes on. A fresh issue's first build takes a few minutes while its pipeline starts, which leaves time for the redeploy. It passes when:
+
+- the build is running in its job when the redeploy starts;
+- the app redeploys (a new deployment id) and comes back with its database ready;
+- straight after, the board and the issue's runs still show the build, working or done;
+- the same job run finishes and succeeds;
+- the build's progress steps carry on during or after the redeploy;
+- the issue page shows the finished build, and the page had no errors.
+
+**It writes to the analytics repo and the workspace, and redeploys the app once:** the branch `grain/gr-<n>`, the dev schema `workspace.grain_dev_gr_<n>` and its pipeline. Nothing in prod. You need the Databricks CLI signed in to the workspace (`DATABRICKS_CONFIG_PROFILE` if not the default), as for the M1 restart check.
+
+```bash
+npm run e2e:redeploy
+```
+
+The report, the redeploy's output and the build's progress steps (`steps.json`) go to `e2e/results/redeploy-<time>/`.
+
