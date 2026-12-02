@@ -1,5 +1,35 @@
 # M2: the evidence pack on the dev workspace (issue #34, criteria 1 and 3)
 
+## Second run: a faulty sample PRD
+
+Run by the owner on 2 December 2026 (04:37 UTC), after #135 (decision 58) and #136 (the new-mart
+sample PRD) were merged. Issue GR-16. First the app had to be brought back: it was crashing on
+start (already at 03:53 UTC that day), while its Lakebase compute was disabled and the `production`
+branch archived. Re-enabling the compute through the API and restarting the app fixed it.
+
+| Check | Result | Detail |
+|---|---|---|
+| The design agent's run succeeds | PASS | One model; every requirement has a test |
+| The design agent's TRD can be approved as drafted | PASS | |
+| The design is for a new mart, not on main yet | FAIL | It extended `mart_payer_adjudication_monthly` |
+| The build agent's run succeeds | PASS | |
+| The test agent's run succeeds | PASS | 1 of 12 tests failed |
+| Every test the agents wrote passes | FAIL | `reason_counts_sum_to_denied_total` (R4) |
+
+Both failures came from the sample PRD, not from Grain:
+
+- **It had the existing mart's grain** (payer and adjudication month) over the same tables, and did
+  not say it was a separate mart. The design agent added the denial columns to the existing mart
+  instead, a reasonable reading of that PRD. The new check caught it.
+- **It said denials fall into five reason categories.** They fall into thirteen: the five-value list
+  taken from `schema.sql` belongs to another column, and the PRD was written while the warehouse
+  was down, so it was not checked against the data. R4's test, that the five reason counts add up
+  to the denied count, failed as it should.
+
+**Fixed:** the sample PRD now asks for a new mart with one row per payer, month and reason
+category, taking every category as recorded, and says the existing mart stays as it is. Its figures
+were checked on the warehouse (`examples/sample-new-mart/README.md`).
+
 ## First run: stopped at the tests, rightly; two checks were missing
 
 Run by the owner on 20 November 2026 (12:55 UTC) with `npm run e2e:evidence` against the deployed
