@@ -54,8 +54,8 @@ export function layoutBlock(layout: ModelLayout): string {
 
 /**
  * Problems with the TRD's model layouts: a block that does not parse, a test that names a
- * requirement the PRD does not have, two layouts for one model, and, when the PRD is known, a
- * requirement no layout tests (M2 criterion 3).
+ * requirement the PRD does not have, two layouts for one model, a relationship test that can never
+ * run or pass, and, when the PRD is known, a requirement no layout tests (M2 criterion 3).
  */
 export function checkLayouts(trd: Trd, prdRequirements?: readonly Criterion[]): TrdProblem[] {
   const blocks = layoutBlocks(trd.changes);
@@ -72,6 +72,30 @@ export function checkLayouts(trd: Trd, prdRequirements?: readonly Criterion[]): 
     }
     names.add(b.layout.name);
     for (const id of testedRequirements(b.layout)) tested.add(id);
+  }
+  // Relationship tests run in the issue's dev schema: a bare name finds only the models built
+  // there, so any other table must be named in full. A test against its own model never passes.
+  const models = new Set(blocks.flatMap((b) => (b.layout ? [b.layout.name] : [])));
+  for (const b of blocks) {
+    const l = b.layout;
+    if (!l) continue;
+    for (const c of l.columns) {
+      for (const t of c.tests) {
+        if (t.type !== "relationship") continue;
+        if (t.to === l.name)
+          problems.push({
+            severity: "error",
+            at: "changes",
+            message: `${l.name}.${c.name} has a relationship test against its own model, which can never pass; test against another table's key, or use a model test.`,
+          });
+        else if (!t.to.includes(".") && !models.has(t.to))
+          problems.push({
+            severity: "error",
+            at: "changes",
+            message: `${l.name}.${c.name} has a relationship test against ${t.to}, which is not a model in this TRD; name the table in full, such as workspace.dental_claims.${t.to}.`,
+          });
+      }
+    }
   }
   if (prdRequirements) {
     const ids = new Set(prdRequirements.map((r) => r.id));

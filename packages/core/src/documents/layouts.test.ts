@@ -3,7 +3,8 @@ import { join } from "node:path";
 import { parse } from "yaml";
 import { describe, expect, it } from "vitest";
 import { parseModelLayout } from "../models/layout.ts";
-import { entryFor, joinChanges, layoutBlock, layoutEntry, splitChanges } from "./layouts.ts";
+import { checkLayouts, entryFor, joinChanges, layoutBlock, layoutEntry, splitChanges } from "./layouts.ts";
+import { emptyTrd } from "./trd.ts";
 
 const examples = join(import.meta.dirname, "../../../../examples/sample-issue");
 const layout = parseModelLayout(parse(readFileSync(join(examples, "layout.yml"), "utf8"))).layout!;
@@ -50,5 +51,39 @@ describe("Proposed changes as prose and layouts", () => {
     });
     const e = entryFor(layout);
     expect(layoutEntry(e.yaml).layout).toEqual(layout);
+  });
+});
+
+describe("relationship tests in the TRD's layouts", () => {
+  const withRelationship = (to: string) => ({
+    ...layout,
+    columns: layout.columns.map((c) =>
+      c.name === "payer_organization_id"
+        ? {
+            ...c,
+            tests: [{ type: "relationship" as const, requirement: "R5", to, column: "organization_id" }],
+          }
+        : c,
+    ),
+  });
+  const problems = (to: string) =>
+    checkLayouts({ ...emptyTrd(), changes: layoutBlock(withRelationship(to)) }).map((p) => p.message);
+
+  it("accepts a table named in full", () => {
+    expect(problems("workspace.dental_claims.dim_organization")).toEqual([]);
+  });
+
+  it("stops approval for a bare table name, which the dev schema cannot find, and for the model itself", () => {
+    expect(problems("dim_organization")).toEqual([
+      "mart_payer_adjudication_monthly.payer_organization_id has a relationship test against dim_organization, which is not a model in this TRD; name the table in full, such as workspace.dental_claims.dim_organization.",
+    ]);
+    expect(problems("mart_payer_adjudication_monthly")).toEqual([
+      "mart_payer_adjudication_monthly.payer_organization_id has a relationship test against its own model, which can never pass; test against another table's key, or use a model test.",
+    ]);
+    expect(
+      checkLayouts({ ...emptyTrd(), changes: layoutBlock(withRelationship("dim_organization")) }).every(
+        (p) => p.severity === "error",
+      ),
+    ).toBe(true);
   });
 });
