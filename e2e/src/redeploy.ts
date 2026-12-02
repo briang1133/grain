@@ -243,7 +243,9 @@ async function main() {
     );
 
     await page.goto(url(`/issues/${key}`));
-    await page.waitForSelector(".agents-panel");
+    // Wait for the runs to load: the panel's first render has none yet.
+    const runList = page.locator(".agents-panel .agent-runs");
+    await runList.waitFor({ timeout: 30_000 }).catch(() => undefined);
     const panel = await page.locator(".agents-panel").innerText();
     record(
       "The issue page shows the finished build",
