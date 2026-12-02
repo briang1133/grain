@@ -1,5 +1,29 @@
 # M2: the evidence pack on the dev workspace (issue #34, criteria 1 and 3)
 
+## Result: the pull request opened; criteria 1 and 3 are met
+
+After #138 (pull request calls ask for `contents: read` too) was deployed on 2 December 2026, the
+owner pressed **Open PR** on GR-17 again, the issue the third run below left one step short. Grain
+opened briang1133/dental-synthetic-data-generator#21 at 05:59 UTC. Checked through GitHub's API:
+
+| Check | Result |
+|---|---|
+| Open and unmerged, from `grain/gr-17` into `main`, opened by `grain-adlc[bot]` | Yes |
+| Adds `pipelines/mart_payer_denial_reason_monthly.sql`, `tests/models/mart_payer_denial_reason_monthly.sql` and `specs/GR-17/evidence.md` (and the PRD and TRD) | Yes, every file new: a new mart |
+| No manual code: the pipeline SQL was committed only by "Grain build agent" | Yes |
+| Every requirement in the evidence has a test, and every test names one | R1 2 of 2, R2 4 of 4, R3 2 of 2, R4 2 of 2, R5 3 of 3 passed; none unmapped |
+| The pull request's description is the evidence file | Yes, identical |
+
+**This meets M2 acceptance criteria 1 and 3:** starting from a signed-off PRD for a new mart model,
+with no manual code, Grain produced a pull request containing pipeline SQL, tests and an evidence
+pack, and every test in the pack names a requirement ID that has at least one test.
+
+So adding `contents: read` to the pull request token was the fix for the 422. The branch carries five
+evidence commits: one from the run, three from retries before #138, and one when the fixed pack
+(now stamped with its newest run's time, not the time of writing) replaced them. Publishing again
+with the same runs now commits nothing.
+
+
 ## Third run: every agent passed; GitHub refused the pull request
 
 Run by the owner on 2 December 2026 (04:58 UTC), after #137 (the corrected new-mart PRD) was
