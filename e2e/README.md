@@ -190,9 +190,10 @@ The build, tests and diff take several minutes in all. The report, the diff's fu
 
 `src/evidence.ts` checks that, starting from a signed-off PRD for a new mart model, with no manual code, Grain produces a pull request containing pipeline SQL, tests and an evidence pack. It also checks that every test in the evidence names a requirement and every requirement has a test.
 
-It creates one issue titled `E2E evidence <time>` from the M2 sample PRD, and commits and signs off the PRD through the app's API. From then on the agents do the work. The design agent drafts the TRD, which the check commits and approves through the API as a person would. In the issue's Agents panel it then presses **Build with the agent**, **Run the tests** and **Compare with main**, and in the Evidence panel **Accept and open PR**. It passes when:
+It creates one issue titled `E2E evidence <time>` from the new-mart sample PRD (`examples/sample-new-mart/prd.md`, a payer denials mart that is not on the analytics repo's `main`), and commits and signs off the PRD through the app's API. From then on the agents do the work. The design agent drafts the TRD, which the check commits and approves through the API as a person would. In the issue's Agents panel it then presses **Build with the agent**, **Run the tests** and **Compare with main**, and in the Evidence panel **Accept and open PR**. It passes when:
 
-- every agent run succeeds, and the TRD can be approved as drafted;
+- every agent run succeeds, the TRD can be approved as drafted, and its model is not on `main` yet;
+- every test the agents wrote passes;
 - the pull request is open, unmerged, from `grain/gr-<n>` into `main`;
 - it contains `pipelines/<model>.sql`, `tests/models/<model>.sql` and `specs/GR-<n>/evidence.md`;
 - the pipeline SQL was committed by "Grain build agent" only;
