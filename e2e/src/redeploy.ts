@@ -129,7 +129,12 @@ async function main() {
     });
     const before = await activeDeployment().catch((err: Error) => {
       throw new Error(
-        `The Databricks CLI could not read the app: ${err.message}. Sign it in to this workspace.`,
+        [
+          `The Databricks CLI could not read the app${env.profile ? ` with profile "${env.profile}"` : " with its default profile"}: ${err.message}`,
+          env.profile
+            ? "Sign that profile in to this workspace: databricks auth login --profile " + env.profile
+            : "Set DATABRICKS_CONFIG_PROFILE to this workspace's profile (see databricks auth profiles), for example: export DATABRICKS_CONFIG_PROFILE=dev",
+        ].join("\n"),
       );
     });
 

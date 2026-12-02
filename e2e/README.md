@@ -223,7 +223,7 @@ It creates one issue titled `E2E redeploy <time>` and, through the app's API, co
 - the build's progress steps carry on during or after the redeploy;
 - the issue page shows the finished build, and the page had no errors.
 
-**It writes to the analytics repo and the workspace, and redeploys the app once:** the branch `grain/gr-<n>`, the dev schema `workspace.grain_dev_gr_<n>` and its pipeline. Nothing in prod. You need the Databricks CLI signed in to the workspace (`DATABRICKS_CONFIG_PROFILE` if not the default), as for the M1 restart check.
+**It writes to the analytics repo and the workspace, and redeploys the app once:** the branch `grain/gr-<n>`, the dev schema `workspace.grain_dev_gr_<n>` and its pipeline. Nothing in prod. You need the Databricks CLI signed in to the workspace (`DATABRICKS_CONFIG_PROFILE` if not the default), as for the M1 restart check. The check runs from `e2e/`, where there is no `databricks.yml`, so the CLI does not pick the bundle's profile as it does at the repo root: `export DATABRICKS_CONFIG_PROFILE=dev` (or your workspace's profile) first.
 
 ```bash
 npm run e2e:redeploy
