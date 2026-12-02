@@ -190,11 +190,19 @@ async function main() {
         )
       ).pullRequest;
     }
+    // When it fails, the panel says why (GitHub's reason included): keep that in the report.
+    const refusal = pr
+      ? ""
+      : await page
+          .locator(".evidence-panel [role=alert]")
+          .innerText({ timeout: 5000 })
+          .catch(() => "");
     record(
       "Accept and open PR opens a pull request",
       Boolean(pr),
-      pr ? pr.url : "no pull request after 60 s",
+      pr ? pr.url : `no pull request after 60 s${refusal ? `: ${refusal}` : ""}`,
     );
+    if (!pr) await page.screenshot({ path: join(out, "publish-failed.png"), fullPage: true });
     if (!pr) return;
     await page.reload();
     await page.locator(".evidence-panel a").waitFor({ timeout: 30_000 });

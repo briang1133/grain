@@ -73,7 +73,8 @@ async function evidenceFor(db: SqlClient, issue: Issue, runs: EvidenceRuns): Pro
       status: r.status,
       summary: r.summary,
     })),
-    generatedAt: new Date().toISOString(),
+    // When the newest run finished, not now: publishing again with nothing new must not change the file.
+    generatedAt: runs.diff.finishedAt ?? runs.diff.requestedAt,
   };
 }
 

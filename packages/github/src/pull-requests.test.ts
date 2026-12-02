@@ -69,12 +69,29 @@ describe("pull requests", () => {
       url: "https://api.github.com/repos/acme/analytics/pulls/7",
       body: { body: "# Evidence, again" },
     });
-    // Reading asks for read access; writing asks for pull requests only, never contents or merging.
+    // Contents read resolves the branches; writing asks for pull requests only, never contents write.
     expect(asked).toEqual([
-      { pull_requests: "read", metadata: "read" },
-      { pull_requests: "write", metadata: "read" },
-      { pull_requests: "read", metadata: "read" },
-      { pull_requests: "write", metadata: "read" },
+      { contents: "read", pull_requests: "read", metadata: "read" },
+      { contents: "read", pull_requests: "write", metadata: "read" },
+      { contents: "read", pull_requests: "read", metadata: "read" },
+      { contents: "read", pull_requests: "write", metadata: "read" },
     ]);
+  });
+
+  it("says what GitHub said when it refuses a pull request", async () => {
+    const tokens = { token: async () => "ghs_test" } as unknown as InstallationTokens;
+    const fetchImpl = (async () =>
+      json(
+        {
+          message: "Validation Failed",
+          errors: [{ resource: "PullRequest", field: "head", code: "invalid" }],
+          documentation_url: "https://docs.github.com/rest",
+        },
+        422,
+      )) as typeof fetch;
+    const pulls = githubPullRequests(tokens, "acme/analytics", fetchImpl);
+    await expect(pulls.open({ head: "grain/gr-17", base: "main", title: "t", body: "b" })).rejects.toThrow(
+      "Could not open a pull request from grain/gr-17 in acme/analytics (HTTP 422). GitHub said: Validation Failed; head invalid",
+    );
   });
 });

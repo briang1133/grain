@@ -51,6 +51,29 @@ export class GitHubError extends Error {
 }
 
 /**
+ * GitHub's own reason for a refused request, as " GitHub said: …", or "" when the body has none.
+ * Not for token requests, whose answers are about credentials.
+ * Its `message` and each validation error's `message` or `field` and `code` are short and safe to
+ * show; anything else is left out.
+ */
+export async function githubReason(res: Response): Promise<string> {
+  const body = (await res.json().catch(() => null)) as {
+    message?: unknown;
+    errors?: { message?: unknown; field?: unknown; code?: unknown }[];
+  } | null;
+  if (!body) return "";
+  const parts = [
+    typeof body.message === "string" ? body.message : "",
+    ...(Array.isArray(body.errors) ? body.errors : []).map((e) =>
+      typeof e?.message === "string"
+        ? e.message
+        : [e?.field, e?.code].filter((x) => typeof x === "string").join(" "),
+    ),
+  ].filter(Boolean);
+  return parts.length ? ` GitHub said: ${parts.join("; ").slice(0, 400)}` : "";
+}
+
+/**
  * Issues installation tokens restricted to one repository and to the permissions asked for,
  * and reuses each token until five minutes before it expires.
  */
@@ -75,6 +98,7 @@ export class InstallationTokens {
       body: JSON.stringify({ repositories: [repoName], permissions }),
     });
     if (!res.ok) {
+      // GitHub's answer here is about credentials: keep it out of the message.
       throw new GitHubError(res.status, `GitHub refused an installation token (HTTP ${res.status}).`);
     }
     const body = (await res.json()) as { token: string; expires_at: string };
