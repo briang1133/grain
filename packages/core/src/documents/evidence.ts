@@ -39,6 +39,7 @@ export interface EvidenceInput {
   } | null;
   /** The agent runs this pack is built from: build, tests and data diff. */
   runs: EvidenceRun[];
+  /** When the newest run the pack comes from finished, so the same runs always give the same file. */
   generatedAt: string;
 }
 
@@ -163,7 +164,7 @@ export function renderEvidence(input: EvidenceInput): string {
   const lines = [
     `# Evidence for ${issue.key}: ${issue.title}`,
     "",
-    `Written by Grain on ${day(input.generatedAt)} from the issue's latest build, tests and data diff, for the branch \`${issue.branch}\`. Every number here was measured by an agent; none was written by a model.`,
+    `Written by Grain from the issue's latest build, tests and data diff, the last of which finished ${day(input.generatedAt)}, for the branch \`${issue.branch}\`. Every number here was measured by an agent; none was written by a model.`,
     "",
     "## Summary",
     "",

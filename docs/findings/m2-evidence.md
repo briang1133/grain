@@ -1,5 +1,39 @@
 # M2: the evidence pack on the dev workspace (issue #34, criteria 1 and 3)
 
+## Third run: every agent passed; GitHub refused the pull request
+
+Run by the owner on 2 December 2026 (04:58 UTC), after #137 (the corrected new-mart PRD) was
+merged. Issue GR-17.
+
+| Check | Result | Detail |
+|---|---|---|
+| The design agent's run succeeds | PASS | One new model, `mart_payer_denial_reason_monthly`; every requirement has a test |
+| The design agent's TRD can be approved as drafted | PASS | |
+| The design is for a new mart, not on main yet | PASS | |
+| The build agent's run succeeds | PASS | |
+| Every test the agents wrote passes | PASS | 13 of 13; every requirement R1 to R5 has at least one |
+| The data-diff agent's run succeeds | PASS | New: 2,956 rows, the count R1 expects |
+| Accept and open PR opens a pull request | FAIL | No pull request after 60 s |
+
+The evidence was committed to `grain/gr-17` with the owner as author, then GitHub refused the pull
+request: "Could not open a pull request from grain/gr-17 in briang1133/dental-synthetic-data-generator
+(HTTP 422)". The branch was 7 commits ahead of `main` and 0 behind, the description about 6 KB, and
+the GitHub App's installation grants read and write on code and pull requests.
+
+- **Likely cause, fixed:** Grain asked GitHub for a token with `pull_requests: write` and metadata
+  only, no `contents`. Spike S3, which opened a pull request, had `contents: write` too. Without
+  contents access the token may not be able to resolve the branches a pull request names, and
+  GitHub answers 422 rather than 403. The pull request calls now ask for `contents: read` as well,
+  never write. This is the likely cause, not proven: the app's tokens cannot be made outside the app.
+- **GitHub's reason is now in the error.** The message gave only the status code. Pull request
+  errors now carry GitHub's own message and validation details; token errors still do not, since
+  their answers are about credentials. The e2e records the Evidence panel's error and a screenshot
+  when publishing fails.
+- **Publishing again committed the evidence again.** Each attempt wrote a new commit (three on
+  `grain/gr-17`), because the pack carried the time it was written. It now carries the time the
+  newest run it comes from finished, so the same runs always give the same file.
+
+
 ## Second run: a faulty sample PRD
 
 Run by the owner on 2 December 2026 (04:37 UTC), after #135 (decision 58) and #136 (the new-mart
