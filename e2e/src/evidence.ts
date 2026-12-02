@@ -161,7 +161,11 @@ async function main() {
 
     // The agents, from the issue's page.
     if (!(await runAgent(page, key, "build", "Build with the agent"))) return;
-    if (!(await runAgent(page, key, "test", "Run the tests"))) return;
+    const tests = await runAgent(page, key, "test", "Run the tests");
+    if (!tests) return;
+    // A failing test stops the flow before the data diff, as it should; say so rather than wait.
+    record("Every test the agents wrote passes", tests.summary.startsWith("All "), tests.summary);
+    if (!tests.summary.startsWith("All ")) return;
     if (!(await runAgent(page, key, "data-diff", "Compare with main"))) return;
 
     // A person reads the evidence and presses one button.

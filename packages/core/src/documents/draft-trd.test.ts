@@ -136,6 +136,17 @@ describe("reading the design agent's reply", () => {
     ]);
   });
 
+  it("asks again for a relationship test against a table it does not name in full", () => {
+    const l = sample();
+    (l.columns as Record<string, unknown>[])[0]!.tests = [
+      { type: "relationship", requirement: "R5", to: "dim_organization", column: "organization_id" },
+    ];
+    const read = readTrdDraft(reply([l]), input());
+    expect(read.ok && read.draft.problems).toContain(
+      "mart_payer_adjudication_monthly.payer_organization_id has a relationship test against dim_organization, which is neither a table the PRD names nor a model; name the table in full, as the tables are listed.",
+    );
+  });
+
   it("refuses replies that are not JSON or have no models", () => {
     expect(readTrdDraft("Here is the design.", input())).toEqual({
       ok: false,

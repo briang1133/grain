@@ -235,6 +235,10 @@ export function readTrdDraft(
           problems.push(
             `${l.name}.${c.name} has a relationship test against its own model; test against another table's key, or use a model test.`,
           );
+        } else if (t.type === "relationship" && !known.has(t.to.toLowerCase())) {
+          problems.push(
+            `${l.name}.${c.name} has a relationship test against ${t.to}, which is neither a table the PRD names nor a model; name the table in full, as the tables are listed.`,
+          );
         }
       }
     }
