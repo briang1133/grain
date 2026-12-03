@@ -7,3 +7,4 @@ export * from "./agents/index.ts";
 export * from "./models/layout.ts";
 export * from "./models/test-coverage.ts";
 export * from "./models/diff-summary.ts";
+export * from "./people/index.ts";

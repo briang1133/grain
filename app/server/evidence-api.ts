@@ -4,7 +4,7 @@
 // the GitHub App, opens the pull request into the default branch with the evidence as its
 // description, or updates the description of the one already open. Grain never merges.
 import type { Application, NextFunction, Request, Response } from "express";
-import { DEFAULT_POLICY_GATES, describeDiff } from "@grain/core";
+import { DEFAULT_POLICY_GATES, describeDiff, gitPerson, publicName } from "@grain/core";
 import { evidenceDescription, renderEvidence, specPath, type EvidenceInput } from "@grain/core/documents";
 import { issueBranch, parseIssueKey } from "@grain/core/issues";
 import {
@@ -45,7 +45,11 @@ async function evidenceFor(db: SqlClient, issue: Issue, runs: EvidenceRuns): Pro
   return {
     issue: { key: issue.key, title: issue.title, branch: issue.branch ?? issueBranch(issue.key) },
     requirements: signOff?.requirements ?? [],
-    signedOff: { by: signOff?.decidedBy ?? "nobody", at: signOff?.decidedAt ?? new Date(0).toISOString() },
+    // Names, not email addresses: the pack goes into the analytics repo and its pull request (decision 59).
+    signedOff: {
+      by: signOff ? publicName(signOff.decidedBy) : "nobody",
+      at: signOff?.decidedAt ?? new Date(0).toISOString(),
+    },
     tests: {
       target: tests!.target,
       at: tests!.at,
@@ -67,7 +71,7 @@ async function evidenceFor(db: SqlClient, issue: Issue, runs: EvidenceRuns): Pro
     runs: [runs.build, runs.test, runs.diff].map((r) => ({
       agent: r.agent,
       id: r.id,
-      requestedBy: r.requestedBy,
+      requestedBy: publicName(r.requestedBy),
       requestedAt: r.requestedAt,
       finishedAt: r.finishedAt,
       status: r.status,
@@ -164,7 +168,7 @@ export function registerEvidenceRoutes(app: Application, deps: EvidenceApiDeps):
           branch,
           content: markdown,
           message: `${issue.key}: evidence for runs ${ready.runs.build.id}, ${ready.runs.test.id} and ${ready.runs.diff.id}`,
-          author: { name: user, email: user },
+          author: gitPerson(user),
           sha: current?.sha ?? null,
         });
         if (written.state === "committed") commit = written.commitSha;

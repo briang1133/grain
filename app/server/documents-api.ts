@@ -2,7 +2,7 @@
 // branch in the analytics repo (issue #18), and revising one section with the model (issue #19).
 import { randomBytes } from "node:crypto";
 import type { Application, NextFunction, Request, Response } from "express";
-import { ModelError, type ModelProvider } from "@grain/core";
+import { gitPerson, ModelError, type ModelProvider } from "@grain/core";
 import {
   changedRequirements,
   checkReviseInput,
@@ -374,7 +374,7 @@ export function registerDocumentRoutes(app: Application, deps: DocumentApiDeps):
           branch,
           content: draft.content,
           message: `${issue.key}: update the ${kind.label}\n\nCommitted from Grain.`,
-          author: { name: user, email: user },
+          author: gitPerson(user),
           sha: draft.baseBlobSha,
         });
         if (written.state === "conflict") {

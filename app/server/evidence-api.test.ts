@@ -168,9 +168,12 @@ describe("the evidence pack", () => {
       },
     });
     expect(git.commits.map((c) => [c.path, c.branch, c.author.email])).toEqual([
-      ["specs/GR-1/evidence.md", "grain/gr-1", ANA],
+      ["specs/GR-1/evidence.md", "grain/gr-1", "ana@people.grain.invalid"],
     ]);
     const file = git.files.get("grain/gr-1:specs/GR-1/evidence.md")!.content;
+    // Names, never email addresses (decision 59).
+    expect(file).not.toContain("@example.com");
+    expect(file).toContain("| ana |");
     expect(file).toContain("# Evidence for GR-1: Payer mart");
     expect(prs[0]).toMatchObject({ title: "GR-1: Payer mart", base: "main", body: file });
 
