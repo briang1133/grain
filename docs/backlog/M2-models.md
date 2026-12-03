@@ -28,5 +28,5 @@ Design reference: `docs/design/` screens TRD (model layout) and Verify.
 1. Starting from a signed-off PRD for a new mart model, with no manual code, Grain produces a pull request containing pipeline SQL, tests and an evidence pack.
 2. The data diff correctly reports a deliberately introduced change to an existing model: row counts and at least one changed metric.
 3. Every test in the evidence pack names a requirement ID, and every requirement ID has at least one test.
-4. Redeploying the app during a build does not interrupt the build, and the board shows its progress afterwards. Checked by `npm run e2e:redeploy`, not yet run on the dev workspace.
+4. Redeploying the app during a build does not interrupt the build, and the board shows its progress afterwards. Met: checked on the dev workspace with `npm run e2e:redeploy` on GR-18 (`docs/findings/m2-redeploy.md`).
 5. The service principal cannot write to the prod catalog or merge the pull request; a test proves both.

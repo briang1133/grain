@@ -35,6 +35,8 @@ export default function AgentsPanel({
 }) {
   const [runner, setRunner] = useState<AgentRunner | null>(null);
   const [runs, setRuns] = useState<AgentRun[]>([]);
+  // Until the first load, the panel must not say that no agent has run.
+  const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [designApproved, setDesignApproved] = useState<boolean | null>(null);
@@ -52,6 +54,7 @@ export default function AgentsPanel({
       const data = await api.agentRuns(issueKey);
       setRunner(data.runner);
       setRuns(data.runs);
+      setLoaded(true);
       onRuns?.(data.runs);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Loading agent runs failed.");
@@ -161,7 +164,11 @@ export default function AgentsPanel({
           {error}
         </p>
       )}
-      {runs.length === 0 ? (
+      {!loaded ? (
+        error ? null : (
+          <p className="muted">Loading agent runs…</p>
+        )
+      ) : runs.length === 0 ? (
         <p className="muted">No agent has run on this issue yet.</p>
       ) : (
         <ul className="agent-runs">

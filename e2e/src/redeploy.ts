@@ -129,7 +129,12 @@ async function main() {
     });
     const before = await activeDeployment().catch((err: Error) => {
       throw new Error(
-        `The Databricks CLI could not read the app: ${err.message}. Sign it in to this workspace.`,
+        [
+          `The Databricks CLI could not read the app${env.profile ? ` with profile "${env.profile}"` : " with its default profile"}: ${err.message}`,
+          env.profile
+            ? "Sign that profile in to this workspace: databricks auth login --profile " + env.profile
+            : "Set DATABRICKS_CONFIG_PROFILE to this workspace's profile (see databricks auth profiles), for example: export DATABRICKS_CONFIG_PROFILE=dev",
+        ].join("\n"),
       );
     });
 
@@ -238,7 +243,9 @@ async function main() {
     );
 
     await page.goto(url(`/issues/${key}`));
-    await page.waitForSelector(".agents-panel");
+    // Wait for the runs to load: the panel's first render has none yet.
+    const runList = page.locator(".agents-panel .agent-runs");
+    await runList.waitFor({ timeout: 30_000 }).catch(() => undefined);
     const panel = await page.locator(".agents-panel").innerText();
     record(
       "The issue page shows the finished build",
