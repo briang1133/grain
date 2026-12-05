@@ -216,7 +216,8 @@ describe("committing documents", () => {
     expect(git.commits[0]).toMatchObject({
       path: "specs/GR-1/prd.md",
       branch: "grain/gr-1",
-      author: { email: ANA },
+      // Never the email address: the analytics repo may be public (decision 59).
+      author: { name: "ana", email: "ana@people.grain.invalid" },
       sha: null,
     });
     expect(git.files.get("grain/gr-1:specs/GR-1/prd.md")!.content).toContain("### R1. One row per payer");

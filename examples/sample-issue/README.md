@@ -1,6 +1,6 @@
 # The M2 sample issue
 
-M2 proves the whole flow on one issue of kind "model" (docs/backlog/M2-models.md). This is that issue, on the reference analytics repo `briang1133/dental-synthetic-data-generator`. It adds a mart over the repo's generated tables, built as Lakeflow pipeline SQL. The Python generator is not changed.
+M2 proves the whole flow on one issue of kind "model" (docs/backlog/M2-models.md). This is that issue, on the reference analytics repo `briang1133/synthetic-claims-analytics`. It adds a mart over the repo's generated tables, built as Lakeflow pipeline SQL. The Python generator is not changed.
 
 ## The issue
 

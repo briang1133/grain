@@ -1,6 +1,10 @@
 # Reference analytics repo
 
-Grain is developed and tested against one real analytics repo: `briang1133/dental-synthetic-data-generator` (private). Treat it as the first "team analytics repo". Do not copy its contents into this repo.
+Grain is developed and tested against one real analytics repo: `briang1133/synthetic-claims-analytics` (public). Treat it as the first "team analytics repo". Do not copy its contents into this repo.
+
+It replaced `briang1133/dental-synthetic-data-generator` (private) on 5 December 2026 (decision 59), so that GitHub can protect `main`: on a free account GitHub protects only public repos. It started from a snapshot of the old repo's `main` at `fe8a6d4`, in one commit, with `.grain/grain.yml` pointing at the new name. The old repo is kept, private and unchanged, as an archive. Pull request numbers and commits before that date in this repo's docs (for example #12, #20 and #21) are in the old repo.
+
+`main` carries the ruleset in `bundle/github/analytics-main-ruleset.json`: only the repository admin role may update `main`, and only by merging a pull request; a pull request needs one approval; no force pushes or deletion. Grain's GitHub App is not on the bypass list, so it cannot merge, whatever its token allows.
 
 Read on 14 November 2026 at commit `a2bdcd0`; `.grain/` added on 15 November 2026. Re-read it before relying on these notes.
 

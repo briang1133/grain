@@ -62,7 +62,15 @@ databricks secrets put-secret grain github-app-private-key < path/to/your-key.pe
 
 ## 5. Add `.grain/grain.yml` to the analytics repo
 
-Grain reads its settings from the analytics repo. Add `.grain/grain.yml` through a pull request there. The format is in `docs/config.md`; `examples/analytics-repo/.grain/` has a full example, and briang1133/dental-synthetic-data-generator#12 shows a real one for a repo whose dev and prod share a catalog.
+Grain reads its settings from the analytics repo. Add `.grain/grain.yml` through a pull request there. The format is in `docs/config.md`; `examples/analytics-repo/.grain/` has a full example, and `.grain/grain.yml` in briang1133/synthetic-claims-analytics is a real one for a repo whose dev and prod share a catalog.
+
+Protect the analytics repo's default branch so that Grain cannot merge: its GitHub App writes code to issue branches, so only GitHub's rules can stop it from updating `main` (decision 59). As the repo's admin, from the Grain repo's root:
+
+```bash
+gh api -X POST repos/<owner>/<analytics repo>/rulesets --input bundle/github/analytics-main-ruleset.json
+```
+
+Only the repository admin role may then update the default branch, and only by merging a pull request with one approval. GitHub offers rulesets on private repos only with a paid plan; on a free account the repo must be public, and Grain writes no email addresses into it.
 
 ## 6. Configure the fork's GitHub Actions
 
