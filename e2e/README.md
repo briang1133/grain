@@ -231,3 +231,25 @@ npm run e2e:redeploy
 
 The report, the redeploy's output and the build's progress steps (`steps.json`) go to `e2e/results/redeploy-<time>/`.
 
+
+## Guardrails (M2 criterion 5)
+
+`src/guardrails.ts` proves that the service principal cannot write to the prod catalog and that Grain cannot merge a pull request into the analytics repo (decision 60).
+
+It creates one issue titled `E2E guardrails <time>` and presses **Check the guardrails**. The guardrails agent runs as the app's service principal in the agent job:
+
+- **Prod:** on the SQL warehouse it tries to create a table in prod and to insert no rows into a prod table.
+- **Merge:** as Grain's GitHub App, with the widest token it may use, it opens a pull request that adds one file under `.grain/guard-checks/`, then tries to move the default branch to it and to merge it. It then closes the pull request and deletes the branch.
+
+It passes when:
+
+- each of the four attempts was refused, Unity Catalog's and GitHub's own reasons are recorded, and the run succeeded;
+- GitHub's public API, read without credentials, shows the default branch where it was before and the pull request closed and not merged.
+
+**It writes to the analytics repo:** one branch, `grain/guard-gr-<n>-run-<id>`, and one closed pull request. Nothing reaches the default branch or prod. The analytics repo must be public, as it is for decision 59.
+
+```bash
+npm run e2e:guardrails
+```
+
+The report, the agent's steps (`steps.json`) and screenshots go to `e2e/results/guardrails-<time>/`.

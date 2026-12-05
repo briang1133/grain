@@ -3,6 +3,7 @@
 import { buildAgent } from "./build.ts";
 import { dataDiffAgent } from "./data-diff.ts";
 import { designAgent } from "./design.ts";
+import { guardrailsAgent } from "./guardrails.ts";
 import { requirementsAgent } from "./requirements.ts";
 import { smokeAgent } from "./smoke.ts";
 import { testAgent } from "./test.ts";
@@ -15,5 +16,6 @@ export const AGENTS: ReadonlyMap<string, AgentCode> = new Map([
   ["build", buildAgent],
   ["test", testAgent],
   ["data-diff", dataDiffAgent],
+  ["guardrails", guardrailsAgent],
 ]);
 export type { AgentCode, AgentContext, AgentResult } from "./types.ts";
