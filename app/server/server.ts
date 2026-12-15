@@ -5,7 +5,8 @@ import { createEngineRegistry } from "@grain/core";
 import { lakeflowEngine } from "@grain/engine-lakeflow";
 import { githubFileSource, githubPullRequests, githubSpecRepo, InstallationTokens } from "@grain/github";
 import { configStatus, readAnalyticsRepoSettings } from "./config-status.ts";
-import { getTheme, isTheme, MIGRATIONS, runMigrations, setTheme, type SqlClient } from "@grain/db";
+import { getTheme, isTheme, MIGRATIONS, setTheme, type SqlClient } from "@grain/db";
+import { migrateDatabase } from "./database-startup.ts";
 import { buildHello, type DatabaseStatus, type LakebaseCheck } from "./hello.ts";
 import { BodyError, requestJson, signedInUser } from "./identity.ts";
 import { registerDocumentRoutes } from "./documents-api.ts";
@@ -65,23 +66,23 @@ async function startRunner(): Promise<void> {
 createApp({
   plugins: [server(), lakebase()],
   async onPluginsReady(appkit) {
-    // Bring the Lakebase schema up to date before serving. A failure is reported by /api/hello
-    // and in the logs rather than crashing the app, so the cause stays visible.
-    const connection = await appkit.lakebase.pool.connect();
-    try {
-      const result = await runMigrations(connection, MIGRATIONS);
-      database = { state: "ready", version: result.version };
-      console.log(`[grain] database at version ${result.version}; applied ${JSON.stringify(result.applied)}`);
-    } catch (err) {
-      database = { state: "failed", error: (err as Error).message };
-      console.error("[grain] database migration failed:", err);
-    } finally {
-      connection.release();
-    }
+    // Bring the Lakebase schema up to date before serving. A failure, even not reaching Lakebase,
+    // is reported by /api/hello and in the logs rather than crashing the app, and is retried below.
+    const migrate = async () => {
+      database = await migrateDatabase(() => appkit.lakebase.pool.connect(), MIGRATIONS);
+    };
+    await migrate();
 
     // Set up the agent runner's job without holding up the app, then watch for lost runs.
     void startRunner();
+    let migrating = false;
     setInterval(() => {
+      if (database.state === "failed" && !migrating) {
+        // Lakebase may come back (a compute re-enabled or restarted) without the app restarting.
+        migrating = true;
+        void migrate().finally(() => (migrating = false));
+        return;
+      }
       if (runner.state !== "ready" || database.state !== "ready") return;
       const db = {
         query: async <T>(text: string, params?: unknown[]) => ({
