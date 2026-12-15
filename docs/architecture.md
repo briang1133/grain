@@ -44,7 +44,7 @@ Layout Grain expects in the analytics repo:
   grain.yml          platform, catalogs, warehouse, engine, secret references
   policy.yml         risk tiers and human gates
   agents/*.md        one Markdown file per agent
-  skills/*/SKILL.md  team standards that agents load
+  skills/*/SKILL.md  team standards that agents load: frontmatter, then one rule per "## <rule-id>: <title>"
 specs/<ISSUE-ID>/
   prd.md             requirements with IDs
   trd.md             design, model layouts, test plan, maintenance plan
@@ -102,6 +102,7 @@ Proposed starting point, to be refined in M1.
 | `data_diff` | agent run id, issue id, baseline and issue schemas, asset, status (compared, new, duplicate keys, failed), the engine's whole result; one row per model per data diff run (decision 56) |
 | `pull_request` | issue id, number, url, head and base branches, who opened it, the evidence commit, who published last; one row per pull request Grain opened (decision 57) |
 | `test_result` | agent run id, issue id, schema tested, asset, test name, requirement id, passed, failing rows, detail; one row per test per test agent run (decision 54) |
+| `finding` | agent run id, issue id, gate (tests, data diff, cost, standards, sensitive data, coverage), asset, file and line, the rule it cites, a quote from the line, what is wrong and how to fix it; one row per finding per run, for the fix agent (decision 61) |
 
 Git is the source of truth for committed documents. Lakebase holds drafts, state and history.
 

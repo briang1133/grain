@@ -4,6 +4,7 @@ export * from "./issues/index.ts";
 export * from "./documents/index.ts";
 export * from "./model.ts";
 export * from "./agents/index.ts";
+export * from "./skills/index.ts";
 export * from "./models/layout.ts";
 export * from "./models/test-coverage.ts";
 export * from "./models/diff-summary.ts";

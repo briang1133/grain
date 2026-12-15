@@ -55,6 +55,7 @@ export async function runAgent(deps: RunnerDeps, runId: number): Promise<{ ok: b
       issue,
       definition: loaded.definition,
       config: config.config,
+      repo: deps.repo,
       workspace: deps.workspace,
       db: deps.db,
       model: deps.model,

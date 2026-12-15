@@ -128,7 +128,7 @@ const accept = async (runs: { build: number; test: number; diff: number }) =>
 describe("the evidence pack", () => {
   it("waits for the build, tests and data diff, then for acceptance on a high-risk issue", async () => {
     expect((await call("GET", "/api/issues/GR-1/evidence")).body).toMatchObject({
-      blocked: "Build with the agent first: the evidence starts from a successful build.",
+      blocked: "Build with the agent first: the evidence is written once a build succeeds.",
       markdown: null,
       pullRequest: null,
     });

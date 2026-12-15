@@ -1,4 +1,4 @@
-import type { AgentDefinition, Engine, GrainConfig, ModelProvider } from "@grain/core";
+import type { AgentDefinition, ConfigSource, Engine, GrainConfig, ModelProvider } from "@grain/core";
 import type { AgentRun, Issue, SqlClient } from "@grain/db";
 import type { MergeGuard, SpecRepo } from "@grain/github";
 import type { Workspace } from "../workspace.ts";
@@ -10,6 +10,8 @@ export interface AgentContext {
   definition: AgentDefinition;
   /** `.grain/grain.yml` from the analytics repo's default branch. */
   config: GrainConfig;
+  /** The analytics repo's default branch: team configuration such as skills, which an issue cannot change. */
+  repo: ConfigSource;
   workspace: Workspace;
   /** Lakebase, as the agents' identity. */
   db: SqlClient;

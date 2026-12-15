@@ -420,6 +420,16 @@ describe("agent runs API", () => {
     expect((await call("POST", "/api/issues/GR-1/agents/data-diff/runs")).status).toBe(202);
   });
 
+  it("starts the standards agent only once the design is approved and the data diff has run", async () => {
+    expect((await call("POST", "/api/issues/GR-1/agents/standards/runs")).body.error).toBe(
+      "Approve the design first: the standards agent checks what was built from an approved design.",
+    );
+    await approveGate(client, issueId, "approve_design", ANA, "", {});
+    expect((await call("POST", "/api/issues/GR-1/agents/standards/runs")).body.error).toBe(
+      "Build with the agent first: the standards are checked once a build succeeds.",
+    );
+  });
+
   it("shows the newest data diff with a summary of each model", async () => {
     expect((await call("GET", "/api/issues/GR-1/diff")).body).toEqual({
       blocked: "Approve the design first: the data diff compares what was built from an approved design.",
