@@ -250,7 +250,7 @@ describe("sign-offs and approvals", () => {
       ["approve_pull_request", true],
     ]);
     expect(all.find((g) => g.gate === "accept_evidence")!.blockers).toEqual([
-      "Build with the agent first: the evidence starts from a successful build.",
+      "Build with the agent first: the evidence is written once a build succeeds.",
     ]);
     expect(all.find((g) => g.gate === "approve_pull_request")!.blockers).toEqual([
       "Arrives with the reviewer agent in M2.",

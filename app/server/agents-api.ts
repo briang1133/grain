@@ -13,6 +13,7 @@ import {
   latestRun,
   latestTestRun,
   testsGateRefusal,
+  standardsGateRefusal,
   listQuestions,
   listRuns,
   type SqlClient,
@@ -59,6 +60,12 @@ async function preconditions(db: SqlClient, agent: string, issueId: number): Pro
       return "Approve the design first: the data diff compares what was built from an approved design.";
     }
     return testsGateRefusal(db, issueId);
+  }
+  if (agent === "standards") {
+    if (!(await gateApproved(db, issueId, "approve_design"))) {
+      return "Approve the design first: the standards agent checks what was built from an approved design.";
+    }
+    return standardsGateRefusal(db, issueId);
   }
   if (agent === "design") {
     if (!(await gateApproved(db, issueId, "prd_signoff"))) {

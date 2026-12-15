@@ -107,4 +107,30 @@ describe("githubFileSource", () => {
       githubFileSource(tokensB, { repo: "acme/analytics" }, broken as unknown as typeof fetch).readFile("a"),
     ).rejects.toThrow(GitHubError);
   });
+
+  it("lists the folders in a folder on the default branch, as the skills live in", async () => {
+    const fetchImpl = routes(
+      json([
+        { type: "dir", path: ".grain/skills/sql-style" },
+        { type: "file", path: ".grain/skills/README.md" },
+        { type: "dir", path: ".grain/skills/docs" },
+      ]),
+    );
+    const tokens = new InstallationTokens(credentials, fetchImpl as unknown as typeof fetch, () => NOW);
+    const source = githubFileSource(tokens, { repo: "acme/analytics" }, fetchImpl as unknown as typeof fetch);
+    expect(await source.listFolders!(".grain/skills")).toEqual([
+      ".grain/skills/sql-style",
+      ".grain/skills/docs",
+    ]);
+    const [url, init] = fetchImpl.mock.calls[1] as unknown as [string, RequestInit];
+    expect(url).toBe("https://api.github.com/repos/acme/analytics/contents/.grain/skills");
+    expect((init.headers as Record<string, string>).Accept).toBe("application/vnd.github+json");
+
+    const missing = routes(new Response("", { status: 404 }));
+    const tokensB = new InstallationTokens(credentials, missing as unknown as typeof fetch, () => NOW);
+    expect(
+      await githubFileSource(tokensB, { repo: "acme/analytics" }, missing as unknown as typeof fetch)
+        .listFolders!(".grain/skills"),
+    ).toEqual([]);
+  });
 });

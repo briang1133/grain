@@ -22,6 +22,8 @@ export interface ConfigSource {
   readonly label: string;
   /** Returns the file's text, or null when it does not exist. */
   readFile(path: string): Promise<string | null>;
+  /** Paths of the folders directly in a folder; empty when it does not exist. Needed to load skills. */
+  listFolders?(dir: string): Promise<string[]>;
 }
 
 export interface ParseOptions {

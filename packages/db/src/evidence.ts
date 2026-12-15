@@ -17,17 +17,19 @@ export interface EvidenceRuns {
 export async function evidenceRuns(
   client: SqlClient,
   issueId: number,
+  /** What waits for these runs, as in "the evidence is written" or "the standards are checked". */
+  next = "the evidence is written",
 ): Promise<{ ok: true; runs: EvidenceRuns } | { ok: false; reason: string }> {
   const build = await latestRun(client, issueId, "build");
   if (build?.status !== "succeeded")
-    return { ok: false, reason: "Build with the agent first: the evidence starts from a successful build." };
-  const tests = await testsGateRefusal(client, issueId, "the evidence is written");
+    return { ok: false, reason: `Build with the agent first: ${next} once a build succeeds.` };
+  const tests = await testsGateRefusal(client, issueId, next);
   if (tests) return { ok: false, reason: tests };
   const test = (await latestRun(client, issueId, "test"))!;
   if (test.id < build.id)
     return { ok: false, reason: "Run the tests again: the models were rebuilt after the last test run." };
   const diff = await latestRun(client, issueId, "data-diff");
-  if (!diff) return { ok: false, reason: "Compare with main first: the evidence includes the data diff." };
+  if (!diff) return { ok: false, reason: `Compare with main first: ${next} once the data diff has run.` };
   if (diff.status !== "succeeded")
     return {
       ok: false,

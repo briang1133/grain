@@ -66,11 +66,13 @@ const reason = async () => {
 
 describe("evidence readiness", () => {
   it("needs a build, then tests that pass, then a data diff, each after the one before", async () => {
-    expect(await reason()).toBe("Build with the agent first: the evidence starts from a successful build.");
+    expect(await reason()).toBe("Build with the agent first: the evidence is written once a build succeeds.");
     const build = await finished("build");
     expect(await reason()).toBe("Run the tests first: the evidence is written once the tests pass.");
     const test = await finished("test");
-    expect(await reason()).toBe("Compare with main first: the evidence includes the data diff.");
+    expect(await reason()).toBe(
+      "Compare with main first: the evidence is written once the data diff has run.",
+    );
     await finished("data-diff", false);
     expect(await reason()).toBe("The latest data diff failed. Compare with main again.");
     const diff = await finished("data-diff");
