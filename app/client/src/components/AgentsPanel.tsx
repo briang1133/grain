@@ -138,6 +138,15 @@ export default function AgentsPanel({
         >
           {busy === "smoke" ? "Starting…" : "Check the agent runner"}
         </button>
+        <button
+          type="button"
+          className="button"
+          title="Tries to write to prod and to merge into the analytics repo's default branch, as the agents' identities. Both must be refused."
+          onClick={() => void start("guardrails")}
+          disabled={busy !== null || active || runner?.state !== "ready"}
+        >
+          {busy === "guardrails" ? "Starting…" : "Check the guardrails"}
+        </button>
       </div>
       {designApproved === false && (
         <p className="muted small">

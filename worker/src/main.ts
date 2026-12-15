@@ -3,7 +3,7 @@
 import { createEngineRegistry } from "@grain/core";
 import type { SqlClient } from "@grain/db";
 import { lakeflowEngine } from "@grain/engine-lakeflow";
-import { githubFileSource, githubSpecRepo, InstallationTokens } from "@grain/github";
+import { githubFileSource, githubMergeGuard, githubSpecRepo, InstallationTokens } from "@grain/github";
 import pg from "pg";
 import { AGENTS } from "./agents/index.ts";
 import { parseWorkerArgs } from "./args.ts";
@@ -31,6 +31,7 @@ try {
       workspace,
       model: env.modelEndpoint ? workerModel(workspace, env.modelEndpoint) : null,
       specs: githubSpecRepo(tokens, env.github.repo),
+      mergeGuard: githubMergeGuard(tokens, env.github.repo),
       agents: AGENTS,
       engines: createEngineRegistry([lakeflowEngine]),
     },

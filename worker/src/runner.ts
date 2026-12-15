@@ -7,7 +7,7 @@ import {
   type EngineRegistry,
   type ModelProvider,
 } from "@grain/core";
-import type { SpecRepo } from "@grain/github";
+import type { MergeGuard, SpecRepo } from "@grain/github";
 import { getIssue, getRun, runFinished, runProgress, runStarted, type SqlClient } from "@grain/db";
 import type { AgentCode } from "./agents/index.ts";
 import type { Workspace } from "./workspace.ts";
@@ -19,6 +19,7 @@ export interface RunnerDeps {
   workspace: Workspace;
   model: ModelProvider | null;
   specs: SpecRepo;
+  mergeGuard?: MergeGuard;
   agents: ReadonlyMap<string, AgentCode>;
   engines: EngineRegistry;
 }
@@ -58,6 +59,7 @@ export async function runAgent(deps: RunnerDeps, runId: number): Promise<{ ok: b
       db: deps.db,
       model: deps.model,
       specs: deps.specs,
+      mergeGuard: deps.mergeGuard,
       engine: deps.engines.get(config.config.engine),
       progress: async (message, detail) => {
         await runProgress(deps.db, runId, run.agent, message, detail);
