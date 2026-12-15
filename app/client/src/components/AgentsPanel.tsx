@@ -1,7 +1,7 @@
-// Agent runs on an issue (issues #24, #29, #30 and #31). Blue marks an agent at work, always with
-// words. A person starts the build agent here once the design is approved, the test agent once a
-// build has succeeded and the data diff once the tests pass, and can start the smoke agent to check
-// that the runner works. The requirements and design agents start from the PRD and TRD tabs.
+// Agent runs on an issue (issues #24, #29, #30, #31 and #32). Blue marks an agent at work, always
+// with words. A person starts the build agent here once the design is approved, the test agent once
+// a build has succeeded, the data diff once the tests pass and the standards check once the data
+// diff has run, and can start the smoke agent to check that the runner works. The requirements and design agents start from the PRD and TRD tabs.
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError, type AgentRun, type AgentRunner } from "../api.ts";
 
@@ -87,6 +87,15 @@ export default function AgentsPanel({
       .catch(() => setDiffBlocked(undefined));
   }, [issueKey, refresh, lastFinished]);
 
+  // The standards check comes after the data diff, as Verify's gates run in order (decision 61).
+  const [standardsBlocked, setStandardsBlocked] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    api
+      .standards(issueKey)
+      .then((v) => setStandardsBlocked(v.blocked))
+      .catch(() => setStandardsBlocked(undefined));
+  }, [issueKey, refresh, lastFinished]);
+
   const start = async (agent: string) => {
     setBusy(agent);
     setError(null);
@@ -132,6 +141,15 @@ export default function AgentsPanel({
         </button>
         <button
           type="button"
+          className="button agent"
+          title="Checks each changed model's files against the rules in the analytics repo's .grain/skills/."
+          onClick={() => void start("standards")}
+          disabled={busy !== null || active || runner?.state !== "ready" || standardsBlocked !== null}
+        >
+          {busy === "standards" ? "Starting…" : "Check the standards"}
+        </button>
+        <button
+          type="button"
           className="button"
           onClick={() => void start("smoke")}
           disabled={busy !== null || active || runner?.state !== "ready"}
@@ -162,6 +180,9 @@ export default function AgentsPanel({
         </p>
       )}
       {built && !active && diffBlocked && <p className="muted small">Compare with main: {diffBlocked}</p>}
+      {built && !active && !diffBlocked && standardsBlocked && (
+        <p className="muted small">Check the standards: {standardsBlocked}</p>
+      )}
       {runner?.state === "starting" && <p className="muted">The agent runner is starting.</p>}
       {runner?.state === "unavailable" && (
         <p role="alert" className="error">

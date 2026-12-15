@@ -15,7 +15,8 @@
     "data-diff": "tsx src/data-diff.ts",
     "evidence": "tsx src/evidence.ts",
     "redeploy": "tsx src/redeploy.ts",
-    "guardrails": "tsx src/guardrails.ts"
+    "guardrails": "tsx src/guardrails.ts",
+    "standards": "tsx src/standards.ts"
   },
   "devDependencies": {
     "playwright": "1.63.0",

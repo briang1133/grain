@@ -154,6 +154,26 @@ export interface DiffView {
   } | null;
 }
 
+/** One place where a model's code departs from a team standard (issue #32); mirrors StoredFinding in db. */
+export interface FindingView {
+  id: number;
+  assetKind: string;
+  assetName: string;
+  path: string;
+  line: number | null;
+  /** `<skill>/<rule-id>`. */
+  rule: string;
+  quote: string;
+  message: string;
+  fix: string;
+}
+
+/** The newest successful standards check, and why a new one cannot start (null when it can). */
+export interface StandardsView {
+  blocked: string | null;
+  run: { agentRunId: number; gate: string; at: string; findings: FindingView[] } | null;
+}
+
 /** The pull request Grain opened for an issue (issue #34). */
 export interface IssuePullRequest {
   number: number;
@@ -352,6 +372,7 @@ export const api = {
     ),
   diff: (key: string) => getJson<DiffView>(`/api/issues/${encodeURIComponent(key)}/diff`),
   tests: (key: string) => getJson<TestsView>(`/api/issues/${encodeURIComponent(key)}/tests`),
+  standards: (key: string) => getJson<StandardsView>(`/api/issues/${encodeURIComponent(key)}/standards`),
   questions: async (key: string) =>
     (await getJson<{ questions: AgentQuestion[] }>(`/api/issues/${encodeURIComponent(key)}/questions`))
       .questions,

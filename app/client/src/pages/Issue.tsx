@@ -7,6 +7,7 @@ import IssueTabs from "../components/IssueTabs.tsx";
 import AgentsPanel from "../components/AgentsPanel.tsx";
 import TestsPanel from "../components/TestsPanel.tsx";
 import DiffPanel from "../components/DiffPanel.tsx";
+import StandardsPanel from "../components/StandardsPanel.tsx";
 import EvidencePanel from "../components/EvidencePanel.tsx";
 import GatesPanel from "../components/GatesPanel.tsx";
 import StageControls from "../components/StageControls.tsx";
@@ -35,6 +36,8 @@ export default function Issue() {
   const [testsSeen, setTestsSeen] = useState<number | null>(null);
   // Likewise the newest finished data diff run, for the Data diff panel.
   const [diffSeen, setDiffSeen] = useState<number | null>(null);
+  // And the newest finished standards check, for the Standards panel.
+  const [standardsSeen, setStandardsSeen] = useState<number | null>(null);
   const onRuns = useCallback((runs: { id: number; agent: string; status: string }[]) => {
     const done = runs.find(
       (r) => r.agent === "test" && !["requested", "queued", "running"].includes(r.status),
@@ -44,6 +47,10 @@ export default function Issue() {
       (r) => r.agent === "data-diff" && !["requested", "queued", "running"].includes(r.status),
     );
     setDiffSeen(diffed?.id ?? null);
+    const checked = runs.find(
+      (r) => r.agent === "standards" && !["requested", "queued", "running"].includes(r.status),
+    );
+    setStandardsSeen(checked?.id ?? null);
   }, []);
 
   useEffect(() => {
@@ -120,6 +127,7 @@ export default function Issue() {
       <AgentsPanel issueKey={issue.key} refresh={gatesChanged} onRuns={onRuns} />
       <TestsPanel issueKey={issue.key} refresh={testsSeen} />
       <DiffPanel issueKey={issue.key} refresh={diffSeen} />
+      <StandardsPanel issueKey={issue.key} refresh={standardsSeen} />
       <EvidencePanel
         issueKey={issue.key}
         refresh={`${diffSeen}:${testsSeen}:${gatesChanged}`}
