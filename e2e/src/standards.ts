@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { chromium, type Page } from "playwright";
 import { readEnv } from "./env.ts";
+import { printChanges } from "./progress.ts";
 
 const run = promisify(execFile);
 const env = readEnv();
@@ -73,10 +74,11 @@ async function checkStandards(page: Page, key: string): Promise<Run | undefined>
   await pressable.click();
   const started = Date.now();
   let state: Run | undefined;
+  const say = printChanges();
   while (Date.now() - started < 15 * 60_000) {
     state = (await runs(page, key)).find((r) => r.agent === "standards" && r.id > before);
     if (state && ["succeeded", "failed", "cancelled"].includes(state.status)) break;
-    process.stdout.write(`  ${state?.status ?? "no run yet"}${state?.summary ? `: ${state.summary}` : ""}\n`);
+    say(`  ${state?.status ?? "no run yet"}${state?.summary ? `: ${state.summary}` : ""}\n`);
     await page.waitForTimeout(5_000);
   }
   return state;

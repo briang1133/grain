@@ -18,6 +18,7 @@ import { carryCriteria, layoutBlock, parsePrd, type Trd } from "@grain/core/docu
 import { chromium, type Page } from "playwright";
 import { parse } from "yaml";
 import { readEnv } from "./env.ts";
+import { printChanges } from "./progress.ts";
 
 const run = promisify(execFile);
 const env = readEnv();
@@ -123,12 +124,11 @@ async function runAgent(page: Page, key: string, agent: string, button: string):
   await pressable.click();
   const started = Date.now();
   let state: Run | undefined;
+  const say = printChanges();
   while (Date.now() - started < 25 * 60_000) {
     state = (await runs()).find((r) => r.agent === agent && r.id > before);
     if (state && ["succeeded", "failed", "cancelled"].includes(state.status)) break;
-    process.stdout.write(
-      `  ${agent}: ${state?.status ?? "no run yet"}${state?.summary ? `: ${state.summary}` : ""}\n`,
-    );
+    say(`  ${agent}: ${state?.status ?? "no run yet"}${state?.summary ? `: ${state.summary}` : ""}\n`);
     await page.waitForTimeout(10_000);
   }
   return state;
@@ -140,6 +140,26 @@ async function githubToken(): Promise<string> {
   if (!token)
     throw new Error("Set GITHUB_TOKEN or sign in with `gh auth login` to check the analytics repo.");
   return token;
+}
+
+/** The CLI counts the expected change as you, so check it is signed in before creating anything. */
+async function checkCli(): Promise<void> {
+  const profile = env.profile ? ["--profile", env.profile] : [];
+  try {
+    await run("databricks", ["current-user", "me", ...profile], { timeout: 60_000 });
+  } catch {
+    const profiles = await run("databricks", ["auth", "profiles"], { timeout: 60_000 })
+      .then((r) => r.stdout.trim())
+      .catch(() => ""); // The CLI may not be installed at all.
+    throw new Error(
+      [
+        `The Databricks CLI is not signed in${env.profile ? ` with profile "${env.profile}"` : " with a default profile"}, so the test could not count the expected change in fact_claim.`,
+        profiles
+          ? `Profiles it knows:\n${profiles}\nSet DATABRICKS_CONFIG_PROFILE to the one for this workspace, for example: export DATABRICKS_CONFIG_PROFILE=<name>`
+          : "Sign in with: databricks auth login --host <your workspace URL>",
+      ].join("\n"),
+    );
+  }
 }
 
 /** The answer as you, read-only: adjudicated partially paid claims in fact_claim right now. */
@@ -174,6 +194,7 @@ async function main() {
     await call(page, "GET", "/api/me").catch(() => {
       throw new Error("The app does not accept the saved session. Run `npm run e2e:login` again.");
     });
+    await checkCli();
 
     // The existing model must be on main: the baseline is built from it (decision 56).
     const issue = await call<{ key: string; version: number; analyticsRepo: string }>(

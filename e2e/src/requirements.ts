@@ -9,6 +9,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium, type Page } from "playwright";
 import { readEnv } from "./env.ts";
+import { printChanges } from "./progress.ts";
 
 const env = readEnv();
 const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
@@ -60,6 +61,7 @@ const shot = (page: Page, name: string) =>
 
 async function waitForRun(page: Page, key: string, count: number): Promise<Run> {
   const started = Date.now();
+  const say = printChanges();
   while (Date.now() - started < 10 * 60_000) {
     const runs = (await get<{ runs: Run[] }>(page, `/api/issues/${key}/agents`)).runs.filter(
       (r) => r.agent === "requirements",
@@ -67,7 +69,7 @@ async function waitForRun(page: Page, key: string, count: number): Promise<Run> 
     const latest = runs[0];
     if (runs.length >= count && latest && ["succeeded", "failed", "cancelled"].includes(latest.status))
       return latest;
-    process.stdout.write(`  ${latest?.status ?? "no run"}${latest?.summary ? `: ${latest.summary}` : ""}\n`);
+    say(`  ${latest?.status ?? "no run"}${latest?.summary ? `: ${latest.summary}` : ""}\n`);
     await page.waitForTimeout(5000);
   }
   throw new Error("The requirements agent did not finish within 10 minutes.");
