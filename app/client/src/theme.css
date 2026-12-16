@@ -1155,6 +1155,18 @@ ul.plain li {
   overflow-wrap: anywhere;
 }
 
+.human-text {
+  color: var(--human-t);
+}
+
+.standards-panel {
+  margin-bottom: 16px;
+}
+
+.finding-quote {
+  white-space: pre-wrap;
+}
+
 .diff-panel {
   margin-bottom: 16px;
 }

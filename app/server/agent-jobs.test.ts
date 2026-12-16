@@ -5,6 +5,7 @@ import {
   createIssue,
   getRun,
   recordDiffResults,
+  recordFindings,
   recordTestResults,
   requestRun,
   runFinished,
@@ -467,6 +468,44 @@ describe("agent runs API", () => {
       baseTarget: "workspace.grain_dev_gr_1_base",
       results: [
         { changed: 1, summary: "mart_x: 3 rows on both sides; 1 changed, all in n, total 5 → 7 (+2)." },
+      ],
+    });
+  });
+
+  it("shows the newest successful standards check's findings, and why a new one cannot start", async () => {
+    expect((await call("GET", "/api/issues/GR-1/standards")).body).toEqual({
+      blocked: "Approve the design first: the standards agent checks what was built from an approved design.",
+      run: null,
+    });
+    const run = await requestRun(client, { issueId, agent: "standards", requestedBy: ANA });
+    await runStarted(client, run.id, "standards");
+    await recordFindings(client, {
+      agentRunId: run.id,
+      issueId,
+      agent: "standards",
+      gate: "standards",
+      findings: [
+        {
+          assetKind: "model",
+          assetName: "mart_x",
+          path: "pipelines/mart_x.sql",
+          line: 12,
+          rule: "sql-style/keywords-upper",
+          quote: "select a,",
+          message: "select is lower case.",
+          fix: "Write SELECT.",
+        },
+      ],
+      outcome: {},
+    });
+    // A run counts once it has succeeded.
+    expect((await call("GET", "/api/issues/GR-1/standards")).body.run).toBeNull();
+    await runFinished(client, run.id, "standards", { ok: true, summary: "1 finding" });
+    expect((await call("GET", "/api/issues/GR-1/standards")).body.run).toMatchObject({
+      agentRunId: run.id,
+      gate: "standards",
+      findings: [
+        { path: "pipelines/mart_x.sql", line: 12, rule: "sql-style/keywords-upper", fix: "Write SELECT." },
       ],
     });
   });

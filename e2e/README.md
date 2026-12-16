@@ -210,6 +210,24 @@ npm run e2e:evidence
 
 The design, build, tests and diff take several minutes in all. The report, the TRD the design agent drafted, the evidence pack and a screenshot go to `e2e/results/evidence-<time>/`.
 
+## Standards agent (issue #32)
+
+`src/standards.ts` checks the standards agent on the workspace. It needs an issue whose data diff has run, such as the one `npm run e2e:diff` created, named by `GRAIN_E2E_ISSUE`, and `.grain/agents/standards.md` and `.grain/skills/sql-style/SKILL.md` merged into the analytics repo. It presses **Check the standards** in the issue's Agents panel. Then it adds a test written in lower case to the issue's tests file, checks again, and puts the file back. It passes when:
+
+- the standards agent's run succeeds, and its findings are recorded for that run;
+- every finding cites a rule in `sql-style` on main, names one of the model's files, and quotes the line it names, as read from GitHub on the issue's branch independently of the app;
+- the Standards panel shows the result: the first finding's rule, or "Meets every rule";
+- with the lower-case test added, the run still succeeds, its summary leads with the findings, and one finding cites `sql-style/keywords-upper` on the added line;
+- the page had no errors.
+
+**It writes to the analytics repo:** two commits to the model's tests file on the issue's branch `grain/gr-<n>`, one adding the lower-case test and one putting the file back, as you (with `GITHUB_TOKEN` or `gh auth login`). The agent itself writes nothing but findings; nothing in the warehouse.
+
+```bash
+GRAIN_E2E_ISSUE=GR-13 npm run e2e:standards
+```
+
+The report, the findings of both runs (`findings.json`, `findings-planted.json`) and two screenshots go to `e2e/results/standards-<time>/`.
+
 ## Redeploy during a build (M2 criterion 4)
 
 `src/redeploy.ts` checks that redeploying the app during a build does not interrupt the build, and that the board shows its progress afterwards. Agents run as a job and report to Lakebase, so the app can go away and come back without the build noticing; this proves it.

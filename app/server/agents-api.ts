@@ -10,6 +10,7 @@ import {
   getIssue,
   lastPrdSignOff,
   latestDiffRun,
+  latestFindings,
   latestRun,
   latestTestRun,
   testsGateRefusal,
@@ -191,6 +192,18 @@ export function registerAgentRoutes(app: Application, deps: AgentApiDeps): void 
         blocked,
         run: run && { ...run, results: run.results.map((r) => ({ ...r, summary: describeDiff(r) })) },
       });
+    }),
+  );
+
+  // The newest standards findings (issue #32), and why a new check cannot start (null when it can).
+  app.get(
+    "/api/issues/:key/standards",
+    route(async (_req, res, _user, issueId) => {
+      const [run, blocked] = await Promise.all([
+        latestFindings(deps.db, issueId, "standards", "standards"),
+        preconditions(deps.db, "standards", issueId),
+      ]);
+      res.json({ blocked, run });
     }),
   );
 
