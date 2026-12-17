@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { layoutBlocks, parsePrd, parseTrd } from "@grain/core/documents";
 import { chromium, type Page } from "playwright";
 import { readEnv } from "./env.ts";
+import { printChanges } from "./progress.ts";
 
 const env = readEnv();
 const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
@@ -78,12 +79,13 @@ async function main() {
     await page.click("button:has-text('Draft with the agent')");
     const started = Date.now();
     let run: Run | undefined;
+    const say = printChanges();
     while (Date.now() - started < 10 * 60_000) {
       run = (await call<{ runs: Run[] }>(page, "GET", `/api/issues/${key}/agents`)).runs.find(
         (r) => r.agent === "design",
       );
       if (run && ["succeeded", "failed", "cancelled"].includes(run.status)) break;
-      process.stdout.write(`  ${run?.status ?? "no run"}${run?.summary ? `: ${run.summary}` : ""}\n`);
+      say(`  ${run?.status ?? "no run"}${run?.summary ? `: ${run.summary}` : ""}\n`);
       await page.waitForTimeout(5000);
     }
     record(

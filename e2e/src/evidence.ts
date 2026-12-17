@@ -17,6 +17,7 @@ import { promisify } from "node:util";
 import { layoutBlocks, parsePrd, parseTrd } from "@grain/core/documents";
 import { chromium, type Page } from "playwright";
 import { readEnv } from "./env.ts";
+import { printChanges } from "./progress.ts";
 
 const run = promisify(execFile);
 const env = readEnv();
@@ -63,12 +64,11 @@ async function runAgent(page: Page, key: string, agent: string, button: string, 
   await pressable.click();
   const started = Date.now();
   let state: Run | undefined;
+  const say = printChanges();
   while (Date.now() - started < 25 * 60_000) {
     state = (await runs()).find((r) => r.agent === agent && r.id > before);
     if (state && ["succeeded", "failed", "cancelled"].includes(state.status)) break;
-    process.stdout.write(
-      `  ${agent}: ${state?.status ?? "no run yet"}${state?.summary ? `: ${state.summary}` : ""}\n`,
-    );
+    say(`  ${agent}: ${state?.status ?? "no run yet"}${state?.summary ? `: ${state.summary}` : ""}\n`);
     await page.waitForTimeout(10_000);
   }
   record(

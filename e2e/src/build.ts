@@ -16,6 +16,7 @@ import { carryCriteria, layoutBlock, parsePrd, type Trd } from "@grain/core/docu
 import { chromium, type Page } from "playwright";
 import { parse } from "yaml";
 import { readEnv } from "./env.ts";
+import { printChanges } from "./progress.ts";
 
 const run = promisify(execFile);
 const env = readEnv();
@@ -130,6 +131,7 @@ async function main() {
     await page.click("button:has-text('Build with the agent')");
     const started = Date.now();
     let runState: { status: string; summary: string; error: string | null } | undefined;
+    const say = printChanges();
     while (Date.now() - started < 20 * 60_000) {
       runState = (
         await call<{ runs: { agent: string; status: string; summary: string; error: string | null }[] }>(
@@ -139,9 +141,7 @@ async function main() {
         )
       ).runs.find((r) => r.agent === "build");
       if (runState && ["succeeded", "failed", "cancelled"].includes(runState.status)) break;
-      process.stdout.write(
-        `  ${runState?.status ?? "no run"}${runState?.summary ? `: ${runState.summary}` : ""}\n`,
-      );
+      say(`  ${runState?.status ?? "no run"}${runState?.summary ? `: ${runState.summary}` : ""}\n`);
       await page.waitForTimeout(10_000);
     }
     const seconds = Math.round((Date.now() - started) / 1000);

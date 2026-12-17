@@ -146,19 +146,20 @@ The first build of an issue takes a few minutes while the pipeline starts. The r
 
 ## Test agent (issue #30)
 
-`src/test-agent.ts` checks the test agent on the workspace. It needs an issue whose build has succeeded, such as the one `npm run e2e:build` created, named by `GRAIN_E2E_ISSUE`. It presses **Run the tests** in the issue's Agents panel. Then it adds a test that always finds two rows to the issue's tests file, runs the tests again, and puts the file back. It passes when:
+`src/test-agent.ts` checks the test agent on the workspace. It needs an issue whose build has succeeded, such as the one `npm run e2e:build` created, named by `GRAIN_E2E_ISSUE`. It presses **Run the tests** in the issue's Agents panel. Then it adds a test that always finds two rows to the issue's tests file, runs the tests again, puts the file back and runs the tests once more, so the issue is left ready for the next gate. It passes when:
 
 - the test agent's run succeeds, and every test is recorded with the issue's dev schema;
 - every test names a requirement in the signed-off PRD, and every requirement R1 to R5 has a test;
 - every test the build agent wrote passes on the sample mart, which the agent refreshed from today's sources first;
 - the Tests panel shows the results by requirement;
 - with the broken test added, the run still succeeds, its summary leads with the failures, and the broken test is the only new failure, recorded under R1 with 2 failing rows and examples of them;
+- with the file put back, the tests run again and the broken test is gone;
 - the page had no errors.
 
-**It writes to the analytics repo:** two commits to `tests/models/mart_payer_adjudication_monthly.sql` on the issue's branch `grain/gr-<n>`, one adding the broken test and one putting the file back, as you (with `GITHUB_TOKEN` or `gh auth login`). The test agent itself reruns the issue's dev pipeline `grain-dev-gr-<n>` before each test run, so `workspace.grain_dev_gr_<n>` is refreshed twice; nothing in prod. Before the first run, `.grain/agents/test.md` must be merged into the analytics repo.
+**It writes to the analytics repo:** two commits to `tests/models/mart_payer_adjudication_monthly.sql` on the issue's branch `grain/gr-<n>`, one adding the broken test and one putting the file back, as you (with `GITHUB_TOKEN` or `gh auth login`). The test agent itself reruns the issue's dev pipeline `grain-dev-gr-<n>` before each test run, so `workspace.grain_dev_gr_<n>` is refreshed three times; nothing in prod. Before the first run, `.grain/agents/test.md` must be merged into the analytics repo.
 
 ```bash
-GRAIN_E2E_ISSUE=GR-13 npm run e2e:test
+GRAIN_E2E_ISSUE=GR-<n> npm run e2e:test
 ```
 
 The report and two screenshots (all passing, then one failing) go to `e2e/results/test-agent-<time>/`.
@@ -178,7 +179,7 @@ It creates one issue of kind "fix" titled `E2E data diff <time>`. Through the ap
 
 **It writes to the analytics repo and the workspace:** the branch `grain/gr-<n>` (PRD, TRD, model and tests), the dev schemas `workspace.grain_dev_gr_<n>` and `workspace.grain_dev_gr_<n>_base`, and their pipelines. Nothing in prod. `.grain/agents/data-diff.md` must be on the analytics repo's `main`.
 
-You need `GITHUB_TOKEN` or `gh auth login`, and the Databricks CLI signed in to the workspace, as for the build check.
+You need `GITHUB_TOKEN` or `gh auth login`, and the Databricks CLI signed in to the workspace, as for the build check. Unless its profile is `DEFAULT`, set `DATABRICKS_CONFIG_PROFILE` (see `databricks auth profiles`); the check stops before creating anything if the CLI cannot sign in.
 
 ```bash
 npm run e2e:diff
@@ -223,8 +224,10 @@ The design, build, tests and diff take several minutes in all. The report, the T
 **It writes to the analytics repo:** two commits to the model's tests file on the issue's branch `grain/gr-<n>`, one adding the lower-case test and one putting the file back, as you (with `GITHUB_TOKEN` or `gh auth login`). The agent itself writes nothing but findings; nothing in the warehouse.
 
 ```bash
-GRAIN_E2E_ISSUE=GR-13 npm run e2e:standards
+GRAIN_E2E_ISSUE=GR-<n> npm run e2e:standards
 ```
+
+`GR-<n>` is the key `npm run e2e:diff` printed (`created GR-<n>`). The issue's branch must still be in the analytics repo; issues from before the repo was recreated on 5 December 2026 have none.
 
 The report, the findings of both runs (`findings.json`, `findings-planted.json`) and two screenshots go to `e2e/results/standards-<time>/`.
 

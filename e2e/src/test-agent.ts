@@ -5,7 +5,8 @@
 // `npm run e2e:build` created). It presses "Run the tests" in the issue's Agents panel and checks the
 // results through the app's API and the Tests panel. Then, to prove a failing test is reported, it
 // adds one test that always finds two rows to the tests file on the issue's branch, runs the tests
-// again, and puts the file back as it was. It writes only that file on the issue's branch; the agent
+// again, puts the file back as it was and runs the tests once more, so the issue is left with a
+// test run that does not include the broken test. It writes only that file on the issue's branch; the agent
 // itself reruns the issue's dev pipeline before each test run (decision 55).
 import { execFile } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -13,6 +14,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { chromium, type Page } from "playwright";
 import { readEnv } from "./env.ts";
+import { printChanges } from "./progress.ts";
 
 const run = promisify(execFile);
 const env = readEnv();
@@ -80,10 +82,11 @@ async function runTests(page: Page, key: string): Promise<Run | undefined> {
   await page.click("button:has-text('Run the tests')");
   const started = Date.now();
   let state: Run | undefined;
+  const say = printChanges();
   while (Date.now() - started < 15 * 60_000) {
     state = (await runs(page, key)).find((r) => r.agent === "test" && r.id > before);
     if (state && ["succeeded", "failed", "cancelled"].includes(state.status)) break;
-    process.stdout.write(`  ${state?.status ?? "no run yet"}${state?.summary ? `: ${state.summary}` : ""}\n`);
+    say(`  ${state?.status ?? "no run yet"}${state?.summary ? `: ${state.summary}` : ""}\n`);
     await page.waitForTimeout(5_000);
   }
   return state;
@@ -241,6 +244,22 @@ async function main() {
     await page.reload();
     await page.locator(".tests-panel").waitFor({ timeout: 30_000 });
     await page.screenshot({ path: join(out, "issue-failing.png"), fullPage: true });
+
+    // Put the file back and run the tests once more, so the issue's latest test run is not the
+    // broken one: Verify's later gates wait for passing tests (e2e:standards needs them).
+    const putBack = restore;
+    restore = null;
+    await putBack();
+    const third = await runTests(page, key);
+    const last = await call<Tests>(page, "GET", `/api/issues/${key}/tests`);
+    const stillFailing = (last.run?.results ?? []).filter((r) => !r.passed);
+    record(
+      "With the file put back, the tests run again and the broken test is gone",
+      third?.status === "succeeded" &&
+        !(last.run?.results ?? []).some((r) => r.name === BROKEN) &&
+        stillFailing.length === failing.length,
+      third ? `${third.status}: ${third.summary || third.error}` : "no run",
+    );
     record("No errors in the page", pageErrors.length === 0, pageErrors.join("; ") || "none");
   } catch (err) {
     record("Run the check", false, (err as Error).message);

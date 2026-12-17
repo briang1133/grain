@@ -11,6 +11,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium, type Page } from "playwright";
 import { readEnv } from "./env.ts";
+import { printChanges } from "./progress.ts";
 
 const env = readEnv();
 const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
@@ -117,10 +118,11 @@ async function main() {
     await page.locator("button:has-text('Check the guardrails')").click();
     const started = Date.now();
     let run: Run | undefined;
+    const say = printChanges();
     while (Date.now() - started < 15 * 60_000) {
       run = (await get<{ runs: Run[] }>(page, `/api/issues/${key}/agents`)).runs[0];
       if (run && TERMINAL.has(run.status)) break;
-      process.stdout.write(`  ${run?.status ?? "no run"}\n`);
+      say(`  ${run?.status ?? "no run"}\n`);
       await page.waitForTimeout(5000);
     }
     await page.reload();
