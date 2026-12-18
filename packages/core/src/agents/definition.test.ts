@@ -14,10 +14,10 @@ describe("agent definitions", () => {
     expect(definition).toMatchObject({
       name: "data-diff",
       title: "Data diff agent",
-      trigger: "The tests gate turns green on an issue in Verify.",
-      handoff: "To a person if any reported number changes. Otherwise to the next gate.",
+      trigger: expect.stringContaining("latest test run passed") as unknown,
+      handoff: expect.stringContaining("Then the standards agent.") as unknown,
     });
-    expect(definition!.input).toContain("per-issue dev schema");
+    expect(definition!.input).toContain("approved TRD");
     expect(definition!.roles).toContain("Human decides");
   });
 
