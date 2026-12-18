@@ -205,6 +205,35 @@ export interface EvidenceView {
   pullRequest: IssuePullRequest | null;
 }
 
+/** One agent in the catalog (M6): its definition from the analytics repo, or why it cannot run. */
+export interface CatalogAgent {
+  name: string;
+  stage: string;
+  state: "ready" | "missing" | "invalid";
+  definition: {
+    name: string;
+    title: string;
+    trigger: string;
+    input: string;
+    action: string;
+    output: string;
+    handoff: string;
+    roles: string | null;
+  } | null;
+  problems: { at: string; message: string }[];
+}
+
+export type Catalog =
+  | { state: "not_configured" }
+  | { state: "unreachable"; source: string; error: string }
+  | {
+      state: "loaded";
+      source: string;
+      agents: CatalogAgent[];
+      skills: { name: string; title: string; description: string; rules: { id: string; title: string }[] }[];
+      skillProblems: { skill: string; message: string }[];
+    };
+
 export interface Epic {
   id: number;
   title: string;
@@ -372,6 +401,7 @@ export const api = {
     getJson<{ runner: AgentRunner; runs: AgentRun[] }>(`/api/issues/${encodeURIComponent(key)}/agents`),
   startAgent: (key: string, agent: string) =>
     send<AgentRun>("POST", `/api/issues/${encodeURIComponent(key)}/agents/${agent}/runs`),
+  catalog: () => getJson<Catalog>("/api/catalog"),
   evidence: (key: string) => getJson<EvidenceView>(`/api/issues/${encodeURIComponent(key)}/evidence`),
   publishEvidence: (key: string) =>
     send<{ pullRequest: IssuePullRequest; opened: boolean; path: string; commit: string | null }>(

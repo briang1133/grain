@@ -51,6 +51,7 @@ export default function Shell() {
           <NavLink to="/" end>
             Board
           </NavLink>
+          <NavLink to="/agents">Agents</NavLink>
           <NavLink to="/setup">Setup</NavLink>
         </nav>
         <div className="shell-status">

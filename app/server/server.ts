@@ -17,6 +17,7 @@ import { registerIssueRoutes } from "./issues-api.ts";
 import { databricksModel } from "./model.ts";
 import { ensureAgentJob, readRunnerSettings, reconcileRuns, workspaceApi } from "./agent-jobs.ts";
 import { registerAgentRoutes, type RunnerState } from "./agents-api.ts";
+import { registerCatalogRoutes } from "./catalog-api.ts";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
@@ -219,6 +220,15 @@ createApp({
           return status.state === "valid" ? status.config.git.default_branch : "main";
         },
       });
+
+      // The agents and skills catalog (M6): definitions and skills from the analytics repo's default branch.
+      registerCatalogRoutes(app, () =>
+        analyticsRepo.ok
+          ? githubFileSource(tokens ?? new InstallationTokens(analyticsRepo.settings), {
+              repo: analyticsRepo.settings.repo,
+            })
+          : null,
+      );
 
       app.get("/api/config", (_req, res, next) => {
         readConfig()
