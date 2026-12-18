@@ -6,7 +6,7 @@ Goal: a different analytics team can pick Grain up without talking to its author
 
 - [ ] `grain init` equivalent in the browser: a first-run setup page that checks each connection (app database, catalogs, warehouse, secret scope, GitHub App, model provider) and writes `.grain/grain.yml` to the analytics repo through a pull request.
 - [ ] Starter `.grain/` folder: default agents, a small set of skills, a default policy. Derive the first skills from the playbooks in the reference analytics repo.
-- [ ] Agents and skills catalog page, read-only: lists what is in `.grain/` with each agent's trigger, input, action, output and handoff.
+- [x] Agents and skills catalog page, read-only: lists what is in `.grain/` with each agent's trigger, input, action, output and handoff. The **Agents** page (`/agents`) lists every agent Grain has code for, by stage, with its definition from the default branch or why it cannot run (missing or invalid), and each skill's rules. A worker test keeps the list in step with the agents the worker runs.
 - [ ] Upgrade path: document how a fork pulls upstream changes, and keep team-specific files out of paths upstream touches.
 - [ ] Sample analytics repo with public sample data, so a team can try Grain before pointing it at real work.
 - [ ] Cost notes: what the app, Lakebase and job runs cost to keep running, measured on the sample repo.
