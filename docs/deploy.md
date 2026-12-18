@@ -145,7 +145,11 @@ The sample in `examples/sample-new-mart/` is a request for a mart that is not in
 2. On the **PRD** tab, paste the sections of `examples/sample-new-mart/prd.md`, **Commit changes**, then **Sign off**. (Or describe the request in a sentence and press **Draft with the agent**.)
 3. On the **TRD** tab, **Draft with the agent**, read the design, **Commit changes** and **Approve design**.
 4. In the **Agents** panel on the issue page, press in turn: **Build with the agent** (writes the pipeline SQL and tests, commits them to `grain/gr-<n>` and builds them in `workspace.grain_dev_gr_<n>`), **Run the tests**, **Compare with main**, **Check the standards**, and **Fix the findings** if the check left any. Each run's steps show on the issue's **Activity** tab and on the Board.
-5. After a fix, run the tests, compare and check again. Then in the **Evidence** panel, **Accept and open PR**: Grain opens a pull request with the SQL, the tests and the evidence pack. You review and merge it; Grain never can.
+5. After a fix, run the tests, compare and check again. The issue's **Verify** tab shows the gates in order and what each one found, the effect on reported numbers, and **Check it yourself**: one read-only query on the issue's dev schema or on prod, recorded on the issue.
+6. On **Verify**, **Accept and open PR**: Grain opens a pull request with the SQL, the tests and the evidence pack, and the reviewer agent leaves a first review on it, as comments. You review and merge it; Grain never can.
+7. Move the issue to **Done**: the cleanup agent removes its dev pipelines and dev schemas.
+
+The **Agents** page lists every agent and skill in the analytics repo's `.grain/`, and says which ones cannot run and why.
 
 Every agent action and every decision is in the audit log. Nothing touches `dental_claims`: the agents can only read it.
 
@@ -173,7 +177,8 @@ Grain runs on Free Edition with these limits (`docs/findings/m0-workspace-limits
 | Setup: App database **Migration failed** | Read the message; the app logs (Compute → Apps → grain → Logs) have the full error |
 | The deploy says a Lakebase project already exists (Free Edition) | See "Free Edition" above |
 | The app stops during its health check, or Setup says it **Could not reach Lakebase**, with "The endpoint has been disabled" in the logs | The Lakebase compute was disabled (open question 25). Re-enable it: `databricks postgres update-endpoint projects/grain/branches/production/endpoints/primary spec.disabled --json '{"spec": {"disabled": false}}'`, then start the app. The app retries the database every 30 seconds while it runs |
-| An agent fails with "The <name> agent's definition cannot be used" | `.grain/agents/<name>.md` is not on the analytics repo's default branch. Copy it from `examples/analytics-repo/.grain/agents/` |
+| An agent fails with "The <name> agent's definition cannot be used" | `.grain/agents/<name>.md` is not on the analytics repo's default branch. Copy it from `examples/analytics-repo/.grain/agents/`. The **Agents** page lists every missing definition |
+| **Run on prod** in Verify's SQL box fails with a permission error | The app's service principal cannot read prod: run step 8, with your prod schema if it is not `workspace.dental_claims`. It needs only read access there (decision 65) |
 
 ## Not covered yet
 
