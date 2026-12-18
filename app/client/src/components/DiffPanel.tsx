@@ -1,7 +1,7 @@
 // The newest data diff on an issue (issue #31, decision 56): for each changed model, how the issue's
 // version differs from main's, built at the same time. Rows first, then the columns that changed and
-// how their totals moved, then the effect by period. Shown once the data diff agent has run. The
-// Verify page will show the same among its gates.
+// how their totals moved, then the effect by period. Shown once the data diff agent has run, on the
+// issue page and on Verify.
 import { useEffect, useState } from "react";
 import { api, ApiError, type DiffResultView, type DiffView } from "../api.ts";
 

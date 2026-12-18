@@ -1,0 +1,99 @@
+import { describe, expect, it } from "vitest";
+import type { DiffResultView, DiffView, EvidenceView, FindingView, StandardsView, TestsView } from "./api.ts";
+import { verifyGates } from "./verify-gates.ts";
+
+const noTests: TestsView = { run: null, coverage: null };
+const noDiff: DiffView = { blocked: "Run the tests first.", run: null };
+const noStandards: StandardsView = { blocked: null, fixBlocked: null, run: null };
+const noEvidence: EvidenceView = {
+  blocked: "Run the tests first.",
+  acceptance: { required: true, accepted: false },
+  runs: null,
+  markdown: null,
+  pullRequest: null,
+};
+
+const tests = (ok: boolean): TestsView => ({
+  run: { agentRunId: 1, target: "workspace.grain_dev_gr_1", at: "2026-12-18T10:00:00Z", results: [] },
+  coverage: {
+    total: 12,
+    passed: ok ? 12 : 11,
+    requirements: [],
+    uncovered: ok ? [] : ["R4"],
+    unmapped: [],
+    ok,
+  },
+});
+const result = (r: Partial<DiffResultView>): DiffResultView =>
+  ({ status: "compared", added: 0, removed: 0, changed: 0, summary: "s", ...r }) as DiffResultView;
+const diff = (...results: DiffResultView[]): DiffView => ({
+  blocked: null,
+  run: { agentRunId: 2, baseTarget: "b", target: "t", at: "2026-12-18T10:00:00Z", results },
+});
+const finding = (handled: FindingView["handled"]) => ({ id: 1, handled }) as FindingView;
+const standards = (...findings: FindingView[]): StandardsView => ({
+  blocked: null,
+  fixBlocked: null,
+  run: { agentRunId: 3, gate: "standards", at: "2026-12-18T10:00:00Z", findings },
+});
+
+describe("verifyGates", () => {
+  it("lists the gates in order, none run yet", () => {
+    const gates = verifyGates({ tests: noTests, diff: noDiff, standards: noStandards, evidence: noEvidence });
+    expect(gates.map((g) => [g.n, g.name, g.state])).toEqual([
+      [1, "Tests", "not_run"],
+      [2, "Data diff", "not_run"],
+      [3, "Standards", "not_run"],
+      [4, "Evidence", "not_run"],
+    ]);
+    expect(gates[3]!.detail).toBe("Run the tests first.");
+  });
+
+  it("passes clean gates and asks a person to look at changed numbers", () => {
+    const gates = verifyGates({
+      tests: tests(true),
+      diff: diff(result({ status: "new" }), result({ changed: 3 })),
+      standards: standards(),
+      evidence: { ...noEvidence, blocked: null },
+    });
+    expect(gates.map((g) => g.state)).toEqual(["passed", "review", "passed", "review"]);
+    expect(gates[0]!.detail).toBe("12 of 12 passing, every requirement covered.");
+    expect(gates[1]!.detail).toBe("1 existing model changes: check the numbers below.");
+  });
+
+  it("fails what is broken and says why", () => {
+    const gates = verifyGates({
+      tests: tests(false),
+      diff: diff(result({ status: "duplicate_keys", summary: "Keys repeat in the issue's version." })),
+      standards: standards(
+        finding(null),
+        finding({ outcome: "applied", commitSha: "a", detail: "", agentRunId: 4 }),
+      ),
+      evidence: noEvidence,
+    });
+    expect(gates.slice(0, 3).map((g) => [g.state, g.detail])).toEqual([
+      ["failed", "11 of 12 passing; 1 requirement without a test."],
+      ["failed", "Keys repeat in the issue's version."],
+      ["failed", "1 finding to fix."],
+    ]);
+  });
+
+  it("counts handled findings and an open pull request", () => {
+    const gates = verifyGates({
+      tests: tests(true),
+      diff: diff(result({ status: "new" })),
+      standards: standards(finding({ outcome: "skipped", commitSha: null, detail: "", agentRunId: 4 })),
+      evidence: {
+        ...noEvidence,
+        blocked: null,
+        pullRequest: { number: 7 } as EvidenceView["pullRequest"],
+      },
+    });
+    expect(gates[1]!.detail).toBe("1 new model; no existing model changes.");
+    expect(gates[2]).toMatchObject({
+      state: "review",
+      detail: expect.stringContaining("0 fixed, 1 skipped"),
+    });
+    expect(gates[3]).toMatchObject({ state: "passed", detail: "Pull request #7 is open with the evidence." });
+  });
+});
