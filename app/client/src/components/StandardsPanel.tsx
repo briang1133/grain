@@ -1,23 +1,40 @@
 // The newest standards check on an issue (issue #32): each place a changed model's code departs from
-// a rule in the team's skills, by file and line, with the line it quotes and how to fix it. Shown once
-// the standards agent has succeeded. Findings wait on a person, so they are marked orange, with words.
+// a rule in the team's skills, by file and line, with the line it quotes and how to fix it, and what
+// the fix agent did with it (decision 62). Shown once the standards agent has succeeded. An open
+// finding waits on a person, so it is marked orange, with words; a fixed one is green, with its commit.
 // The Verify page will show the same findings among its gates.
 import { useEffect, useState } from "react";
 import { api, ApiError, type FindingView, type StandardsView } from "../api.ts";
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
+function Outcome({ handled }: { handled: FindingView["handled"] }) {
+  if (!handled) return <span className="human-text small">Open</span>;
+  if (handled.outcome === "applied")
+    return (
+      <span className="ok-text small">
+        Fixed in <span className="mono">{handled.commitSha?.slice(0, 7)}</span>
+      </span>
+    );
+  return <span className="human-text small">Skipped</span>;
+}
+
 function Finding({ finding }: { finding: FindingView }) {
+  const fixed = finding.handled?.outcome === "applied";
   return (
     <li className="test-result finding">
       <div className="row">
-        <span className="dot waiting" aria-hidden="true" />
+        <span className={`dot ${fixed ? "ok" : "waiting"}`} aria-hidden="true" />
         <span className="mono">{finding.line === null ? finding.path : `line ${finding.line}`}</span>
         <span className="mono muted small">{finding.rule}</span>
+        <Outcome handled={finding.handled} />
       </div>
       <p className="small">{finding.message}</p>
       {finding.quote && <p className="mono muted small finding-quote">{finding.quote}</p>}
-      {finding.fix && <p className="small">Fix: {finding.fix}</p>}
+      {finding.fix && !finding.handled && <p className="small">Fix: {finding.fix}</p>}
+      {finding.handled?.outcome === "skipped" && (
+        <p className="small muted">Skipped by the fix agent: {finding.handled.detail}</p>
+      )}
     </li>
   );
 }
@@ -49,6 +66,16 @@ export default function StandardsPanel({ issueKey, refresh }: { issueKey: string
   if (!view?.run) return null;
   const { findings, at } = view.run;
   const files = [...new Set(findings.map((f) => f.path))];
+  const open = findings.filter((f) => !f.handled).length;
+  const applied = findings.filter((f) => f.handled?.outcome === "applied").length;
+  const skipped = findings.length - open - applied;
+
+  const status =
+    findings.length === 0
+      ? "Meets every rule"
+      : open > 0
+        ? `${plural(open, "finding", "findings")} to fix`
+        : `${applied} fixed${skipped > 0 ? `, ${skipped} skipped` : ""}: check again`;
 
   return (
     <section className="panel standards-panel" aria-labelledby="standards-heading">
@@ -56,16 +83,15 @@ export default function StandardsPanel({ issueKey, refresh }: { issueKey: string
         <h2 id="standards-heading" style={{ fontSize: 15, margin: 0 }}>
           Standards
         </h2>
-        <span className={findings.length === 0 ? "ok-text" : "human-text"}>
-          {findings.length === 0
-            ? "Meets every rule"
-            : `${plural(findings.length, "finding", "findings")} to fix`}
-        </span>
+        <span className={findings.length === 0 ? "ok-text" : "human-text"}>{status}</span>
       </div>
       <p className="muted small">
         Checked {new Date(at).toLocaleString()} against the rules in the analytics repo's{" "}
         <span className="mono">.grain/skills/</span>, on its default branch.
-        {findings.length > 0 && " Fix them on the issue's branch, then check the standards again."}
+        {open > 0 &&
+          " Fix them with the fix agent, or on the issue's branch, then check the standards again."}
+        {applied > 0 &&
+          " The fix agent changed the code: run the tests again, compare with main, then check the standards again."}
       </p>
       {files.length > 0 && (
         <ul className="test-requirements">

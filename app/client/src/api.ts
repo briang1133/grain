@@ -166,11 +166,19 @@ export interface FindingView {
   quote: string;
   message: string;
   fix: string;
+  /** What the fix agent did with it (decision 62), or null while it is open. */
+  handled: {
+    outcome: "applied" | "skipped";
+    commitSha: string | null;
+    detail: string;
+    agentRunId: number;
+  } | null;
 }
 
-/** The newest successful standards check, and why a new one cannot start (null when it can). */
+/** The newest successful standards check, and why a new check or the fix agent cannot start (null when it can). */
 export interface StandardsView {
   blocked: string | null;
+  fixBlocked: string | null;
   run: { agentRunId: number; gate: string; at: string; findings: FindingView[] } | null;
 }
 

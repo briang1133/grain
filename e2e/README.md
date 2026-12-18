@@ -231,6 +231,25 @@ GRAIN_E2E_ISSUE=GR-<n> npm run e2e:standards
 
 The report, the findings of both runs (`findings.json`, `findings-planted.json`) and two screenshots go to `e2e/results/standards-<time>/`.
 
+## Fix agent (issue #32)
+
+`src/fix.ts` checks the fix agent on the workspace. It needs an issue whose data diff has run, such as the one `npm run e2e:diff` created, named by `GRAIN_E2E_ISSUE`, and `.grain/agents/fix.md` merged into the analytics repo. If no check has left findings open, it presses **Check the standards** first. It presses **Fix the findings**, then **Run the tests**, **Compare with main** and **Check the standards** again. It passes when:
+
+- the fix agent's run succeeds and every open finding is applied or skipped;
+- each applied finding is one commit by "Grain fix agent" that changes only that finding's file, read from GitHub independently of the app;
+- until the tests run again, the data diff refuses with "Run the tests again";
+- the Standards panel shows the fixes;
+- the tests pass on the fixed code, the data diff runs, and checked again, no fixed finding comes back;
+- the page had no errors.
+
+**It writes to the analytics repo and the workspace:** the fix agent's commits on the issue's branch `grain/gr-<n>`, which it keeps, as a person would; the tests and the data diff refresh `workspace.grain_dev_gr_<n>` and `workspace.grain_dev_gr_<n>_base`. Nothing in prod.
+
+```bash
+GRAIN_E2E_ISSUE=GR-<n> npm run e2e:fix
+```
+
+The report, the findings after the fix (`fixed.json`) and after the new check (`rechecked.json`), and two screenshots go to `e2e/results/fix-<time>/`. The tests, the data diff and two standards checks take several minutes.
+
 ## Redeploy during a build (M2 criterion 4)
 
 `src/redeploy.ts` checks that redeploying the app during a build does not interrupt the build, and that the board shows its progress afterwards. Agents run as a job and report to Lakebase, so the app can go away and come back without the build noticing; this proves it.
