@@ -5,6 +5,7 @@ import {
   createIssue,
   getRun,
   recordDiffResults,
+  recordFindingFix,
   recordFindings,
   recordTestResults,
   requestRun,
@@ -508,6 +509,7 @@ describe("agent runs API", () => {
   it("shows the newest successful standards check's findings, and why a new one cannot start", async () => {
     expect((await call("GET", "/api/issues/GR-1/standards")).body).toEqual({
       blocked: "Approve the design first: the standards agent checks what was built from an approved design.",
+      fixBlocked: "Approve the design first: the fix agent changes what was built from an approved design.",
       run: null,
     });
     const run = await requestRun(client, { issueId, agent: "standards", requestedBy: ANA });
@@ -538,8 +540,34 @@ describe("agent runs API", () => {
       agentRunId: run.id,
       gate: "standards",
       findings: [
-        { path: "pipelines/mart_x.sql", line: 12, rule: "sql-style/keywords-upper", fix: "Write SELECT." },
+        {
+          path: "pipelines/mart_x.sql",
+          line: 12,
+          rule: "sql-style/keywords-upper",
+          fix: "Write SELECT.",
+          handled: null,
+        },
       ],
+    });
+    // Once the fix agent has handled a finding, the panel shows what it did.
+    type Body = { run: { findings: { id: number; handled: unknown }[] } };
+    const standards = async () => (await call("GET", "/api/issues/GR-1/standards")).body as Body;
+    const findingId = (await standards()).run.findings[0]!.id;
+    const fix = await requestRun(client, { issueId, agent: "fix", requestedBy: ANA });
+    await recordFindingFix(client, {
+      findingId,
+      agentRunId: fix.id,
+      issueId,
+      agent: "fix",
+      outcome: "applied",
+      commitSha: "abc1234def",
+      detail: "Replaced line 12.",
+    });
+    expect((await standards()).run.findings[0]!.handled).toEqual({
+      outcome: "applied",
+      commitSha: "abc1234def",
+      detail: "Replaced line 12.",
+      agentRunId: fix.id,
     });
   });
 

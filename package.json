@@ -32,7 +32,8 @@
     "e2e:evidence": "npm run evidence -w e2e",
     "e2e:redeploy": "npm run redeploy -w e2e",
     "e2e:guardrails": "npm run guardrails -w e2e",
-    "e2e:standards": "npm run standards -w e2e"
+    "e2e:standards": "npm run standards -w e2e",
+    "e2e:fix": "npm run fix -w e2e"
   },
   "devDependencies": {
     "@types/node": "22.20.5",
