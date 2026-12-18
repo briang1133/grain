@@ -2,7 +2,7 @@
 // server.extend().
 import { createApp, createWorkspaceClient, lakebase, server } from "@databricks/appkit";
 import { createEngineRegistry } from "@grain/core";
-import { lakeflowEngine } from "@grain/engine-lakeflow";
+import { lakeflowEngine, runStatement, warehouseId } from "@grain/engine-lakeflow";
 import { githubFileSource, githubPullRequests, githubSpecRepo, InstallationTokens } from "@grain/github";
 import { configStatus, readAnalyticsRepoSettings } from "./config-status.ts";
 import { getTheme, isTheme, MIGRATIONS, setTheme, type SqlClient } from "@grain/db";
@@ -17,10 +17,12 @@ import { registerIssueRoutes } from "./issues-api.ts";
 import { databricksModel } from "./model.ts";
 import { ensureAgentJob, readRunnerSettings, reconcileRuns, workspaceApi } from "./agent-jobs.ts";
 import { registerAgentRoutes, startCleanup, startFollowUp, type RunnerState } from "./agents-api.ts";
+import { registerSqlRoutes } from "./sql-api.ts";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 const engines = createEngineRegistry([lakeflowEngine]);
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const analyticsRepo = readAnalyticsRepoSettings(process.env);
 const tokens = analyticsRepo.ok ? new InstallationTokens(analyticsRepo.settings) : null;
 let database: DatabaseStatus = { state: "pending" };
@@ -221,6 +223,32 @@ createApp({
         defaultBranch: async () => {
           const status = await readConfig();
           return status.state === "valid" ? status.config.git.default_branch : "main";
+        },
+      });
+
+      // The Verify page's SQL box (decision 65): one read-only query, as the app's service principal.
+      const sqlWorkspace = { call: workspace };
+      registerSqlRoutes(app, {
+        db,
+        databaseReady: () => database.state === "ready",
+        config: async () => {
+          const status = await readConfig();
+          return status.state === "valid"
+            ? { ok: true, config: status.config }
+            : { ok: false, reason: status.state.replace("_", " ") };
+        },
+        run: async (warehouse, target, statement, rowLimit) => {
+          const id = await warehouseId(sqlWorkspace, warehouse);
+          const { columns, rows } = await runStatement(
+            sqlWorkspace,
+            sleep,
+            id,
+            target,
+            statement,
+            60_000,
+            rowLimit,
+          );
+          return { columns, rows };
         },
       });
 

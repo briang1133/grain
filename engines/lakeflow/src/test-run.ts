@@ -46,15 +46,18 @@ export async function runStatement(
   ws: EngineWorkspace,
   sleep: (ms: number) => Promise<void>,
   warehouse: string,
-  target: SchemaTarget,
+  target: { catalog: string; schema?: string | null },
   statement: string,
   timeoutMs = 10 * 60_000,
+  /** At most this many rows come back (the API's `row_limit`); all of them when not given. */
+  rowLimit?: number,
 ): Promise<StatementResult> {
   let s = await ws.call<Statement>("POST", "/api/2.0/sql/statements", {
     statement,
     warehouse_id: warehouse,
     catalog: target.catalog,
-    schema: target.schema,
+    ...(target.schema ? { schema: target.schema } : {}),
+    ...(rowLimit ? { row_limit: rowLimit } : {}),
     wait_timeout: "30s",
     on_wait_timeout: "CONTINUE",
     format: "JSON_ARRAY",

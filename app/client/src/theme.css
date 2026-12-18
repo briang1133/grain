@@ -1244,3 +1244,53 @@ ul.plain li {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* Verify: the SQL box and run details. */
+.sql-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 12px;
+  border-radius: 8px;
+  border: 1px solid var(--line-strong);
+  background: var(--field);
+  color: var(--text);
+  font-size: 12.5px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.sql-result th,
+.sql-result td,
+.run-details th,
+.run-details td {
+  text-align: left;
+}
+
+.run-details td:last-child {
+  white-space: normal;
+}
+
+.verify-gate .gate-head {
+  gap: 10px;
+}
+
+.verify-gate {
+  padding: 8px 0;
+  border-top: 1px solid var(--line-soft);
+}
+
+.verify-gate .gate-state.ok-text {
+  color: var(--ok-t);
+}
+
+.verify-gate .gate-state.error {
+  color: var(--high-t);
+}
+
+.verify-gate .gate-state.muted {
+  color: var(--muted);
+}
+
+.verify-gate p {
+  margin: 4px 0 0 22px;
+}
