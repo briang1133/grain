@@ -15,6 +15,7 @@ const fakeEngine = (id: string): Engine => ({
     upstream: [],
     downstream: [],
   }),
+  teardown: async () => [],
   deployResources: async () => [],
 });
 

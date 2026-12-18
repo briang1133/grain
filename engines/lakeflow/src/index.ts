@@ -5,6 +5,7 @@ import { buildModels } from "./build.ts";
 import { describeModel } from "./describe.ts";
 import { diffModels } from "./diff.ts";
 import { deployResources } from "./resources.ts";
+import { teardownDev } from "./teardown.ts";
 import { scaffoldModel } from "./scaffold.ts";
 import { testModels } from "./test-run.ts";
 
@@ -24,5 +25,6 @@ export const lakeflowEngine: Engine = {
   test: testModels,
   diff: diffModels,
   describe: describeModel,
+  teardown: teardownDev,
   deployResources,
 };

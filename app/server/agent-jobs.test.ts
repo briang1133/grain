@@ -465,6 +465,14 @@ describe("agent runs API", () => {
     expect((await call("POST", "/api/issues/GR-1/agents/fix/runs")).status).toBe(202);
   });
 
+  it("removes an issue's dev build only once the issue is done", async () => {
+    expect((await call("POST", "/api/issues/GR-1/agents/cleanup/runs")).body.error).toBe(
+      "The issue is not done: its dev schemas are removed when it closes.",
+    );
+    await client.query("update grain.issue set stage = 'done' where id = $1", [issueId]);
+    expect((await call("POST", "/api/issues/GR-1/agents/cleanup/runs")).status).toBe(202);
+  });
+
   it("shows the newest data diff with a summary of each model", async () => {
     expect((await call("GET", "/api/issues/GR-1/diff")).body).toEqual({
       blocked: "Approve the design first: the data diff compares what was built from an approved design.",
