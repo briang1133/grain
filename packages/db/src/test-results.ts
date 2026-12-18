@@ -136,6 +136,13 @@ export async function testsGateRefusal(
   );
   const run = rows[0];
   if (!run) return `Run the tests first: ${next} once the tests pass.`;
+  // A fix the fix agent applied after this test run changed the code it tested (issue #32).
+  const { rows: fixes } = await client.query<{ run: string | number | null }>(
+    "select max(agent_run_id) as run from grain.finding_fix where issue_id = $1 and outcome = 'applied'",
+    [issueId],
+  );
+  if (fixes[0]?.run != null && Number(fixes[0].run) > Number(run.id))
+    return `Run the tests again: the fix agent changed the code after the last test run, and ${next} once they pass on it.`;
   if (run.status !== "succeeded")
     return `The latest test run ${run.status === "failed" ? "failed" : `is ${run.status}`}. Run the tests again first.`;
   const results = await latestTestRun(client, issueId);

@@ -431,6 +431,39 @@ describe("agent runs API", () => {
     );
   });
 
+  it("starts the fix agent only once the design is approved and a check has left findings open", async () => {
+    expect((await call("POST", "/api/issues/GR-1/agents/fix/runs")).body.error).toBe(
+      "Approve the design first: the fix agent changes what was built from an approved design.",
+    );
+    await approveGate(client, issueId, "approve_design", ANA, "", {});
+    expect((await call("POST", "/api/issues/GR-1/agents/fix/runs")).body.error).toBe(
+      "There is nothing to fix: no check since the latest build has findings left open. Check the standards first.",
+    );
+    const run = await requestRun(client, { issueId, agent: "standards", requestedBy: ANA });
+    await runStarted(client, run.id, "standards");
+    await recordFindings(client, {
+      agentRunId: run.id,
+      issueId,
+      agent: "standards",
+      gate: "standards",
+      findings: [
+        {
+          assetKind: "model",
+          assetName: "mart_x",
+          path: "pipelines/mart_x.sql",
+          line: 12,
+          rule: "sql-style/keywords-upper",
+          quote: "select a,",
+          message: "select is lower case.",
+          fix: "",
+        },
+      ],
+      outcome: {},
+    });
+    await runFinished(client, run.id, "standards", { ok: true, summary: "1 finding" });
+    expect((await call("POST", "/api/issues/GR-1/agents/fix/runs")).status).toBe(202);
+  });
+
   it("shows the newest data diff with a summary of each model", async () => {
     expect((await call("GET", "/api/issues/GR-1/diff")).body).toEqual({
       blocked: "Approve the design first: the data diff compares what was built from an approved design.",

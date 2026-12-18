@@ -1,6 +1,7 @@
 // Findings (issue #32): what a Verify gate found that should change. A gate's agent records all of
 // its run's findings, possibly none, in one statement with a `findings.recorded` audit event; the fix
-// agent applies them later. Verify reads the newest successful run's findings.
+// agent applies them later, one at a time, and records what it did with each (`finding_fix`). Verify
+// reads the newest successful run's findings.
 import type { AssetKind } from "@grain/core";
 import { evidenceRuns } from "./evidence.ts";
 import type { SqlClient } from "./runner.ts";
@@ -156,4 +157,112 @@ export async function latestFindings(
 export async function standardsGateRefusal(client: SqlClient, issueId: number): Promise<string | null> {
   const ready = await evidenceRuns(client, issueId, "the standards are checked");
   return ready.ok ? null : ready.reason;
+}
+
+export interface OpenFinding extends StoredFinding {
+  gate: FindingGate;
+  agentRunId: number;
+}
+
+/**
+ * The findings the fix agent has still to handle, in the order it handles them: by gate, in the
+ * order Verify runs them, then by file and line. For each gate they come from its newest successful
+ * check, and only when that check came after the latest build, which rewrites the files. A finding
+ * the fix agent applied or skipped is not open; checking the gate again records new findings.
+ */
+export async function openFindings(client: SqlClient, issueId: number): Promise<OpenFinding[]> {
+  const { rows } = await client.query<FindingRow & { gate: FindingGate; agent_run_id: string | number }>(
+    `with build as (
+       select coalesce(max(id), 0) as id from grain.agent_run where issue_id = $1 and agent = 'build'
+     ), latest as (
+       select distinct on (e.payload->>'gate') e.payload->>'gate' as gate, r.id
+       from grain.event e join grain.agent_run r on r.id = e.agent_run_id
+       where e.issue_id = $1 and e.type = 'findings.recorded' and r.status = 'succeeded'
+       order by e.payload->>'gate', r.id desc
+     )
+     select f.* from grain.finding f
+     join latest l on l.id = f.agent_run_id and l.gate = f.gate
+     cross join build b
+     where l.id > b.id
+       and not exists (select 1 from grain.finding_fix x where x.finding_id = f.id)`,
+    [issueId],
+  );
+  const order = (g: FindingGate) => FINDING_GATES.indexOf(g);
+  return rows
+    .map((r) => ({
+      id: Number(r.id),
+      gate: r.gate,
+      agentRunId: Number(r.agent_run_id),
+      assetKind: r.asset_kind,
+      assetName: r.asset_name,
+      path: r.path,
+      line: r.line === null ? null : Number(r.line),
+      rule: r.rule,
+      quote: r.quote,
+      message: r.message,
+      fix: r.fix,
+    }))
+    .toSorted(
+      (a, b) =>
+        order(a.gate) - order(b.gate) ||
+        a.path.localeCompare(b.path) ||
+        (a.line ?? 0) - (b.line ?? 0) ||
+        a.id - b.id,
+    );
+}
+
+export type FixOutcome = "applied" | "skipped";
+
+/**
+ * Record what the fix agent did with one finding, in one statement with its audit event
+ * (`finding.fixed` or `finding.skipped`). A finding is handled once; a second record is refused.
+ */
+export async function recordFindingFix(
+  client: SqlClient,
+  input: {
+    findingId: number;
+    agentRunId: number;
+    issueId: number;
+    agent: string;
+    outcome: FixOutcome;
+    /** The commit on the issue's branch, for an applied fix. */
+    commitSha: string | null;
+    /** What changed, or why nothing did. */
+    detail: string;
+  },
+): Promise<void> {
+  if ((input.outcome === "applied") !== (input.commitSha !== null))
+    throw new Error("An applied fix has a commit, and a skipped one has none.");
+  const { rows } = await client.query<{ id: string | number }>(
+    `with fix as (
+       insert into grain.finding_fix (finding_id, agent_run_id, issue_id, outcome, commit_sha, detail)
+       select f.id, $2, $3, $4, $5, $6 from grain.finding f
+       where f.id = $1 and f.issue_id = $3
+       on conflict (finding_id) do nothing
+       returning id
+     ), ev as (
+       insert into grain.event (issue_id, agent_run_id, actor_type, actor, type, payload)
+       select $3, $2, 'agent', $7, $8, $9::jsonb from fix
+     )
+     select id from fix`,
+    [
+      input.findingId,
+      input.agentRunId,
+      input.issueId,
+      input.outcome,
+      input.commitSha,
+      clip(input.detail.trim() || input.outcome, 1000),
+      input.agent,
+      input.outcome === "applied" ? "finding.fixed" : "finding.skipped",
+      JSON.stringify({ finding: input.findingId, commit: input.commitSha, detail: clip(input.detail, 1000) }),
+    ],
+  );
+  if (rows.length === 0)
+    throw new Error(`Finding ${input.findingId} is not on this issue or has already been handled.`);
+}
+
+/** Why the fix agent cannot start yet, or null when there is something to fix. */
+export async function fixGateRefusal(client: SqlClient, issueId: number): Promise<string | null> {
+  if ((await openFindings(client, issueId)).length > 0) return null;
+  return "There is nothing to fix: no check since the latest build has findings left open. Check the standards first.";
 }

@@ -3,12 +3,20 @@ import type { DiffResult } from "@grain/core";
 import { beforeEach, describe, expect, it } from "vitest";
 import { requestRun, runFinished, runStarted } from "./agent-runs.ts";
 import { recordDiffResults } from "./data-diffs.ts";
-import { latestFindings, recordFindings, standardsGateRefusal, type NewFinding } from "./findings.ts";
+import {
+  fixGateRefusal,
+  latestFindings,
+  openFindings,
+  recordFindingFix,
+  recordFindings,
+  standardsGateRefusal,
+  type NewFinding,
+} from "./findings.ts";
 import { approveGate } from "./gates.ts";
 import { createIssue } from "./issues.ts";
 import { MIGRATIONS } from "./migrations/index.ts";
 import { runMigrations, type SqlClient } from "./runner.ts";
-import { recordTestResults } from "./test-results.ts";
+import { recordTestResults, testsGateRefusal } from "./test-results.ts";
 
 const ANA = "ana@example.com";
 let db: PGlite;
@@ -169,5 +177,103 @@ describe("standards gate", () => {
     );
     await finished("data-diff");
     expect(await standardsGateRefusal(client, issueId)).toBeNull();
+  });
+});
+
+describe("fixing findings", () => {
+  const plainRun = async (agent: string) => {
+    const run = await requestRun(client, { issueId, agent, requestedBy: ANA });
+    await runStarted(client, run.id, agent);
+    await runFinished(client, run.id, agent, { ok: true, summary: "Done" });
+    return run.id;
+  };
+  const fix = (findingId: number, agentRunId: number, outcome: "applied" | "skipped" = "applied") =>
+    recordFindingFix(client, {
+      findingId,
+      agentRunId,
+      issueId,
+      agent: "fix",
+      outcome,
+      commitSha: outcome === "applied" ? "abc123" : null,
+      detail: outcome === "applied" ? "Replaced line 12." : "Gone.",
+    });
+
+  it("offers the newest successful check's findings since the latest build, in file and line order", async () => {
+    await plainRun("build");
+    expect(await openFindings(client, issueId)).toEqual([]);
+    expect(await fixGateRefusal(client, issueId)).toMatch(/^There is nothing to fix/);
+    await standardsRun([{ ...FINDING, rule: "sql-style/old" }]);
+    const latest = await standardsRun([FINDING, { ...FINDING, line: 3 }]);
+    await standardsRun(null, false);
+    const open = await openFindings(client, issueId);
+    expect(open.map((f) => [f.agentRunId, f.gate, f.line, f.rule])).toEqual([
+      [latest, "standards", 3, FINDING.rule],
+      [latest, "standards", 12, FINDING.rule],
+    ]);
+    expect(await fixGateRefusal(client, issueId)).toBeNull();
+    // A rebuild rewrites the files, so findings from before it are not offered.
+    await plainRun("build");
+    expect(await openFindings(client, issueId)).toEqual([]);
+  });
+
+  it("records each finding's outcome once, with its audit event, and stops offering it", async () => {
+    await standardsRun([FINDING, { ...FINDING, line: 3 }]);
+    const [first, second] = await openFindings(client, issueId);
+    const fixRun = await requestRun(client, { issueId, agent: "fix", requestedBy: ANA });
+    await fix(first!.id, fixRun.id);
+    await fix(second!.id, fixRun.id, "skipped");
+    expect(await openFindings(client, issueId)).toEqual([]);
+    await expect(fix(first!.id, fixRun.id, "skipped")).rejects.toThrow(
+      `Finding ${first!.id} is not on this issue or has already been handled.`,
+    );
+    const { rows } = await client.query<{ type: string; payload: Record<string, unknown> }>(
+      "select type, payload from grain.event where agent_run_id = $1 order by id",
+      [fixRun.id],
+    );
+    expect(rows.filter((r) => r.type.startsWith("finding."))).toEqual([
+      {
+        type: "finding.fixed",
+        payload: { finding: first!.id, commit: "abc123", detail: "Replaced line 12." },
+      },
+      { type: "finding.skipped", payload: { finding: second!.id, commit: null, detail: "Gone." } },
+    ]);
+    await expect(
+      recordFindingFix(client, {
+        findingId: second!.id,
+        agentRunId: fixRun.id,
+        issueId,
+        agent: "fix",
+        outcome: "applied",
+        commitSha: null,
+        detail: "x",
+      }),
+    ).rejects.toThrow("An applied fix has a commit");
+  });
+
+  it("makes the tests run again after a fix is applied, but not after one is skipped", async () => {
+    const asset = { kind: "model" as const, name: "mart_x", path: "pipelines/mart_x.sql" };
+    await approveGate(client, issueId, "prd_signoff", ANA, "", {
+      requirements: [{ id: "R1", text: "Keys", acceptance: "" }],
+    });
+    const test = await requestRun(client, { issueId, agent: "test", requestedBy: ANA });
+    await runStarted(client, test.id, "test");
+    await recordTestResults(client, {
+      agentRunId: test.id,
+      issueId,
+      agent: "test",
+      target: "w.s",
+      results: [{ name: "pk", asset, requirementId: "R1", passed: true }],
+      outcome: {},
+    });
+    await runFinished(client, test.id, "test", { ok: true, summary: "Done" });
+    await standardsRun([FINDING, { ...FINDING, line: 3 }]);
+    const [first, second] = await openFindings(client, issueId);
+    const fixRun = await requestRun(client, { issueId, agent: "fix", requestedBy: ANA });
+    await fix(second!.id, fixRun.id, "skipped");
+    expect(await testsGateRefusal(client, issueId)).toBeNull();
+    await fix(first!.id, fixRun.id);
+    expect(await testsGateRefusal(client, issueId)).toBe(
+      "Run the tests again: the fix agent changed the code after the last test run, and the data diff runs once they pass on it.",
+    );
   });
 });
