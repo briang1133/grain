@@ -36,7 +36,7 @@ export default function Issue() {
   const [testsSeen, setTestsSeen] = useState<number | null>(null);
   // Likewise the newest finished data diff run, for the Data diff panel.
   const [diffSeen, setDiffSeen] = useState<number | null>(null);
-  // And the newest finished standards check, for the Standards panel.
+  // And the newest finished standards check or fix run, for the Standards panel.
   const [standardsSeen, setStandardsSeen] = useState<number | null>(null);
   const onRuns = useCallback((runs: { id: number; agent: string; status: string }[]) => {
     const done = runs.find(
@@ -48,7 +48,9 @@ export default function Issue() {
     );
     setDiffSeen(diffed?.id ?? null);
     const checked = runs.find(
-      (r) => r.agent === "standards" && !["requested", "queued", "running"].includes(r.status),
+      (r) =>
+        (r.agent === "standards" || r.agent === "fix") &&
+        !["requested", "queued", "running"].includes(r.status),
     );
     setStandardsSeen(checked?.id ?? null);
   }, []);

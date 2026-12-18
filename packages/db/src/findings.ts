@@ -27,8 +27,19 @@ export interface NewFinding {
   fix: string;
 }
 
+/** What the fix agent did with a finding (decision 62). */
+export interface FindingHandled {
+  outcome: "applied" | "skipped";
+  /** The commit on the issue's branch, for an applied fix. */
+  commitSha: string | null;
+  detail: string;
+  agentRunId: number;
+}
+
 export interface StoredFinding extends NewFinding {
   id: number;
+  /** What the fix agent did with it, or null while it is open. */
+  handled: FindingHandled | null;
 }
 
 export interface FindingRun {
@@ -107,6 +118,10 @@ interface FindingRow {
   quote: string;
   message: string;
   fix: string;
+  fix_outcome?: "applied" | "skipped" | null;
+  fix_commit?: string | null;
+  fix_detail?: string | null;
+  fix_run?: string | number | null;
 }
 
 /**
@@ -127,7 +142,10 @@ export async function latestFindings(
   const run = runs[0];
   if (!run) return null;
   const { rows } = await client.query<FindingRow>(
-    "select * from grain.finding where agent_run_id = $1 and gate = $2 order by path, line nulls first, id",
+    `select f.*, x.outcome as fix_outcome, x.commit_sha as fix_commit, x.detail as fix_detail,
+            x.agent_run_id as fix_run
+     from grain.finding f left join grain.finding_fix x on x.finding_id = f.id
+     where f.agent_run_id = $1 and f.gate = $2 order by f.path, f.line nulls first, f.id`,
     [run.id, gate],
   );
   const at = run.finished_at ?? new Date(0);
@@ -145,6 +163,14 @@ export async function latestFindings(
       quote: r.quote,
       message: r.message,
       fix: r.fix,
+      handled: r.fix_outcome
+        ? {
+            outcome: r.fix_outcome,
+            commitSha: r.fix_commit ?? null,
+            detail: r.fix_detail ?? "",
+            agentRunId: Number(r.fix_run),
+          }
+        : null,
     })),
   };
 }
@@ -201,6 +227,7 @@ export async function openFindings(client: SqlClient, issueId: number): Promise<
       quote: r.quote,
       message: r.message,
       fix: r.fix,
+      handled: null,
     }))
     .toSorted(
       (a, b) =>

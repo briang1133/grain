@@ -224,15 +224,17 @@ export function registerAgentRoutes(app: Application, deps: AgentApiDeps): void 
     }),
   );
 
-  // The newest standards findings (issue #32), and why a new check cannot start (null when it can).
+  // The newest standards findings (issue #32) with what the fix agent did with each, why a new check
+  // cannot start, and why the fix agent cannot (each null when it can).
   app.get(
     "/api/issues/:key/standards",
     route(async (_req, res, _user, issueId) => {
-      const [run, blocked] = await Promise.all([
+      const [run, blocked, fixBlocked] = await Promise.all([
         latestFindings(deps.db, issueId, "standards", "standards"),
         preconditions(deps.db, "standards", issueId),
+        preconditions(deps.db, "fix", issueId),
       ]);
-      res.json({ blocked, run });
+      res.json({ blocked, fixBlocked, run });
     }),
   );
 
