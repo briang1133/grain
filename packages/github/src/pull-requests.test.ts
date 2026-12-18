@@ -95,3 +95,63 @@ describe("pull requests", () => {
     );
   });
 });
+
+describe("reviews", () => {
+  const tokens = { token: async () => "ghs_test" } as unknown as InstallationTokens;
+
+  it("lists changed files across pages and comments without ever approving", async () => {
+    const calls: { url: string; body?: Record<string, unknown> }[] = [];
+    const fetchImpl = (async (url: string, init: RequestInit) => {
+      const body = init.body ? (JSON.parse(init.body as string) as Record<string, unknown>) : undefined;
+      calls.push({ url, body });
+      if (url.includes("/files?")) {
+        const page = Number(new URL(url).searchParams.get("page"));
+        const n = page === 1 ? 100 : 2;
+        return json(
+          Array.from({ length: n }, (_, i) => ({
+            filename: `f${page}-${i}.sql`,
+            status: "added",
+            ...(i ? { patch: "@@" } : {}),
+          })),
+        );
+      }
+      return json({ id: 9, html_url: "https://github.com/acme/analytics/pull/7#pullrequestreview-9" });
+    }) as typeof fetch;
+    const pulls = githubPullRequests(tokens, "acme/analytics", fetchImpl);
+    const files = await pulls.files(7);
+    expect(files).toHaveLength(102);
+    expect(files[0]).toEqual({ path: "f1-0.sql", status: "added", patch: null });
+    const made = await pulls.comment(7, {
+      body: "First look.",
+      comments: [{ path: "a.sql", line: 3, body: "Check." }],
+    });
+    expect(made).toEqual({
+      id: 9,
+      url: "https://github.com/acme/analytics/pull/7#pullrequestreview-9",
+      inline: true,
+    });
+    expect(calls.at(-1)!.body).toEqual({
+      event: "COMMENT",
+      body: "First look.",
+      comments: [{ path: "a.sql", line: 3, side: "RIGHT", body: "Check." }],
+    });
+  });
+
+  it("puts the comments in the body when GitHub refuses them inline", async () => {
+    const bodies: Record<string, unknown>[] = [];
+    const fetchImpl = (async (_url: string, init: RequestInit) => {
+      const body = JSON.parse(init.body as string) as Record<string, unknown>;
+      bodies.push(body);
+      return body.comments
+        ? json({ message: "Line could not be resolved" }, 422)
+        : json({ id: 3, html_url: "u" });
+    }) as typeof fetch;
+    const made = await githubPullRequests(tokens, "acme/analytics", fetchImpl).comment(7, {
+      body: "First look.",
+      comments: [{ path: "a.sql", line: 3, body: "Check." }],
+    });
+    expect(made.inline).toBe(false);
+    expect(bodies[1]).toEqual({ event: "COMMENT", body: "First look.\n\n**a.sql:3**: Check." });
+    expect(bodies.every((b) => b.event === "COMMENT")).toBe(true);
+  });
+});

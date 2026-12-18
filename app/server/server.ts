@@ -16,7 +16,7 @@ import { registerGateRoutes } from "./gates-api.ts";
 import { registerIssueRoutes } from "./issues-api.ts";
 import { databricksModel } from "./model.ts";
 import { ensureAgentJob, readRunnerSettings, reconcileRuns, workspaceApi } from "./agent-jobs.ts";
-import { registerAgentRoutes, startCleanup, type RunnerState } from "./agents-api.ts";
+import { registerAgentRoutes, startCleanup, startFollowUp, type RunnerState } from "./agents-api.ts";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
@@ -217,6 +217,7 @@ createApp({
         specsDir,
         specRepo: () => specRepo,
         pullRequests: () => pullRequests,
+        onPublished: (issueId, user) => startFollowUp(agentDeps, issueId, user, "reviewer"),
         defaultBranch: async () => {
           const status = await readConfig();
           return status.state === "valid" ? status.config.git.default_branch : "main";

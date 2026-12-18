@@ -23,6 +23,7 @@ let client: SqlClient;
 let git: ReturnType<typeof memoryRepo>;
 let prs: PullRequest[];
 let updates: { number: number; body?: string }[];
+let reviewsStarted: [number, string][];
 
 const pulls: PullRequests = {
   findOpen: async (head) => prs.find((p) => p.head === head && p.state === "open") ?? null,
@@ -43,6 +44,8 @@ const pulls: PullRequests = {
     updates.push({ number, ...changes });
     return prs.find((p) => p.number === number)!;
   },
+  files: async () => [],
+  comment: async () => ({ id: 1, url: "u", inline: true }),
 };
 
 beforeEach(async () => {
@@ -51,6 +54,7 @@ beforeEach(async () => {
   git = memoryRepo();
   prs = [];
   updates = [];
+  reviewsStarted = [];
   const app = express();
   registerEvidenceRoutes(app, {
     db: client,
@@ -59,6 +63,10 @@ beforeEach(async () => {
     specRepo: () => git.repo,
     pullRequests: () => pulls,
     defaultBranch: async () => "main",
+    onPublished: async (id, user) => {
+      reviewsStarted.push([id, user]);
+      return null;
+    },
   });
   const server = app.listen(0);
   await new Promise((resolve) => server.once("listening", resolve));
@@ -183,6 +191,8 @@ describe("the evidence pack", () => {
     expect(again.body).toMatchObject({ opened: false, pullRequest: { number: 7 } });
     expect(git.commits).toHaveLength(1);
     expect(prs).toHaveLength(1);
+    // The reviewer starts once, when the pull request opens (decision 66).
+    expect(reviewsStarted).toEqual([[1, ANA]]);
 
     // New runs need a new acceptance, then update the file and the description.
     const later = { ...runs, test: await finished("test"), diff: await finished("data-diff") };
