@@ -16,12 +16,8 @@ import { registerGateRoutes } from "./gates-api.ts";
 import { registerIssueRoutes } from "./issues-api.ts";
 import { databricksModel } from "./model.ts";
 import { ensureAgentJob, readRunnerSettings, reconcileRuns, workspaceApi } from "./agent-jobs.ts";
-<<<<<<< HEAD
-import { registerAgentRoutes, type RunnerState } from "./agents-api.ts";
-import { registerCatalogRoutes } from "./catalog-api.ts";
-=======
 import { registerAgentRoutes, startCleanup, type RunnerState } from "./agents-api.ts";
->>>>>>> origin/main
+import { registerCatalogRoutes } from "./catalog-api.ts";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
