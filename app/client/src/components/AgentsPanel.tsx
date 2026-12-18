@@ -1,7 +1,8 @@
 // Agent runs on an issue (issues #24, #29, #30, #31 and #32). Blue marks an agent at work, always
 // with words. A person starts the build agent here once the design is approved, the test agent once
-// a build has succeeded, the data diff once the tests pass and the standards check once the data
-// diff has run, and can start the smoke agent to check that the runner works. The requirements and design agents start from the PRD and TRD tabs.
+// a build has succeeded, the data diff once the tests pass, the standards check once the data diff
+// has run and the fix agent once a check leaves findings open, and can start the smoke agent to check
+// that the runner works. The requirements and design agents start from the PRD and TRD tabs.
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError, type AgentRun, type AgentRunner } from "../api.ts";
 
@@ -88,12 +89,20 @@ export default function AgentsPanel({
   }, [issueKey, refresh, lastFinished]);
 
   // The standards check comes after the data diff, as Verify's gates run in order (decision 61).
+  // The fix agent works once a check has left findings open (decision 62).
   const [standardsBlocked, setStandardsBlocked] = useState<string | null | undefined>(undefined);
+  const [fixBlocked, setFixBlocked] = useState<string | null | undefined>(undefined);
   useEffect(() => {
     api
       .standards(issueKey)
-      .then((v) => setStandardsBlocked(v.blocked))
-      .catch(() => setStandardsBlocked(undefined));
+      .then((v) => {
+        setStandardsBlocked(v.blocked);
+        setFixBlocked(v.fixBlocked);
+      })
+      .catch(() => {
+        setStandardsBlocked(undefined);
+        setFixBlocked(undefined);
+      });
   }, [issueKey, refresh, lastFinished]);
 
   const start = async (agent: string) => {
@@ -147,6 +156,15 @@ export default function AgentsPanel({
           disabled={busy !== null || active || runner?.state !== "ready" || standardsBlocked !== null}
         >
           {busy === "standards" ? "Starting…" : "Check the standards"}
+        </button>
+        <button
+          type="button"
+          className="button agent"
+          title="Applies the open findings one at a time, each as one small commit on the issue's branch."
+          onClick={() => void start("fix")}
+          disabled={busy !== null || active || runner?.state !== "ready" || fixBlocked !== null}
+        >
+          {busy === "fix" ? "Starting…" : "Fix the findings"}
         </button>
         <button
           type="button"

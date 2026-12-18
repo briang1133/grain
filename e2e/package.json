@@ -16,7 +16,8 @@
     "evidence": "tsx src/evidence.ts",
     "redeploy": "tsx src/redeploy.ts",
     "guardrails": "tsx src/guardrails.ts",
-    "standards": "tsx src/standards.ts"
+    "standards": "tsx src/standards.ts",
+    "fix": "tsx src/fix.ts"
   },
   "devDependencies": {
     "playwright": "1.63.0",
