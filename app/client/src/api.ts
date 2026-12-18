@@ -234,6 +234,18 @@ export type Catalog =
       skillProblems: { skill: string; message: string }[];
     };
 
+/** What the Verify page's SQL box returns (decision 65). */
+export interface SqlResult {
+  target: "dev" | "prod";
+  /** The catalog and schema the query ran in. */
+  location: string;
+  columns: string[];
+  rows: (string | null)[][];
+  /** More rows came back than are shown. */
+  truncated: boolean;
+  ms: number;
+}
+
 export interface Epic {
   id: number;
   title: string;
@@ -402,6 +414,8 @@ export const api = {
   startAgent: (key: string, agent: string) =>
     send<AgentRun>("POST", `/api/issues/${encodeURIComponent(key)}/agents/${agent}/runs`),
   catalog: () => getJson<Catalog>("/api/catalog"),
+  sql: (key: string, target: "dev" | "prod", statement: string) =>
+    send<SqlResult>("POST", `/api/issues/${encodeURIComponent(key)}/sql`, { target, statement }),
   evidence: (key: string) => getJson<EvidenceView>(`/api/issues/${encodeURIComponent(key)}/evidence`),
   publishEvidence: (key: string) =>
     send<{ pullRequest: IssuePullRequest; opened: boolean; path: string; commit: string | null }>(

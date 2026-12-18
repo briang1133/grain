@@ -1,6 +1,6 @@
 // The newest test run on an issue (issue #30): each signed-off requirement with its tests, failures
 // first with the rows that break them, and anything that stops the tests covering the PRD. Shown
-// once the test agent has run. The Verify page will show the same results among its gates.
+// once the test agent has run, on the issue page and on Verify.
 import { useEffect, useState } from "react";
 import { api, ApiError, type TestResultView, type TestsView } from "../api.ts";
 
