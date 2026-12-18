@@ -4,7 +4,9 @@ Grain is the Analytics Development Lifecycle app for your data platform.
 
 Grain is a developer hub for the analytics development lifecycle (ADLC). An analytics engineer works from a board in the browser: requests come in, agents draft requirements and technical designs, build and verify the change, and people approve at the points where risk is high. Everything Grain produces is code in a Git repo.
 
-Status: M0 (skeleton and spikes) in progress. Start with `CLAUDE.md`, then `docs/backlog/M0-skeleton-and-spikes.md`.
+Status: M0 and M1 are done; M2 (models end to end) is nearly done. On a Databricks workspace today, Grain takes a request from a PRD through a technical design to pipeline SQL and tests that agents write, build in a per-issue dev schema, test, compare with `main`, check against the team's standards and fix, and then opens a pull request with an evidence pack. Metric views (M3), dashboards (M4) and the risk policy (M5) are still to come.
+
+**To try it**, follow [`docs/deploy.md`](docs/deploy.md): it ends with the agents building a sample mart in your workspace. To work on Grain itself, start with `CLAUDE.md`.
 
 ## What the MVP does
 

@@ -8,7 +8,7 @@ Run by the owner on 15 November 2026 with `npm run e2e:m1` (`e2e/src/m1.ts`), ag
 |---|---|---|
 | 1. Issue, PRD with three requirements signed off, TRD covering them, all three covered | Pass, light and dark | GR-4 (light) and GR-5 (dark): R1, R2, R3 covered; design approved; issue moved to Build. Also passed for GR-2 and GR-3 in the run before. |
 | 2. Editing a signed-off requirement marks coverage stale and clears design approval | Pass, light and dark | GR-4, GR-5: R2 stale, R1 and R3 still covered, design approval cleared |
-| 3. Committed documents in the analytics repo on the issue's branch, engineer as author | Pass | `grain/gr-4` and `grain/gr-5`: `specs/GR-n/prd.md` and `trd.md`, one commit each, author `briangillet@outlook.com` |
+| 3. Committed documents in the analytics repo on the issue's branch, engineer as author | Pass | `grain/gr-4` and `grain/gr-5`: `specs/GR-n/prd.md` and `trd.md`, one commit each, author `the engineer's workspace email` |
 | 4. Restarting the app loses no drafts | Pass | `--restart-only GR-4 GR-5`: the app was stopped and started with the Databricks CLI; both PRD drafts left only in Lakebase were intact |
 | 5. Light and dark mode | Pass | Criteria 1 and 2 passed in both modes with no page errors |
 
