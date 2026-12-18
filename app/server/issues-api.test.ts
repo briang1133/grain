@@ -1,6 +1,7 @@
 import type { AddressInfo } from "node:net";
 import { PGlite } from "@electric-sql/pglite";
 import {
+  approveGate,
   MIGRATIONS,
   requestRun,
   runFinished,
@@ -109,6 +110,49 @@ describe("issues API", () => {
 });
 
 describe("stage moves API", () => {
+  it("removes the dev build when an issue moves to done, and only then", async () => {
+    const closed: [number, string][] = [];
+    deps.onClosed = async (id, user) => {
+      closed.push([id, user]);
+    };
+    await call("POST", "/api/issues", { title: "Mart", kind: "model" });
+    await call("POST", "/api/issues/GR-1/stage", { version: 1, to: "requirements" });
+    expect(closed).toEqual([]);
+    await deps.db.query("update grain.issue set stage = 'review', risk_tier = 'low' where id = 1");
+    for (const gate of ["prd_signoff", "approve_design", "accept_evidence", "approve_pull_request"])
+      await approveGate(
+        deps.db,
+        1,
+        gate as "prd_signoff",
+        ANA,
+        "",
+        gate === "prd_signoff" ? { requirements: [] } : {},
+      );
+    const version = (await call("GET", "/api/issues/GR-1")).body.version as number;
+    const done = await call("POST", "/api/issues/GR-1/stage", { version, to: "done" });
+    expect(done).toMatchObject({ status: 200, body: { stage: "done" } });
+    expect(closed).toEqual([[1, ANA]]);
+  });
+
+  it("closes the issue even when cleaning up fails", async () => {
+    deps.onClosed = async () => {
+      throw new Error("runner down");
+    };
+    await call("POST", "/api/issues", { title: "Mart", kind: "model" });
+    await deps.db.query("update grain.issue set stage = 'review', risk_tier = 'low' where id = 1");
+    for (const gate of ["prd_signoff", "approve_design", "accept_evidence", "approve_pull_request"])
+      await approveGate(
+        deps.db,
+        1,
+        gate as "prd_signoff",
+        ANA,
+        "",
+        gate === "prd_signoff" ? { requirements: [] } : {},
+      );
+    const version = (await call("GET", "/api/issues/GR-1")).body.version as number;
+    expect((await call("POST", "/api/issues/GR-1/stage", { version, to: "done" })).status).toBe(200);
+  });
+
   it("moves an issue and lists its moves", async () => {
     await call("POST", "/api/issues", { title: "Mart", kind: "model" });
     const moved = await call("POST", "/api/issues/GR-1/stage", { version: 1, to: "requirements" });

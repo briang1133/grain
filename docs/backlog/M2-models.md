@@ -20,7 +20,7 @@ Design reference: `docs/design/` screens TRD (model layout) and Verify.
 - [x] Verify page: gates in order with status, data diff summary, effect on reported numbers, run details, and an in-browser SQL box that runs against dev or prod on the SQL warehouse. Decision 65: the issue's Verify tab, with a read-only SQL box run as the app's identity and audited; the cost gate, an agent-written check and downstream impact are left for later.
 - [x] Evidence pack written to `specs/<ISSUE-ID>/evidence.md` and attached to the pull request description. Decisions 57 and 58: the pack is written from stored results, given the evidence acceptance gate, and published with **Accept and open PR** as a commit and a pull request. Checked on the dev workspace with `npm run e2e:evidence` and briang1133/dental-synthetic-data-generator#21, which also meets acceptance criteria 1 and 3 (`docs/findings/m2-evidence.md`).
 - [ ] Reviewer agent: first review on the pull request, as comments.
-- [ ] Dev schema lifecycle: create on first build, drop when the issue closes.
+- [x] Dev schema lifecycle: create on first build, drop when the issue closes. The build agent creates the dev schema; moving the issue to Done starts the cleanup agent, which removes the dev and baseline pipelines, uploaded SQL and schemas through the engine's `teardown` (decision 64).
 - [ ] Deploy models to prod after merge: when an issue's pull request merges, deploy its pipeline resources to the prod environment, as the deploy principal and never as the agents' identity, and record the deployment on the issue. Criterion 2 needs the sample mart in prod before its change is made. Added by the owner (decision 41).
 
 ## Acceptance criteria

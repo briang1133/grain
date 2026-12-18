@@ -28,9 +28,12 @@ export default function AgentsPanel({
   issueKey,
   refresh,
   onRuns,
+  closed = false,
 }: {
   issueKey: string;
   refresh?: unknown;
+  /** The issue is done: its dev build can be removed (decision 64). */
+  closed?: boolean;
   /** Hears the runs each time they load, newest first. */
   onRuns?: (runs: AgentRun[]) => void;
 }) {
@@ -183,6 +186,17 @@ export default function AgentsPanel({
         >
           {busy === "guardrails" ? "Starting…" : "Check the guardrails"}
         </button>
+        {closed && (
+          <button
+            type="button"
+            className="button agent"
+            title="Removes the issue's dev pipelines and dev schemas. Grain does this when the issue moves to Done; use this if that did not finish."
+            onClick={() => void start("cleanup")}
+            disabled={busy !== null || active || runner?.state !== "ready"}
+          >
+            {busy === "cleanup" ? "Starting…" : "Remove the dev build"}
+          </button>
+        )}
       </div>
       {designApproved === false && (
         <p className="muted small">
