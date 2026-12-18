@@ -124,7 +124,12 @@ export default function Issue() {
       <div className="panel gates-panel">
         <GatesPanel issueKey={issue.key} onChange={() => setGatesChanged((n) => n + 1)} showHistory />
       </div>
-      <AgentsPanel issueKey={issue.key} refresh={gatesChanged} onRuns={onRuns} />
+      <AgentsPanel
+        issueKey={issue.key}
+        refresh={gatesChanged}
+        onRuns={onRuns}
+        closed={issue.stage === "done"}
+      />
       <TestsPanel issueKey={issue.key} refresh={testsSeen} />
       <DiffPanel issueKey={issue.key} refresh={diffSeen} />
       <StandardsPanel issueKey={issue.key} refresh={standardsSeen} />

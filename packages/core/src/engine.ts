@@ -166,6 +166,12 @@ export interface Engine {
   ): Promise<DiffResult[]>;
   /** Columns, keys, upstream and downstream assets, from the repo's files. */
   describe(ctx: EngineContext, asset: AssetRef): Promise<AssetDescription>;
+  /**
+   * Remove what `build` made for a dev target: its pipeline, its uploaded sources and its schema with
+   * every table in it (decisions 42 and 64). Only ever given a per-issue dev schema. Something already
+   * gone is not an error, so it can run again. Says what it removed.
+   */
+  teardown(ctx: EngineContext, target: DevTarget): Promise<string[]>;
   /** Bundle resource definitions that deploy the assets to prod. */
   deployResources(ctx: EngineContext, prod: SchemaTarget, assets: AssetRef[]): Promise<GeneratedFile[]>;
 }
