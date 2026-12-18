@@ -69,6 +69,9 @@ async function preconditions(db: SqlClient, agent: string, issueId: number): Pro
     }
     return standardsGateRefusal(db, issueId);
   }
+  if (agent === "cleanup" && (await getIssue(db, issueId))?.stage !== "done") {
+    return "The issue is not done: its dev schemas are removed when it closes.";
+  }
   if (agent === "fix") {
     if (!(await gateApproved(db, issueId, "approve_design"))) {
       return "Approve the design first: the fix agent changes what was built from an approved design.";
@@ -83,6 +86,25 @@ async function preconditions(db: SqlClient, agent: string, issueId: number): Pro
       return "The design is approved, so the agent will not redraft it. Clear the design approval first.";
     }
   }
+  return null;
+}
+
+/**
+ * Start the cleanup agent for an issue that just closed (decision 64), or say why it did not start.
+ * Closing never waits for it or fails because of it: the Agents panel offers it again.
+ */
+export async function startCleanup(
+  deps: AgentApiDeps,
+  issueId: number,
+  user: string,
+): Promise<string | null> {
+  const runner = deps.runner();
+  if (runner.state !== "ready") return "The agent runner is not ready.";
+  const refusal = await preconditions(deps.db, "cleanup", issueId);
+  if (refusal) return refusal;
+  const active = (await activeRuns(deps.db)).get(issueId);
+  if (active) return `The ${active.agent} agent is still working on this issue.`;
+  await startAgentRun(deps.db, deps.api, runner.jobId, { issueId, agent: "cleanup", requestedBy: user });
   return null;
 }
 

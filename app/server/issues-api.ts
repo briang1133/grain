@@ -27,6 +27,8 @@ export interface IssueApiDeps {
   databaseReady: () => boolean;
   /** `owner/name` of the configured analytics repo, or null when it is not configured. */
   analyticsRepo: string | null;
+  /** Called after a person moves an issue to done, to remove its dev build; never fails the move. */
+  onClosed?: (issueId: number, user: string) => Promise<unknown>;
 }
 
 /** Issue descriptions can be long; nothing else in this API is. */
@@ -153,7 +155,13 @@ export function registerIssueRoutes(app: Application, deps: IssueApiDeps): void 
         res
           .status(422)
           .json({ error: result.reasons.join(" "), reasons: result.reasons, issue: result.issue });
-      else res.json(result.issue);
+      else {
+        if (to === "done")
+          await deps
+            .onClosed?.(id, user)
+            .catch((err: unknown) => console.error(`Cleaning up after closing issue ${id} failed:`, err));
+        res.json(result.issue);
+      }
     }),
   );
 

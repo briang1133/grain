@@ -12,6 +12,7 @@ export const GRAIN_AGENTS: readonly { name: string; stage: AgentStage }[] = [
   { name: "data-diff", stage: "Verify" },
   { name: "standards", stage: "Verify" },
   { name: "fix", stage: "Verify" },
+  { name: "cleanup", stage: "Housekeeping" },
   { name: "guardrails", stage: "Housekeeping" },
   { name: "smoke", stage: "Housekeeping" },
 ];

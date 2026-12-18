@@ -16,8 +16,12 @@ import { registerGateRoutes } from "./gates-api.ts";
 import { registerIssueRoutes } from "./issues-api.ts";
 import { databricksModel } from "./model.ts";
 import { ensureAgentJob, readRunnerSettings, reconcileRuns, workspaceApi } from "./agent-jobs.ts";
+<<<<<<< HEAD
 import { registerAgentRoutes, type RunnerState } from "./agents-api.ts";
 import { registerCatalogRoutes } from "./catalog-api.ts";
+=======
+import { registerAgentRoutes, startCleanup, type RunnerState } from "./agents-api.ts";
+>>>>>>> origin/main
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
@@ -164,17 +168,20 @@ createApp({
           );
       });
 
-      registerAgentRoutes(app, {
+      const agentDeps = {
         db,
         databaseReady: () => database.state === "ready",
         runner: () => runner,
         api: workspace,
-      });
+      };
+      registerAgentRoutes(app, agentDeps);
 
       registerIssueRoutes(app, {
         db,
         databaseReady: () => database.state === "ready",
         analyticsRepo: analyticsRepo.ok ? analyticsRepo.settings.repo : null,
+        // Closing an issue removes its dev build (decision 64).
+        onClosed: (issueId, user) => startCleanup(agentDeps, issueId, user),
       });
 
       const readConfig = () =>
