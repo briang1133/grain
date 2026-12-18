@@ -28,7 +28,7 @@ const ATTEMPTS = 3;
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** The query between a pipeline file's markers, or null for the scaffold's placeholder. */
-function queryIn(sql: string): string | null {
+export function queryIn(sql: string): string | null {
   const s = sql.indexOf(QUERY_START);
   const e = sql.indexOf(QUERY_END);
   if (s === -1 || e < s) return null;

@@ -103,6 +103,7 @@ Proposed starting point, to be refined in M1.
 | `pull_request` | issue id, number, url, head and base branches, who opened it, the evidence commit, who published last; one row per pull request Grain opened (decision 57) |
 | `test_result` | agent run id, issue id, schema tested, asset, test name, requirement id, passed, failing rows, detail; one row per test per test agent run (decision 54) |
 | `finding` | agent run id, issue id, gate (tests, data diff, cost, standards, sensitive data, coverage), asset, file and line, the rule it cites, a quote from the line, what is wrong and how to fix it; one row per finding per run, for the fix agent (decision 61) |
+| `finding_fix` | finding id (once), agent run id, issue id, outcome (applied or skipped), the commit for an applied fix, and what changed or why not; what the fix agent did with each finding (decision 62) |
 
 Git is the source of truth for committed documents. Lakebase holds drafts, state and history.
 
