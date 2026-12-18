@@ -1,8 +1,8 @@
 # Deploy Grain
 
-How to fork Grain and deploy it to your own Databricks workspace, ending with a signed-in, empty app. Written from what the M0 deploys actually needed (decisions 18, 19, 24, 26, 27 and the findings in `docs/findings/`).
+How to fork Grain and deploy it to your own Databricks workspace, ending with a signed-in app whose agents have built a first model for you. Written from what the M0 deploys actually needed (decisions 18, 19, 24, 26, 27 and the findings in `docs/findings/`).
 
-It takes about 30 minutes. You do every step once; after that, every merge to `main` deploys Grain automatically.
+It takes about an hour, half of it waiting for sample data to generate. You do every step once; after that, every merge to `main` deploys Grain automatically.
 
 ## What you need
 
@@ -10,7 +10,18 @@ It takes about 30 minutes. You do every step once; after that, every merge to `m
 - A GitHub account that owns, or can install apps on, your team's analytics repo.
 - On your own machine: the [Databricks CLI](https://docs.databricks.com/aws/en/dev-tools/cli/install) (v1.0 or later), signed in to the workspace with `databricks auth login --host <workspace URL>`. It is needed for two commands that put a key and a permission into a secret scope; the workspace UI cannot do either.
 
+- An **analytics repo** with data in Unity Catalog for Grain to work on. See "Before you start" below.
+
 In the commands below, `<deploy-sp-id>` is the deploy service principal's **application ID** (a UUID), not its numeric ID. If you saved your CLI login under a profile name, add `--profile <name>` to each `databricks` command.
+
+## Before you start: an analytics repo with data
+
+Grain works on a second repo, the team's analytics repo, and on tables in Unity Catalog. To try Grain, use the public sample:
+
+1. Fork [briang1133/synthetic-claims-analytics](https://github.com/briang1133/synthetic-claims-analytics). It holds a synthetic dental-claims generator, its Lakeflow pipelines, and a complete `.grain/` folder: Grain's configuration, every agent's definition and a first skill.
+2. Load its data into your workspace by following its [`docs/databricks-free-edition.md`](https://github.com/briang1133/synthetic-claims-analytics/blob/main/docs/databricks-free-edition.md). It creates `workspace.dental_claims` with eight tables; the historical load takes about half an hour on Free Edition.
+
+To use your own analytics repo instead, copy `examples/analytics-repo/.grain/` from this repo into it (step 5) and point `grain.yml` at your catalogs.
 
 ## 1. Fork the repo
 
@@ -21,7 +32,7 @@ Fork `briang1133/grain` into your account or organisation. Keep the fork's defau
 GitHub Actions deploys Grain as this identity.
 
 1. In the workspace, open **Settings → Identity and access → Service principals → Add service principal**, and name it, for example, `grain-deploy`. It needs only the default **Workspace access** entitlement; it does not need to be an admin.
-2. Open it, go to **Secrets**, and **Generate secret**. Copy the secret now: it is shown once.
+2. Open it, go to **Secrets**, and **Generate secret**. Copy the secret now: it is shown once. If the form will not let you leave **Scope** empty (Free Edition, open question 26), choose the APIs the deploy uses: Workspace, Files, Apps, Database (Lakebase), Secrets, Serving endpoints and Identity.
 3. Copy its **Application ID** from the same page.
 
 Free Edition cannot use GitHub's OIDC sign-in (workload identity federation), which needs an account-level federation policy, so the deploy uses this OAuth secret instead.
@@ -60,9 +71,9 @@ databricks secrets put-secret grain github-app-private-key < path/to/your-key.pe
 
 6. On the analytics repo, keep (or add) branch protection on `main` that requires a pull request approval. Grain's agents can open pull requests but must never merge them on their own.
 
-## 5. Add `.grain/grain.yml` to the analytics repo
+## 5. Add `.grain/` to the analytics repo
 
-Grain reads its settings from the analytics repo. Add `.grain/grain.yml` through a pull request there. The format is in `docs/config.md`; `examples/analytics-repo/.grain/` has a full example, and `.grain/grain.yml` in briang1133/synthetic-claims-analytics is a real one for a repo whose dev and prod share a catalog.
+The sample repo already has it: skip to the ruleset below. For your own repo, copy `examples/analytics-repo/.grain/` into it through a pull request: `grain.yml` (settings), `agents/` (one definition per agent; an agent without one refuses to run), `skills/` (the standards the standards agent checks) and `policy.yml`. Grain reads all of them from the default branch only. The format is in `docs/config.md`; `examples/analytics-repo/.grain/` has a full example, and `.grain/grain.yml` in briang1133/synthetic-claims-analytics is a real one for a repo whose dev and prod share a catalog.
 
 Protect the analytics repo's default branch so that Grain cannot merge: its GitHub App writes code to issue branches, so only GitHub's rules can stop it from updating `main` (decision 59). As the repo's admin, from the Grain repo's root:
 
@@ -116,7 +127,7 @@ It grants USE CATALOG and CREATE SCHEMA on the dev catalog, and USE SCHEMA and S
 
 ## 9. Check it
 
-Open the app URL. Databricks signs you in with your workspace login. You should see the Board (empty until M1) and, under **Setup**, every row marked **Connected**:
+Open the app URL. Databricks signs you in with your workspace login. You should see the Board and, under **Setup**, every row marked **Connected**:
 
 | Row | What it proves |
 |---|---|
@@ -125,6 +136,18 @@ Open the app URL. Databricks signs you in with your workspace login. You should 
 | Analytics repo | The app signed in as the GitHub App and read a valid `.grain/grain.yml` |
 | Environments | Dev and prod locations from that file |
 | Engine | The transformation engine Grain will use (Lakeflow) |
+
+## 10. Try it: the agents build a new mart
+
+The sample in `examples/sample-new-mart/` is a request for a mart that is not in the sample repo yet. On the Board:
+
+1. **New issue**: kind *Model*, title *Payer denials by reason mart*.
+2. On the **PRD** tab, paste the sections of `examples/sample-new-mart/prd.md`, **Commit changes**, then **Sign off**. (Or describe the request in a sentence and press **Draft with the agent**.)
+3. On the **TRD** tab, **Draft with the agent**, read the design, **Commit changes** and **Approve design**.
+4. In the **Agents** panel on the issue page, press in turn: **Build with the agent** (writes the pipeline SQL and tests, commits them to `grain/gr-<n>` and builds them in `workspace.grain_dev_gr_<n>`), **Run the tests**, **Compare with main**, **Check the standards**, and **Fix the findings** if the check left any. Each run's steps show on the issue's **Activity** tab and on the Board.
+5. After a fix, run the tests, compare and check again. Then in the **Evidence** panel, **Accept and open PR**: Grain opens a pull request with the SQL, the tests and the evidence pack. You review and merge it; Grain never can.
+
+Every agent action and every decision is in the audit log. Nothing touches `dental_claims`: the agents can only read it.
 
 ## Free Edition
 
@@ -149,6 +172,8 @@ Grain runs on Free Edition with these limits (`docs/findings/m0-workspace-limits
 | The smoke agent fails with "Could not create the dev schema" or "can write to prod" | Run step 8, or revoke the write grant it names |
 | Setup: App database **Migration failed** | Read the message; the app logs (Compute → Apps → grain → Logs) have the full error |
 | The deploy says a Lakebase project already exists (Free Edition) | See "Free Edition" above |
+| The app stops during its health check, or Setup says it **Could not reach Lakebase**, with "The endpoint has been disabled" in the logs | The Lakebase compute was disabled (open question 25). Re-enable it: `databricks postgres update-endpoint projects/grain/branches/production/endpoints/primary spec.disabled --json '{"spec": {"disabled": false}}'`, then start the app. The app retries the database every 30 seconds while it runs |
+| An agent fails with "The <name> agent's definition cannot be used" | `.grain/agents/<name>.md` is not on the analytics repo's default branch. Copy it from `examples/analytics-repo/.grain/agents/` |
 
 ## Not covered yet
 
