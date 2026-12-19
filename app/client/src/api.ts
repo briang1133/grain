@@ -142,6 +142,31 @@ export interface DiffResultView {
   summary: string;
 }
 
+/** One metric view's comparison with main's version, measure by measure (M3); mirrors MetricViewDiff in core. */
+export interface MetricViewDiffView {
+  asset: { kind: string; name: string; path: string };
+  status: "compared" | "new" | "failed";
+  compareBy: string[];
+  measures: {
+    measure: string;
+    status: "compared" | "new" | "removed" | "failed";
+    groups: number | null;
+    changed: number | null;
+    baseTotal: string | null;
+    issueTotal: string | null;
+    rows: {
+      dims: Record<string, string | null>;
+      base: string | null;
+      issue: string | null;
+      changed: boolean;
+    }[];
+    detail?: string;
+  }[];
+  detail?: string;
+  /** The comparison in one plain sentence. */
+  summary: string;
+}
+
 /** The newest data diff, and why a new one cannot start (null when it can). */
 export interface DiffView {
   blocked: string | null;
@@ -151,6 +176,8 @@ export interface DiffView {
     target: string;
     at: string;
     results: DiffResultView[];
+    /** Metric views (M3); absent from runs recorded before them. */
+    measures?: MetricViewDiffView[];
   } | null;
 }
 

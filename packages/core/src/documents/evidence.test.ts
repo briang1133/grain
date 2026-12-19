@@ -126,6 +126,50 @@ describe("the evidence pack", () => {
     expect(md).toContain("- **Data diff:** not run.");
   });
 
+  it("compares each metric view measure with main's, by the TRD's dimensions (M3)", () => {
+    const md = renderEvidence({
+      ...INPUT,
+      diff: {
+        ...INPUT.diff!,
+        results: [],
+        measures: [
+          {
+            asset: {
+              kind: "metric_view",
+              name: "claims_trend_metrics",
+              path: "metric_views/claims_trend_metrics.yml",
+            },
+            status: "compared",
+            compareBy: ["claim_month"],
+            summary: "claims_trend_metrics: paid changed in 1 of 3 groups (by claim_month).",
+            measures: [
+              {
+                measure: "paid",
+                status: "compared",
+                groups: 3,
+                changed: 1,
+                baseTotal: "300",
+                issueTotal: "320.5",
+                rows: [
+                  { dims: { claim_month: "2026-01-01" }, base: "100", issue: "120.5", changed: true },
+                  { dims: { claim_month: "2026-02-01" }, base: "100", issue: "100", changed: false },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    });
+    expect(md).toContain(
+      "- **Data diff:** claims_trend_metrics: paid changed in 1 of 3 groups (by claim_month).",
+    );
+    expect(md).toContain(", comparing each metric view measure by the dimensions the TRD names.");
+    expect(md).toContain("### Metric view `claims_trend_metrics`");
+    expect(md).toContain("| `paid` | 300 | 320.5 | +20.5 | 1 of 3 |");
+    expect(md).toContain("| 2026-01-01 | 100 | 120.5 | +20.5 |");
+    expect(md).not.toContain("| 2026-02-01 |");
+  });
+
   it("cuts a description that is too long for a pull request and points at the file", () => {
     const long = `# Evidence\n${"line of evidence\n".repeat(MAX_DESCRIPTION / 10)}`;
     const d = evidenceDescription(long, "specs/GR-14/evidence.md");

@@ -5,6 +5,7 @@
 // description, or updates the description of the one already open. Grain never merges.
 import type { Application, NextFunction, Request, Response } from "express";
 import { DEFAULT_POLICY_GATES, describeDiff, gitPerson, publicName } from "@grain/core";
+import { describeMetricViewDiff } from "@grain/core/metric-views";
 import { evidenceDescription, renderEvidence, specPath, type EvidenceInput } from "@grain/core/documents";
 import { issueBranch, parseIssueKey } from "@grain/core/issues";
 import {
@@ -72,6 +73,7 @@ async function evidenceFor(db: SqlClient, issue: Issue, runs: EvidenceRuns): Pro
       baseTarget: diff.baseTarget,
       at: diff.at,
       results: diff.results.map((r) => ({ ...r, summary: describeDiff(r) })),
+      measures: diff.measures.map((m) => ({ ...m, summary: describeMetricViewDiff(m) })),
     },
     runs: [runs.build, runs.test, runs.diff].map((r) => ({
       agent: r.agent,

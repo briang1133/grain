@@ -3,6 +3,7 @@
 import type { Application, NextFunction, Request, Response } from "express";
 import { AGENT_NAME, describeDiff, testCoverage, type TestResult } from "@grain/core";
 import { parseIssueKey } from "@grain/core/issues";
+import { describeMetricViewDiff } from "@grain/core/metric-views";
 import {
   activeRuns,
   answerQuestion,
@@ -218,7 +219,7 @@ export function registerAgentRoutes(app: Application, deps: AgentApiDeps): void 
     }),
   );
 
-  // The newest data diff, each model with its one-line summary, and why a diff cannot start yet
+  // The newest data diff, each model and metric view with its one-line summary, and why a diff cannot start yet
   // (null when it can), so the Agents panel and the agent use the same check (issue #31).
   app.get(
     "/api/issues/:key/diff",
@@ -229,7 +230,11 @@ export function registerAgentRoutes(app: Application, deps: AgentApiDeps): void 
       ]);
       res.json({
         blocked,
-        run: run && { ...run, results: run.results.map((r) => ({ ...r, summary: describeDiff(r) })) },
+        run: run && {
+          ...run,
+          results: run.results.map((r) => ({ ...r, summary: describeDiff(r) })),
+          measures: run.measures.map((m) => ({ ...m, summary: describeMetricViewDiff(m) })),
+        },
       });
     }),
   );
