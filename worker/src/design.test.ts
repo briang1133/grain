@@ -174,7 +174,7 @@ describe("the design agent", () => {
     expect(result).toEqual({
       ok: true,
       message:
-        "Drafted the TRD with 1 model (mart_payer_adjudication_monthly); every requirement has a test. Review it, then commit and approve the design.",
+        "Drafted the TRD with 1 model (mart_payer_adjudication_monthly); every requirement has a test or a measure. Review it, then commit and approve the design.",
     });
     expect(prompts[0]!.user).toContain("stg_claims (pipelines/stg_claims.sql)");
     expect(prompts[0]!.user).toContain("workspace.dental_claims.fact_claim");
@@ -182,6 +182,48 @@ describe("the design agent", () => {
     expect(draft.updatedBy).toBe("agent:design");
     expect(draft.content).toContain("```yaml grain-model");
     expect(draft.content).toContain("- R5. Each row names its payer");
+  });
+
+  it("drafts a metric view layout, reading the repo's metric views and the tables they name (M3)", async () => {
+    await signOff();
+    repoFiles["metric_views/claims_trend_metrics.yml"] = [
+      "version: 1.1",
+      "comment: Claims trend metrics.",
+      "source: workspace.dental_claims.fact_claim",
+      "fields:",
+      "  - name: claim_month",
+      "    expr: DATE_TRUNC('MONTH', source.submitted_at)",
+      "measures:",
+      "  - name: claim_count",
+      "    expr: COUNT(1)",
+    ].join("\n");
+    repoFiles["specs/GR-1/prd.md"] = PRD.replace("## ", "Change claims_trend_metrics.\n\n## ");
+    const view = {
+      name: "claims_trend_metrics",
+      description: "Claims trend metrics.",
+      source: "workspace.dental_claims.fact_claim",
+      dimensions: [{ name: "claim_month", expr: "DATE_TRUNC('MONTH', source.submitted_at)" }],
+      measures: [
+        {
+          name: "claim_count",
+          expr: "COUNT(1)",
+          description: "Claims.",
+          requirements: ["R1", "R2", "R3", "R4", "R5"],
+        },
+      ],
+      compare_by: ["claim_month"],
+    };
+    replies = [JSON.stringify({ ...JSON.parse(reply([])), metricViews: [view] })];
+    const result = await runAgent(deps(), await start());
+    expect(result.message).toBe(
+      "Drafted the TRD with 1 metric view (claims_trend_metrics); every requirement has a test or a measure. Review it, then commit and approve the design.",
+    );
+    expect(prompts[0]!.user).toContain(
+      "claims_trend_metrics (metric_views/claims_trend_metrics.yml)\n- dimensions: claim_month\n- measures: claim_count\nYAML:",
+    );
+    expect((await getDraft(client, issueId, "trd"))!.content).toContain(
+      "### Metric view `claims_trend_metrics`\n\n```yaml grain-metric-view",
+    );
   });
 
   it("asks again with the problems, and keeps the better draft", async () => {
@@ -193,11 +235,11 @@ describe("the design agent", () => {
     };
     replies = [reply([untested]), reply()];
     expect((await runAgent(deps(), await start())).ok).toBe(true);
-    expect(prompts[1]!.user).toContain("- No test proves R2.");
+    expect(prompts[1]!.user).toContain("- No test or measure proves R2.");
 
     replies = [reply([untested]), reply([untested])];
     expect((await runAgent(deps(), await start())).message).toMatch(
-      /^Drafted the TRD with 4 problems to fix before approval: No test proves R2\./,
+      /^Drafted the TRD with 4 problems to fix before approval: No test or measure proves R2\./,
     );
   });
 

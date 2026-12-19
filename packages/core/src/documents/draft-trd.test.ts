@@ -49,7 +49,7 @@ describe("the design agent's prompt", () => {
     expect(p.system).toContain("lines that read DATA-n1");
     expect(p.system).toContain("Every requirement (R1, R2, R3, R4, R5)");
     expect(p.system).toContain("never {{ ... }}");
-    expect(p.user.split("\n").filter((l) => l === "DATA-n1")).toHaveLength(6);
+    expect(p.user.split("\n").filter((l) => l === "DATA-n1")).toHaveLength(8);
     expect(p.user).toContain("stg_claims (pipelines/stg_claims.sql)");
   });
 });
@@ -111,8 +111,8 @@ describe("reading the design agent's reply", () => {
         expect.stringMatching(/^Model layout 2: /),
         "mart_payer_adjudication_monthly reads workspace.other.secret_table, which is neither a table the PRD names nor a model.",
         "mart_payer_adjudication_monthly has a test for R9, which is not in the PRD.",
-        "No test proves R1.",
-        "No test proves R5.",
+        "No test or measure proves R1.",
+        "No test or measure proves R5.",
       ]),
     );
   });
@@ -154,8 +154,95 @@ describe("reading the design agent's reply", () => {
     });
     expect(readTrdDraft(reply([]), input())).toMatchObject({
       ok: false,
-      error: expect.stringContaining("models"),
+      error: "The model's reply has no model layout and no metric view layout.",
     });
+  });
+});
+
+const view = (over: Record<string, unknown> = {}) => ({
+  name: "payer_adjudication_metrics",
+  description: "Adjudication timeliness by payer.",
+  source: "workspace.dental_claims.fact_claim",
+  joins: [
+    {
+      name: "payer",
+      source: "Workspace.dental_claims.dim_organization",
+      on: "source.payer_id = payer.organization_id",
+    },
+  ],
+  dimensions: [
+    { name: "claim_month", expr: "DATE_TRUNC('MONTH', source.submitted_at)", description: "Month." },
+    { name: "payer_name", expr: "payer.name", description: null },
+  ],
+  measures: [
+    {
+      name: "claim_count",
+      expr: "COUNT(1)",
+      description: "Claims.",
+      requirements: ["R1", "R2", "R3", "R4", "R5"],
+      extra: 1,
+    },
+  ],
+  compare_by: ["claim_month"],
+  materialization: null,
+  ...over,
+});
+
+describe("metric view layouts in the design agent's reply", () => {
+  it("asks for metric views on a metric view issue, and fences the repo's metric views as data", () => {
+    const p = draftTrdPrompt(
+      {
+        ...input(),
+        kind: "metric_view",
+        metricViews: [
+          { name: "claims_trend_metrics", path: "metric_views/claims_trend_metrics.yml", layout: null },
+        ],
+      },
+      "n1",
+    );
+    expect(p.system).toContain("This issue is a metric view");
+    expect(p.system).toContain('"metricViews": [metric view layout]');
+    expect(p.user).toContain(
+      "claims_trend_metrics (metric_views/claims_trend_metrics.yml)\n- not a file Grain can edit yet",
+    );
+    expect(draftTrdPrompt(input(), "n1").system).toContain("Give a metric view layout only when");
+  });
+
+  it("tidies and validates each view, counts its measures toward coverage, and puts it in Proposed changes", () => {
+    const read = readTrdDraft(reply([], { metricViews: [view()] }), input());
+    if (!read.ok) throw new Error(read.error);
+    expect(read.draft.problems).toEqual([]);
+    expect(read.draft.layouts).toEqual([]);
+    expect(read.draft.metricViews[0]!.joins[0]!.source).toBe("workspace.dental_claims.dim_organization");
+    expect(read.draft.trd.changes).toContain(
+      "### Metric view `payer_adjudication_metrics`\n\n```yaml grain-metric-view\n",
+    );
+    expect(checkTrd(read.draft.trd, prd.requirements).filter((p) => p.severity === "error")).toEqual([]);
+  });
+
+  it("reports unknown tables, a missing compare_by, foreign requirements and invalid views", () => {
+    const read = readTrdDraft(
+      reply([sample()], {
+        metricViews: [
+          view({
+            source: "workspace.other.t",
+            compare_by: [],
+            measures: [{ name: "n", expr: "COUNT(1)", description: "N.", requirements: ["R9"] }],
+          }),
+          view({ name: "Bad Name" }),
+        ],
+      }),
+      input(),
+    );
+    if (!read.ok) throw new Error(read.error);
+    expect(read.draft.problems).toEqual(
+      expect.arrayContaining([
+        "Metric view payer_adjudication_metrics reads workspace.other.t, which is not a table the PRD names; use one of the tables listed.",
+        "Metric view payer_adjudication_metrics has no compare_by dimension; name one to three dimensions to compare with prod by.",
+        "Metric view payer_adjudication_metrics has a measure for R9, which is not in the PRD.",
+        expect.stringMatching(/^Metric view layout 2: name /),
+      ]),
+    );
   });
 });
 
