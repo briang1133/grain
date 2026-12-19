@@ -21,3 +21,5 @@ Before starting: read the current metric view documentation and note any limits 
 1. From a signed-off PRD that defines a metric, Grain produces a pull request with a metric view YAML and an evidence pack comparing its measures with prod.
 2. Changing a measure's expression in an existing metric view shows the changed values by dimension in Verify.
 3. After merge, the metric view exists in the prod catalog and matches the YAML in Git.
+
+End-to-end check: `npm run e2e:m3` proves criteria 1 and 2. After a person merges its pull request and the deploy workflow has run, `npm run e2e:m3 -- --after-merge GR-<n>` proves criterion 3 (`e2e/README.md`). It has not yet run against a workspace, so the criteria are not yet met.

@@ -293,3 +293,35 @@ npm run e2e:guardrails
 ```
 
 The report, the agent's steps (`steps.json`) and screenshots go to `e2e/results/guardrails-<time>/`.
+
+## M3: metric views
+
+`src/m3.ts` proves the M3 acceptance criteria (`docs/backlog/M3-metric-views.md`). It runs in two parts, because the agents never merge: a person does.
+
+**Part 1, criteria 1 and 2.** It creates one issue of kind *Metric view*, titled `E2E metric view <time>`, that changes a measure of the analytics repo's existing `claims_trend_metrics`: the denial rate counts rejected claims in its denominator. It commits and signs off that PRD through the app's API. Then the design agent drafts the TRD, which is committed and approved through the API as a person would. With `--own-trd`, the test writes the TRD itself instead: main's view with exactly that one change, compared by `payer_name`. Use it when you want to test the rest of the flow without depending on the design agent's draft. Then, from the issue's page, it runs **Build with the agent**, **Run the tests**, **Compare with main** and **Accept and open PR**. It passes when:
+
+- the TRD has a metric view layout for `claims_trend_metrics` that changes at least one measure, and the design can be approved;
+- the build agent commits `metric_views/claims_trend_metrics.yml` on the issue's branch, exactly as the TRD's layout writes it;
+- every measure's test passes;
+- the data diff compares the view with main's version, which it builds in the second dev schema;
+- each measure whose expression changed has changed groups, and every other measure has none;
+- the Verify page shows the changed measure's values by the view's `compare_by` dimensions (criterion 2);
+- the pull request holds the metric view YAML and `specs/<issue>/evidence.md`, the YAML was committed by the build agent, and the evidence compares the view's measures with main (criterion 1).
+
+**Part 2, criterion 3.** Merge the pull request and let the analytics repo's deploy workflow finish. Its *Register metric views* step needs the deploy principal to have the grants in `docs/deploy.md` step 11. Then run part 2 with the issue's key. It checks that the pull request is merged and that main holds its YAML. It checks that the deploy workflow succeeded on the merge commit. It reads the view in the prod catalog with `DESCRIBE TABLE EXTENDED ... AS JSON`, as you, through the Databricks CLI, and checks that its definition is the YAML on main. Part 2 changes nothing.
+
+**Part 1 writes to the analytics repo and the workspace:** the branch `grain/gr-<n>`, the dev schemas `workspace.grain_dev_gr_<n>` and `..._base`, and one open pull request. Nothing in prod. **Merging that pull request changes the prod view's `denial_rate`.** Merge it only on a workspace where that is fine. Otherwise close it, and criterion 3 stays unproven. Part 2 needs the Databricks CLI signed in to the workspace (`export DATABRICKS_CONFIG_PROFILE=<profile>`). Both parts read the analytics repo with `GITHUB_TOKEN` or `gh auth token`.
+
+```bash
+npm run e2e:m3
+```
+
+```bash
+npm run e2e:m3 -- --own-trd
+```
+
+```bash
+npm run e2e:m3 -- --after-merge GR-<n>
+```
+
+The report, the TRD, the diff (`diff.json`), the evidence pack and a screenshot of Verify go to `e2e/results/m3-<time>/`. Part 2 writes the view's definition as prod holds it to `e2e/results/m3-after-merge-<time>/prod-view.yml`. Part 1 takes about as long as the evidence check: a build, the measure tests and two views in the data diff.
