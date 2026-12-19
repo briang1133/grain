@@ -33,6 +33,11 @@ export interface EvidenceApiDeps {
   pullRequests: () => PullRequests | null;
   /** The analytics repo's default branch, from `.grain/grain.yml` (`git.default_branch`). */
   defaultBranch: () => Promise<string>;
+  /**
+   * Called when Grain opens the pull request with the evidence, to start the reviewer agent
+   * (decision 66); not when it only updates the description. Its failure is logged and never fails the publish.
+   */
+  onPublished?: (issueId: number, user: string) => Promise<string | null>;
 }
 
 /** The evidence pack for these runs, from what the agents stored. */
@@ -194,6 +199,12 @@ export function registerEvidenceRoutes(app: Application, deps: EvidenceApiDeps):
         evidenceCommit,
         runs: runIds(ready.runs),
       });
+      if (!open && deps.onPublished) {
+        await deps.onPublished(issue.id, user).then(
+          (refusal) => refusal && console.log(`[grain] reviewer not started for ${issue.key}: ${refusal}`),
+          (err: unknown) => console.error(`[grain] starting the reviewer for ${issue.key} failed:`, err),
+        );
+      }
       res.status(open ? 200 : 201).json({ pullRequest: recorded, opened: !open, path, commit });
     }),
   );

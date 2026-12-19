@@ -1,6 +1,6 @@
 import type { AgentDefinition, ConfigSource, Engine, GrainConfig, ModelProvider } from "@grain/core";
 import type { AgentRun, Issue, SqlClient } from "@grain/db";
-import type { MergeGuard, SpecRepo } from "@grain/github";
+import type { MergeGuard, PullRequests, SpecRepo } from "@grain/github";
 import type { Workspace } from "../workspace.ts";
 
 /** What an agent's code gets for one run. */
@@ -21,6 +21,8 @@ export interface AgentContext {
   specs: SpecRepo;
   /** Tries changes to the analytics repo's default branch that GitHub must refuse (guardrails agent). */
   mergeGuard?: MergeGuard;
+  /** The analytics repo's pull requests, for the reviewer agent's comments; never merges. */
+  pullRequests?: PullRequests;
   /** The transformation engine `.grain/grain.yml` names. */
   engine: Engine;
   /** Report a step; shown on the board and written to the audit log. */

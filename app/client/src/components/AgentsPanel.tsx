@@ -29,11 +29,14 @@ export default function AgentsPanel({
   refresh,
   onRuns,
   closed = false,
+  hasPullRequest = false,
 }: {
   issueKey: string;
   refresh?: unknown;
   /** The issue is done: its dev build can be removed (decision 64). */
   closed?: boolean;
+  /** The issue's pull request is open: the reviewer can comment on it (decision 66). */
+  hasPullRequest?: boolean;
   /** Hears the runs each time they load, newest first. */
   onRuns?: (runs: AgentRun[]) => void;
 }) {
@@ -186,6 +189,17 @@ export default function AgentsPanel({
         >
           {busy === "guardrails" ? "Starting…" : "Check the guardrails"}
         </button>
+        {hasPullRequest && (
+          <button
+            type="button"
+            className="button agent"
+            title="Reads the pull request's changes against the signed-off requirements and the evidence, and leaves a first review as comments. It never approves or merges."
+            onClick={() => void start("reviewer")}
+            disabled={busy !== null || active || runner?.state !== "ready"}
+          >
+            {busy === "reviewer" ? "Starting…" : "Review the pull request"}
+          </button>
+        )}
         {closed && (
           <button
             type="button"

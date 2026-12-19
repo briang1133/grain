@@ -26,6 +26,17 @@ export interface PullRequests {
   findOpen(head: string): Promise<PullRequest | null>;
   open(request: { head: string; base: string; title: string; body: string }): Promise<PullRequest>;
   update(number: number, changes: { title?: string; body?: string }): Promise<PullRequest>;
+  /** The files a pull request changes, with GitHub's patch for each where it gives one. */
+  files(number: number): Promise<{ path: string; status: string; patch: string | null }[]>;
+  /**
+   * Leave a review that only comments (decision 66): never an approval or a request for changes.
+   * Inline comments are on lines of the new file the pull request adds. If GitHub refuses them, the
+   * same comments go in the review's body instead.
+   */
+  comment(
+    number: number,
+    review: { body: string; comments: { path: string; line: number; body: string }[] },
+  ): Promise<{ id: number; url: string; inline: boolean }>;
 }
 
 interface Raw {
@@ -94,6 +105,34 @@ export function githubPullRequests(
       const res = await call("PATCH", `/${number}`, changes, true);
       if (!res.ok) return await fail(res, `update pull request #${number}`);
       return toPullRequest((await res.json()) as Raw);
+    },
+    async files(number) {
+      const all: { path: string; status: string; patch: string | null }[] = [];
+      for (let page = 1; page <= 30; page++) {
+        const res = await call("GET", `/${number}/files?per_page=100&page=${page}`);
+        if (!res.ok) return await fail(res, `list the files of pull request #${number}`);
+        const list = (await res.json()) as { filename: string; status: string; patch?: string }[];
+        all.push(...list.map((f) => ({ path: f.filename, status: f.status, patch: f.patch ?? null })));
+        if (list.length < 100) break;
+      }
+      return all;
+    },
+    async comment(number, review) {
+      const post = (body: unknown) => call("POST", `/${number}/reviews`, body, true);
+      let inline = review.comments.length > 0;
+      let res = await post({
+        event: "COMMENT",
+        body: review.body,
+        comments: review.comments.map((c) => ({ path: c.path, line: c.line, side: "RIGHT", body: c.body })),
+      });
+      if (res.status === 422 && inline) {
+        inline = false;
+        const listed = review.comments.map((c) => `**${c.path}:${c.line}**: ${c.body}`).join("\n\n");
+        res = await post({ event: "COMMENT", body: `${review.body}\n\n${listed}` });
+      }
+      if (!res.ok) return await fail(res, `review pull request #${number}`);
+      const made = (await res.json()) as { id: number; html_url: string };
+      return { id: made.id, url: made.html_url, inline };
     },
   };
 }

@@ -55,6 +55,15 @@ export default function Issue() {
     setStandardsSeen(checked?.id ?? null);
   }, []);
 
+  // Whether the issue has a pull request, for the reviewer's button; publishing changes the gates.
+  const [hasPullRequest, setHasPullRequest] = useState(false);
+  useEffect(() => {
+    api
+      .evidence(key)
+      .then((v) => setHasPullRequest(v.pullRequest !== null))
+      .catch(() => setHasPullRequest(false));
+  }, [key, gatesChanged]);
+
   useEffect(() => {
     api
       .issue(key)
@@ -131,6 +140,7 @@ export default function Issue() {
         refresh={gatesChanged}
         onRuns={onRuns}
         closed={issue.stage === "done"}
+        hasPullRequest={hasPullRequest}
       />
       <TestsPanel issueKey={issue.key} refresh={testsSeen} />
       <DiffPanel issueKey={issue.key} refresh={diffSeen} />

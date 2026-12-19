@@ -8,6 +8,7 @@ import {
   answerQuestion,
   gateApproved,
   getIssue,
+  issuePullRequest,
   lastPrdSignOff,
   latestDiffRun,
   latestFindings,
@@ -69,6 +70,9 @@ async function preconditions(db: SqlClient, agent: string, issueId: number): Pro
     }
     return standardsGateRefusal(db, issueId);
   }
+  if (agent === "reviewer" && !(await issuePullRequest(db, issueId))) {
+    return "The issue has no pull request yet: accept the evidence and open it from Verify first.";
+  }
   if (agent === "cleanup" && (await getIssue(db, issueId))?.stage !== "done") {
     return "The issue is not done: its dev schemas are removed when it closes.";
   }
@@ -90,23 +94,29 @@ async function preconditions(db: SqlClient, agent: string, issueId: number): Pro
 }
 
 /**
- * Start the cleanup agent for an issue that just closed (decision 64), or say why it did not start.
- * Closing never waits for it or fails because of it: the Agents panel offers it again.
+ * Start an agent that Grain starts itself after a person's action, such as the cleanup agent when an
+ * issue closes (decision 64) or the reviewer when its pull request opens (decision 66), or say why
+ * it did not start. The person's action never waits for it or fails because of it: the Agents panel
+ * offers it again.
  */
-export async function startCleanup(
+export async function startFollowUp(
   deps: AgentApiDeps,
   issueId: number,
   user: string,
+  agent: "cleanup" | "reviewer",
 ): Promise<string | null> {
   const runner = deps.runner();
   if (runner.state !== "ready") return "The agent runner is not ready.";
-  const refusal = await preconditions(deps.db, "cleanup", issueId);
+  const refusal = await preconditions(deps.db, agent, issueId);
   if (refusal) return refusal;
   const active = (await activeRuns(deps.db)).get(issueId);
   if (active) return `The ${active.agent} agent is still working on this issue.`;
-  await startAgentRun(deps.db, deps.api, runner.jobId, { issueId, agent: "cleanup", requestedBy: user });
+  await startAgentRun(deps.db, deps.api, runner.jobId, { issueId, agent, requestedBy: user });
   return null;
 }
+
+export const startCleanup = (deps: AgentApiDeps, issueId: number, user: string) =>
+  startFollowUp(deps, issueId, user, "cleanup");
 
 export function registerAgentRoutes(app: Application, deps: AgentApiDeps): void {
   const route =

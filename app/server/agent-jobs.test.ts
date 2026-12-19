@@ -473,6 +473,12 @@ describe("agent runs API", () => {
     expect((await call("POST", "/api/issues/GR-1/agents/cleanup/runs")).status).toBe(202);
   });
 
+  it("reviews only an issue with a pull request", async () => {
+    expect((await call("POST", "/api/issues/GR-1/agents/reviewer/runs")).body.error).toBe(
+      "The issue has no pull request yet: accept the evidence and open it from Verify first.",
+    );
+  });
+
   it("shows the newest data diff with a summary of each model", async () => {
     expect((await call("GET", "/api/issues/GR-1/diff")).body).toEqual({
       blocked: "Approve the design first: the data diff compares what was built from an approved design.",
