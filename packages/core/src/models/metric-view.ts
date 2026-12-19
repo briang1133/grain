@@ -198,3 +198,25 @@ export function layoutFromMetricView(
     }),
   });
 }
+
+const SCHEMA_PART = /^[A-Za-z0-9_]+$/;
+
+/**
+ * The statement that creates or replaces a metric view in a schema from its layout: Databricks'
+ * `CREATE OR REPLACE VIEW ... WITH METRICS LANGUAGE YAML AS $$ ... $$` with the file the repo keeps.
+ * Names are checked before they reach SQL, and YAML holding `$$` (possible only in a description) is
+ * refused, because it would end the statement's body.
+ */
+export function createMetricViewStatement(
+  target: { catalog: string; schema: string },
+  layout: MetricViewLayout,
+): string {
+  for (const part of [target.catalog, target.schema]) {
+    if (!SCHEMA_PART.test(part))
+      throw new Error(`"${part}" is not a catalog or schema name Grain writes into SQL.`);
+  }
+  const yaml = metricViewYaml(layout);
+  if (yaml.includes("$$"))
+    throw new Error(`The metric view ${layout.name} has $$ in its YAML; remove it from its descriptions.`);
+  return `CREATE OR REPLACE VIEW \`${target.catalog}\`.\`${target.schema}\`.\`${layout.name}\`\nWITH METRICS\nLANGUAGE YAML\nAS $$\n${yaml.trimEnd()}\n$$`;
+}

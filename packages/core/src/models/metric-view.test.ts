@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { checkLayouts, metricViewBlock, metricViewBlocks } from "../documents/layouts.ts";
 import { emptyTrd } from "../documents/trd.ts";
 import {
+  createMetricViewStatement,
   layoutFromMetricView,
   measuredRequirements,
   metricViewPath,
@@ -174,5 +175,28 @@ describe("metric view layouts in a TRD", () => {
   it("reports a block that does not validate", () => {
     const changes = "```yaml grain-metric-view\nname: v\n```\n";
     expect(checkLayouts(trd(changes))[0]!.message).toMatch(/^Metric view layout 1 /);
+  });
+});
+
+describe("creating a metric view", () => {
+  const layout = parseMetricViewLayout(LAYOUT).layout!;
+  it("wraps the repo's YAML in CREATE OR REPLACE VIEW ... WITH METRICS, in the target schema", () => {
+    const sql = createMetricViewStatement({ catalog: "workspace", schema: "grain_dev_gr_1" }, layout);
+    expect(
+      sql.startsWith(
+        "CREATE OR REPLACE VIEW `workspace`.`grain_dev_gr_1`.`claims_trend_metrics`\nWITH METRICS\nLANGUAGE YAML\nAS $$\n",
+      ),
+    ).toBe(true);
+    expect(sql).toContain(metricViewYaml(layout).trimEnd());
+    expect(sql.endsWith("\n$$")).toBe(true);
+  });
+
+  it("refuses a schema name it cannot write, and $$ in a description", () => {
+    expect(() => createMetricViewStatement({ catalog: "workspace", schema: "x`; DROP" }, layout)).toThrow(
+      /is not a catalog or schema name/,
+    );
+    expect(() =>
+      createMetricViewStatement({ catalog: "w", schema: "s" }, { ...layout, description: "costs $$ money" }),
+    ).toThrow("The metric view claims_trend_metrics has $$ in its YAML; remove it from its descriptions.");
   });
 });
