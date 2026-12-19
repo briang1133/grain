@@ -8,24 +8,23 @@ import {
   type ModelLayout,
   type ModelLayoutInput,
 } from "@grain/core/models";
-import { entryFor, joinChanges, layoutEntry, splitChanges, type LayoutEntry } from "@grain/core/documents";
+import {
+  entryFor,
+  joinChanges,
+  layoutEntry,
+  metricViewEntry,
+  splitChanges,
+  type LayoutEntry,
+  type MetricViewEntry,
+} from "@grain/core/documents";
 import { useEffect, useMemo, useState } from "react";
+import { YamlEditor, field, list, type LayoutTargets } from "./LayoutParts.tsx";
 
-export interface LayoutTargets {
-  /** Where the model lands in prod, without its name: `catalog.schema`. */
-  prod: string | null;
-  /** The issue's dev schema: `catalog.schema`. */
-  dev: string | null;
-}
+export type { LayoutTargets };
+import { MetricViewCard, blankMetricView } from "./MetricViewLayouts.tsx";
 
 const LAYERS = ["staging", "intermediate", "mart"] as const;
 const SENSITIVITY = ["public", "internal", "confidential", "restricted"] as const;
-const list = (text: string) =>
-  text
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
-
 function testLabel(t: ColumnTest): string {
   switch (t.type) {
     case "accepted_values":
@@ -168,13 +167,6 @@ function fromDraftTest(t: TestDraft): Record<string, unknown> {
   if (t.type === "relationship") return { ...base, to: (t.to ?? "").trim(), column: (t.column ?? "").trim() };
   return base;
 }
-
-const field = (label: string, el: React.ReactNode) => (
-  <label className="layout-field">
-    <span className="small muted">{label}</span>
-    {el}
-  </label>
-);
 
 /** The layout as a form. Nothing reaches the TRD until it passes the layout's checks. */
 function LayoutForm({
@@ -523,51 +515,6 @@ function LayoutForm({
   );
 }
 
-function YamlEditor({
-  entry,
-  onSave,
-  onCancel,
-}: {
-  entry: LayoutEntry;
-  onSave: (e: LayoutEntry) => void;
-  onCancel: () => void;
-}) {
-  const [text, setText] = useState(entry.yaml);
-  const checked = useMemo(() => layoutEntry(text), [text]);
-  return (
-    <div className="layout-yaml">
-      <label className="sr-only" htmlFor="layout-yaml">
-        Model layout as YAML
-      </label>
-      <textarea
-        id="layout-yaml"
-        className="field mono"
-        rows={Math.min(40, Math.max(10, text.split("\n").length + 1))}
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        spellCheck={false}
-      />
-      {checked.problems.length > 0 ? (
-        <ul className="small problem">
-          {checked.problems.map((p) => (
-            <li key={p}>{p}</li>
-          ))}
-        </ul>
-      ) : (
-        <p className="small ok-text">The layout is valid.</p>
-      )}
-      <div className="row actions">
-        <button type="button" className="button primary" onClick={() => onSave(checked)}>
-          {checked.layout ? "Save layout" : "Save with problems"}
-        </button>
-        <button type="button" className="button" onClick={onCancel}>
-          Cancel
-        </button>
-      </div>
-    </div>
-  );
-}
-
 function LayoutCard({
   entry,
   index,
@@ -634,6 +581,8 @@ function LayoutCard({
       {mode === "yaml" && (
         <YamlEditor
           entry={entry}
+          check={layoutEntry}
+          label="Model layout as YAML"
           onSave={(e) => {
             onChange(e);
             setMode(e.layout ? "view" : "yaml");
@@ -673,6 +622,7 @@ export function ProposedChanges({
   targets,
   requirementIds,
   pipelinesDir,
+  metricViewsDir,
 }: {
   value: string;
   onChange: (changes: string) => void;
@@ -681,6 +631,7 @@ export function ProposedChanges({
   targets: LayoutTargets;
   requirementIds: string[];
   pipelinesDir: string;
+  metricViewsDir: string;
 }) {
   const split = useMemo(() => splitChanges(value), [value]);
   // The prose keeps what is being typed, trailing newlines included; joining trims it.
@@ -690,12 +641,13 @@ export function ProposedChanges({
     // Only an outside change to the stored text resets what is being typed.
   }, [split.prose]);
 
-  const setLayouts = (layouts: LayoutEntry[]) => onChange(joinChanges(text, layouts));
+  const setLayouts = (layouts: LayoutEntry[]) => onChange(joinChanges(text, layouts, split.metricViews));
+  const setViews = (views: MetricViewEntry[]) => onChange(joinChanges(text, split.layouts, views));
   return (
     <>
       {prose(text, (t) => {
         setText(t);
-        onChange(joinChanges(t, split.layouts));
+        onChange(joinChanges(t, split.layouts, split.metricViews));
       })}
       <div className="layouts" aria-label="Model layouts">
         {split.layouts.length > 0 && (
@@ -720,6 +672,32 @@ export function ProposedChanges({
           onClick={() => setLayouts([...split.layouts, layoutEntry(blankLayout(requirementIds[0] ?? "R1"))])}
         >
           Add model layout
+        </button>
+      </div>
+      <div className="layouts" aria-label="Metric view layouts">
+        {split.metricViews.length > 0 && (
+          <ul className="layout-list">
+            {split.metricViews.map((e, i) => (
+              <MetricViewCard
+                key={`${i}:${e.layout?.name ?? ""}`}
+                entry={e}
+                index={i}
+                targets={targets}
+                metricViewsDir={metricViewsDir}
+                onChange={(next) => setViews(split.metricViews.map((x, j) => (j === i ? next : x)))}
+                onRemove={() => setViews(split.metricViews.filter((_, j) => j !== i))}
+              />
+            ))}
+          </ul>
+        )}
+        <button
+          type="button"
+          className="button"
+          onClick={() =>
+            setViews([...split.metricViews, metricViewEntry(blankMetricView(requirementIds[0] ?? "R1"))])
+          }
+        >
+          Add metric view layout
         </button>
       </div>
     </>

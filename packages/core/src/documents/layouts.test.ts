@@ -3,7 +3,18 @@ import { join } from "node:path";
 import { parse } from "yaml";
 import { describe, expect, it } from "vitest";
 import { parseModelLayout } from "../models/layout.ts";
-import { checkLayouts, entryFor, joinChanges, layoutBlock, layoutEntry, splitChanges } from "./layouts.ts";
+import { parseMetricViewLayout } from "../models/metric-view.ts";
+import {
+  checkLayouts,
+  entryFor,
+  joinChanges,
+  layoutBlock,
+  layoutEntry,
+  metricViewBlock,
+  metricViewEntry,
+  metricViewEntryFor,
+  splitChanges,
+} from "./layouts.ts";
 import { emptyTrd } from "./trd.ts";
 
 const examples = join(import.meta.dirname, "../../../../examples/sample-issue");
@@ -32,7 +43,8 @@ describe("Proposed changes as prose and layouts", () => {
   });
 
   it("puts them back as the design agent writes them, so a second split gives the same", () => {
-    const { prose, layouts } = splitChanges(CHANGES);
+    const { prose, layouts, metricViews } = splitChanges(CHANGES);
+    expect(metricViews).toEqual([]);
     const joined = joinChanges(prose, layouts);
     expect(
       joined.startsWith(
@@ -40,7 +52,7 @@ describe("Proposed changes as prose and layouts", () => {
       ),
     ).toBe(true);
     expect(joined).toContain("### Model `unnamed`\n\n```yaml grain-model\nname: [broken\n```");
-    expect(splitChanges(joined)).toEqual({ prose, layouts });
+    expect(splitChanges(joined)).toEqual({ prose, layouts, metricViews: [] });
   });
 
   it("reads YAML a person typed, and turns a form's layout into an entry", () => {
@@ -51,6 +63,45 @@ describe("Proposed changes as prose and layouts", () => {
     });
     const e = entryFor(layout);
     expect(layoutEntry(e.yaml).layout).toEqual(layout);
+  });
+});
+
+const view = parseMetricViewLayout({
+  name: "claims_trend_metrics",
+  description: "Claims trend metrics.",
+  source: "workspace.dental_claims.fct_claims",
+  dimensions: [{ name: "claim_month", expr: "DATE_TRUNC('MONTH', source.submitted_at)" }],
+  measures: [{ name: "claim_count", expr: "COUNT(1)", description: "Claims.", requirements: ["R1"] }],
+}).layout!;
+
+describe("metric view layouts in Proposed changes", () => {
+  const changes = `${CHANGES}\n\n### Metric view \`claims_trend_metrics\`\n\n${metricViewBlock(view)}\n\n\`\`\`yaml grain-metric-view\nname: [broken\n\`\`\``;
+
+  it("takes each metric view and its heading out of the prose, beside the models", () => {
+    const { prose, layouts, metricViews } = splitChanges(changes);
+    expect(prose).toBe("Add pipelines/mart_payer_adjudication_monthly.sql. [R1]\n\nAlso update the README.");
+    expect(layouts).toHaveLength(2);
+    expect(metricViews).toHaveLength(2);
+    expect(metricViews[0]!.layout).toEqual(view);
+    expect(metricViews[1]).toMatchObject({ yaml: "name: [broken", layout: null });
+  });
+
+  it("puts them back after the models, so a second split gives the same", () => {
+    const split = splitChanges(changes);
+    const joined = joinChanges(split.prose, split.layouts, split.metricViews);
+    expect(joined).toContain(
+      "### Metric view `claims_trend_metrics`\n\n```yaml grain-metric-view\nname: claims_trend_metrics",
+    );
+    expect(joined).toContain("### Metric view `unnamed`\n\n```yaml grain-metric-view\nname: [broken\n```");
+    expect(splitChanges(joined)).toEqual(split);
+  });
+
+  it("reads YAML a person typed, and turns a form's layout into an entry", () => {
+    expect(metricViewEntry("")).toMatchObject({ layout: null });
+    expect(metricViewEntry("name: x").problems).toEqual(
+      expect.arrayContaining([expect.stringMatching(/^description/)]),
+    );
+    expect(metricViewEntry(metricViewEntryFor(view).yaml).layout).toEqual(view);
   });
 });
 
