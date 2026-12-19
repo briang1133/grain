@@ -6,7 +6,7 @@ Grain is a developer hub for the analytics development lifecycle (ADLC). An anal
 
 Status: M0 and M1 are done; M2 (models end to end) is done. On a Databricks workspace today, Grain takes a request from a PRD through a technical design to pipeline SQL and tests that agents write, build in a per-issue dev schema, test, compare with `main`, check against the team's standards and fix. Its Verify tab shows every gate, the effect on reported numbers and a read-only SQL box; it then opens a pull request with an evidence pack, a reviewer agent leaves a first review, merging deploys the models to prod as the deploy principal with the result recorded on the issue, and closing the issue removes its dev build. For a new team, Setup checks the workspace and proposes Grain's `.grain/` folder to the analytics repo by pull request, and the Agents page lists every agent and skill. Metric views (M3), dashboards (M4) and the risk policy (M5) are still to come.
 
-**To try it**, follow [`docs/deploy.md`](docs/deploy.md): it ends with the agents building a sample mart in your workspace. To work on Grain itself, start with `CLAUDE.md`.
+**To try it**, follow [`docs/deploy.md`](docs/deploy.md): it ends with the agents building a sample mart in your workspace. To work on Grain itself, read [`CONTRIBUTING.md`](CONTRIBUTING.md) and `CLAUDE.md`.
 
 ## What the MVP does
 
@@ -73,3 +73,7 @@ npm run check
 `npm run check` runs lint (oxlint), the format check (Prettier), the typecheck and the unit tests (Vitest), the same as CI does on every pull request. `npm run build` builds every package, and `npm run stage:app` prepares `bundle/build/app` for deployment.
 
 Running the app locally needs a Databricks workspace login (`databricks auth login`), because AppKit connects to the workspace at startup. Merges to `main` deploy through `.github/workflows/deploy.yml`; to set up your own deployment, follow `docs/deploy.md`.
+
+## Licence
+
+Grain is licensed under the [Apache License 2.0](LICENSE). Contributions are welcome under the same licence; see [`CONTRIBUTING.md`](CONTRIBUTING.md).
