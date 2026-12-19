@@ -3,6 +3,7 @@
 // a build has succeeded, the data diff once the tests pass, the standards check once the data diff
 // has run and the fix agent once a check leaves findings open, and can start the smoke agent to check
 // that the runner works. The requirements and design agents start from the PRD and TRD tabs.
+import { LOCAL_AGENTS } from "@grain/core/agents/local";
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError, type AgentRun, type AgentRunner } from "../api.ts";
 
@@ -189,6 +190,18 @@ export default function AgentsPanel({
         >
           {busy === "guardrails" ? "Starting…" : "Check the guardrails"}
         </button>
+        {/* A fork's own agents (docs/upgrade.md). */}
+        {LOCAL_AGENTS.map((agent) => (
+          <button
+            key={agent.name}
+            type="button"
+            className="button agent"
+            onClick={() => void start(agent.name)}
+            disabled={busy !== null || active || runner?.state !== "ready"}
+          >
+            {busy === agent.name ? "Starting…" : agent.button}
+          </button>
+        ))}
         {hasPullRequest && (
           <button
             type="button"
