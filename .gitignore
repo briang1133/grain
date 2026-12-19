@@ -8,3 +8,6 @@ dist/
 __pycache__/
 bundle/build/
 e2e/results/
+
+# Python wheels downloaded while trying tools out
+*.whl
