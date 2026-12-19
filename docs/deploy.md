@@ -181,6 +181,8 @@ The sample repo already has the target, the workflow and the pipeline file for i
 
 ## Free Edition
 
+What Grain costs to keep running, measured on the dev workspace, is in [`docs/costs.md`](costs.md).
+
 Grain runs on Free Edition with these limits (`docs/findings/m0-workspace-limits.md`):
 
 - **One Lakebase project per account.** The first deploy creates one named `grain`; it fails if the account already has a project. Delete or reuse that project first.

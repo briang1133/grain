@@ -30,6 +30,7 @@ Not in the MVP: dbt, Snowflake and Dynamic Tables, the Production (operate and o
 | `docs/product.md` | What Grain is, who it is for, the lifecycle it follows |
 | `docs/architecture.md` | Components, the two-repo model, agent runtime, data model |
 | `docs/deploy.md` | How to fork Grain and deploy it to your workspace |
+| `docs/costs.md` | What Grain costs to keep running, measured |
 | `docs/upgrade.md` | How a fork pulls upstream releases, and where a team's own changes go |
 | `docs/config.md` | The `.grain/grain.yml` format |
 | `docs/decisions.md` | Decisions made so far, and what is still proposed |
