@@ -325,3 +325,20 @@ npm run e2e:m3 -- --after-merge GR-<n>
 ```
 
 The report, the TRD, the diff (`diff.json`), the evidence pack and a screenshot of Verify go to `e2e/results/m3-<time>/`. Part 2 writes the view's definition as prod holds it to `e2e/results/m3-after-merge-<time>/prod-view.yml`. Part 1 takes about as long as the evidence check: a build, the measure tests and two views in the data diff.
+
+## M4 spike S4: dashboards in a dev schema
+
+`src/m4-spike.ts` answers three questions the dashboard docs leave open (`docs/findings/m4-dashboard-docs.md`). It runs as you, through the Databricks CLI, and does not use the app. It creates the schema `<catalog>.grain_m4_spike` with two objects named as in prod that return no rows, a view `fact_claim` and a copy of the metric view `claims_trend_metrics`. Then it creates two dashboards from one file, one on the spike schema and one on prod, publishes both and opens their links. It checks that:
+
+1. A metric view dataset with an unqualified source, and a SQL dataset with an unqualified table, read the dashboard's `dataset_schema` (the dev counters show 0; the prod counters show the real counts).
+2. `https://<workspace>/dashboardsv3/<id>` opens the draft and `/dashboardsv3/<id>/published` opens the published dashboard.
+
+```bash
+GRAIN_E2E_ANALYTICS_REPO=<owner>/<analytics-repo> npm run e2e:m4-spike
+```
+
+If a link asks you to sign in, run it again with `GRAIN_E2E_HEADED=1` and sign in in the browser it opens; the script waits 30 seconds on each page. The report, the dashboard file as stored and four screenshots go to `e2e/results/m4-spike-<time>/`. Prod is not changed. Clean up with:
+
+```bash
+GRAIN_E2E_ANALYTICS_REPO=<owner>/<analytics-repo> npm run e2e:m4-spike -- --clean
+```
