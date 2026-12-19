@@ -3,7 +3,7 @@
 // model, so every number in it is one an agent measured. Every test names a requirement, and every
 // signed-off requirement is listed with its tests (M2 criterion 3).
 import type { DiffResult } from "../engine.ts";
-import type { MetricViewDiff } from "../models/metric-view.ts";
+import { formatDimension, formatMeasure, measureChange, type MetricViewDiff } from "../models/metric-view.ts";
 import type { Criterion } from "./trd.ts";
 
 export interface EvidenceTest {
@@ -161,9 +161,6 @@ function modelDiff(d: DiffResult & { summary: string }): string[] {
 
 /** Changed groups shown for each measure in the pack. */
 const MAX_GROUPS = 20;
-const num = (v: string | null) =>
-  v === null || v.trim() === "" || Number.isNaN(Number(v)) ? null : Number(v);
-const value = (v: string | null) => (num(v) === null ? (v === null ? "—" : cell(v)) : n(num(v)));
 
 function viewDiff(d: MetricViewDiff & { summary: string }): string[] {
   const lines = [`### Metric view \`${d.asset.name}\``, "", d.summary, ""];
@@ -177,7 +174,7 @@ function viewDiff(d: MetricViewDiff & { summary: string }): string[] {
     "|---|---|---|---|---|",
     ...compared.map(
       (m) =>
-        `| \`${m.measure}\` | ${value(m.baseTotal)} | ${value(m.issueTotal)} | ${changeOf(num(m.baseTotal), num(m.issueTotal))} | ${n(m.changed)} of ${n(m.groups)} |`,
+        `| \`${m.measure}\` | ${cell(formatMeasure(m.baseTotal))} | ${cell(formatMeasure(m.issueTotal))} | ${measureChange(m.baseTotal, m.issueTotal)} | ${n(m.changed)} of ${n(m.groups)} |`,
     ),
     "",
   );
@@ -191,7 +188,7 @@ function viewDiff(d: MetricViewDiff & { summary: string }): string[] {
       `|${d.compareBy.map(() => "---|").join("")}---|---|---|`,
       ...rows.map(
         (r) =>
-          `| ${d.compareBy.map((c) => cell(r.dims[c] ?? "NULL")).join(" | ")} | ${value(r.base)} | ${value(r.issue)} | ${changeOf(num(r.base), num(r.issue))} |`,
+          `| ${d.compareBy.map((c) => cell(formatDimension(r.dims[c] ?? null))).join(" | ")} | ${cell(formatMeasure(r.base))} | ${cell(formatMeasure(r.issue))} | ${measureChange(r.base, r.issue)} |`,
       ),
       "",
     );
