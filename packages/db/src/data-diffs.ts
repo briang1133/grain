@@ -1,7 +1,9 @@
 // Data diffs (issue #31, decision 56). The data diff agent records each model it compared, with the
 // engine's whole result, in one statement with its audit event. Verify and the evidence pack read the
-// newest run's.
+// newest run's. Metric views (M3) are recorded in the same table, with asset kind `metric_view`, and
+// come back apart from the models, as `measures`.
 import type { DiffResult } from "@grain/core";
+import type { MetricViewDiff } from "@grain/core/metric-views";
 import type { SqlClient } from "./runner.ts";
 
 export interface DiffRun {
@@ -12,6 +14,8 @@ export interface DiffRun {
   target: string;
   at: string;
   results: DiffResult[];
+  /** Each metric view's comparison, measure by measure (M3). */
+  measures: MetricViewDiff[];
 }
 
 /**
@@ -27,11 +31,12 @@ export async function recordDiffResults(
     baseTarget: string;
     target: string;
     results: DiffResult[];
+    measures?: MetricViewDiff[];
     /** What the event says, such as each model's one-line summary. */
     outcome: Record<string, unknown>;
   },
 ): Promise<number> {
-  const rows = input.results.map((r) => ({
+  const rows = [...input.results, ...(input.measures ?? [])].map((r) => ({
     asset_kind: r.asset.kind,
     asset_name: r.asset.name,
     status: r.status,
@@ -60,7 +65,8 @@ export async function recordDiffResults(
       JSON.stringify({
         base: input.baseTarget,
         target: input.target,
-        models: rows.length,
+        models: input.results.length,
+        ...(input.measures?.length ? { metricViews: input.measures.length } : {}),
         ...input.outcome,
       }),
     ],
@@ -75,13 +81,14 @@ interface DiffRow {
   base_target: string;
   target: string;
   created_at: Date | string;
-  result: DiffResult | string;
+  asset_kind: string;
+  result: DiffResult | MetricViewDiff | string;
 }
 
 /** The newest run's comparisons on an issue, in the order they ran, or null when none has run. */
 export async function latestDiffRun(client: SqlClient, issueId: number): Promise<DiffRun | null> {
   const { rows } = await client.query<DiffRow>(
-    `select agent_run_id, base_target, target, created_at, result from grain.data_diff
+    `select agent_run_id, base_target, target, created_at, asset_kind, result from grain.data_diff
      where agent_run_id = (select max(agent_run_id) from grain.data_diff where issue_id = $1)
      order by id`,
     [issueId],
@@ -93,8 +100,9 @@ export async function latestDiffRun(client: SqlClient, issueId: number): Promise
     baseTarget: first.base_target,
     target: first.target,
     at: (first.created_at instanceof Date ? first.created_at : new Date(first.created_at)).toISOString(),
-    results: rows.map((r) =>
-      typeof r.result === "string" ? (JSON.parse(r.result) as DiffResult) : r.result,
-    ),
+    results: rows.filter((r) => r.asset_kind !== "metric_view").map((r) => parsed<DiffResult>(r.result)),
+    measures: rows.filter((r) => r.asset_kind === "metric_view").map((r) => parsed<MetricViewDiff>(r.result)),
   };
 }
+
+const parsed = <T>(v: unknown): T => (typeof v === "string" ? (JSON.parse(v) as T) : (v as T));
