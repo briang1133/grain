@@ -1,6 +1,6 @@
 // Requirement coverage (issue #20): for each PRD requirement, where the TRD covers it, and whether
 // that still holds after the PRD changed.
-import { layoutBlocks } from "./layouts.ts";
+import { layoutBlocks, metricViewBlocks } from "./layouts.ts";
 import { oneLine } from "./markdown.ts";
 import type { Criterion } from "./trd.ts";
 import { requirementTags, TRD_SECTIONS, type Trd, type TrdProseKey } from "./trd.ts";
@@ -38,7 +38,7 @@ export function tagLocations(trd: Trd): Map<string, CoverageLocation[]> {
       for (const id of ids) found.set(id, [...(found.get(id) ?? []), { section: key, heading, text }]);
     }
   }
-  // A test in a model layout covers the requirement it names (decision 51).
+  // A test in a model layout covers the requirement it names (decision 51); so does a measure.
   const add = (id: string, text: string) =>
     found.set(id, [
       ...(found.get(id) ?? []),
@@ -51,6 +51,12 @@ export function tagLocations(trd: Trd): Map<string, CoverageLocation[]> {
       for (const t of c.tests)
         add(t.requirement, `${layout.name}: ${c.name} ${t.type.replace("_", " ")} test`);
     for (const t of layout.tests) add(t.requirement, `${layout.name}: ${t.description}`);
+  }
+  // A metric view's measure covers each requirement it names: the test agent tests it (decision 75).
+  for (const { layout } of metricViewBlocks(trd.changes)) {
+    if (!layout) continue;
+    for (const m of layout.measures)
+      for (const id of m.requirements) add(id, `${layout.name}: measure ${m.name}`);
   }
   return found;
 }

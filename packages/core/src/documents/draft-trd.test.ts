@@ -147,6 +147,19 @@ describe("reading the design agent's reply", () => {
     );
   });
 
+  it("splits a section the model double-escaped back into lines, and leaves real line breaks alone", () => {
+    const read = readTrdDraft(
+      reply([sample()], {
+        tasks: "- Update the file.\\n- Run the tests.",
+        verification: "Tests per requirement. [R3]\nA literal \\n stays.",
+      }),
+      input(),
+    );
+    if (!read.ok) throw new Error(read.error);
+    expect(read.draft.trd.tasks).toBe("- Update the file.\n- Run the tests.");
+    expect(read.draft.trd.verification).toBe("Tests per requirement. [R3]\nA literal \\n stays.");
+  });
+
   it("refuses replies that are not JSON or have no models", () => {
     expect(readTrdDraft("Here is the design.", input())).toEqual({
       ok: false,

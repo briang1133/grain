@@ -129,6 +129,13 @@ const replySchema = z.strictObject({
   tasks: prose,
 });
 
+/**
+ * Prose as written. Models sometimes double-escape a whole section, so a list arrives as one line
+ * with literal `\n` between its items; such a section, and only one with no real line break, is
+ * split back into lines.
+ */
+const lines = (text: string) => (text.includes("\n") ? text : text.replaceAll("\\n", "\n")).trim();
+
 const slug = (text: string) =>
   text
     .toLowerCase()
@@ -307,7 +314,7 @@ export function readTrdDraft(
   for (const id of ids) if (!tested.has(id)) problems.push(`No test or measure proves ${id}.`);
 
   const changes = [
-    r.changes.trim(),
+    lines(r.changes),
     ...layouts.map((l) => `### Model \`${l.name}\`\n\n${layoutBlock(l)}`),
     ...views.map((v) => `### Metric view \`${v.name}\`\n\n${metricViewBlock(v)}`),
   ]
@@ -317,13 +324,13 @@ export function readTrdDraft(
     ok: true,
     draft: {
       trd: {
-        summary: r.summary.trim(),
+        summary: lines(r.summary),
         criteria: carryCriteria(input.prd.requirements),
         changes,
-        verification: r.verification.trim(),
-        maintenance: r.maintenance.trim(),
-        decisions: r.openDecisions.trim() || "None.",
-        tasks: r.tasks.trim(),
+        verification: lines(r.verification),
+        maintenance: lines(r.maintenance),
+        decisions: lines(r.openDecisions) || "None.",
+        tasks: lines(r.tasks),
         extra: input.current.extra,
       },
       layouts,
