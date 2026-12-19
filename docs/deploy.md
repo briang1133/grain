@@ -169,13 +169,13 @@ Grain's agents cannot write to prod, so the analytics repo deploys what you merg
 
 2. Copy `examples/analytics-repo/.github/workflows/deploy-prod.yml` into the analytics repo. On every merge to `main` it runs `databricks bundle deploy -t prod`, then `databricks bundle run grain_models -t prod`. Keep its job name, **Deploy to prod**: Grain finds the deploy by that check run on the merge commit, with the GitHub App's Checks read permission from step 4.
 3. In the analytics repo's **Settings → Secrets and variables → Actions**, add `DATABRICKS_HOST` and the deploy principal's `DATABRICKS_CLIENT_ID` and `DATABRICKS_CLIENT_SECRET`, as in step 6. Never use the app's service principal here.
-4. Let the deploy principal write to the prod schema (a workspace admin, in the SQL editor):
+4. Let the deploy principal write to the prod schema, and let people read what it builds. As a user who can grant on the prod schema:
 
-   ```sql
-   GRANT USE CATALOG ON CATALOG workspace TO `<deploy-sp-id>`;
-   GRANT USE SCHEMA, SELECT, CREATE TABLE, CREATE MATERIALIZED VIEW
-     ON SCHEMA workspace.dental_claims TO `<deploy-sp-id>`;
+   ```bash
+   bundle/scripts/grant-deploy.sh <deploy-sp-id> workspace.dental_claims "account users"
    ```
+
+   It gives the deploy principal USE SCHEMA, SELECT, CREATE TABLE and CREATE MATERIALIZED VIEW on the schema, and each reader you name (users or groups; you, if you name none) USE SCHEMA and SELECT. The pipeline runs as the deploy principal and owns every model it creates, so without a reader grant on the schema nobody else can query a new model. A schema grant covers models added later too. The script refuses the Grain app's own principal.
 
 The sample repo already has the target, the workflow and the pipeline file for its sample mart. The deploy deploys the whole bundle's `prod` target, so its other jobs and dashboards get prod copies too; in the sample repo the jobs stay paused.
 
@@ -207,6 +207,7 @@ Grain runs on Free Edition with these limits (`docs/findings/m0-workspace-limits
 | **Run on prod** in Verify's SQL box fails with a permission error | The app's service principal cannot read prod: run step 8, with your prod schema if it is not `workspace.dental_claims`. It needs only read access there (decision 65) |
 | **Prod deployment** says no "Deploy to prod" check appeared | The analytics repo has no deploy workflow, or its job is not named **Deploy to prod**: step 11 |
 | The analytics repo's **Deploy to prod** fails with a permission error on the prod schema | Step 11's grants to the deploy principal are missing |
+| A model Grain deployed to prod says you lack SELECT permission | The deploy principal owns it. Run `bundle/scripts/grant-deploy.sh` with you or your group as a reader (step 11) |
 
 ## Not covered yet
 
