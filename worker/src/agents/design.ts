@@ -10,9 +10,11 @@ import {
   parseTrd,
   readTrdDraft,
   renderTrd,
+  type RepoMetricView,
   type RepoModel,
   type TrdDraft,
 } from "@grain/core/documents";
+import { layoutFromMetricView } from "@grain/core/metric-views";
 import { issueBranch } from "@grain/core/issues";
 import { agentAuthor, gateApproved, saveDraft } from "@grain/db";
 import { parseModel } from "@grain/engine-lakeflow";
@@ -45,6 +47,28 @@ async function repoModels(ctx: AgentContext, text: string): Promise<RepoModel[]>
   return models;
 }
 
+/** The metric views in the repo's metric_views folder on the issue's branch (M3), with the files the text names. */
+async function repoMetricViews(ctx: AgentContext, text: string): Promise<RepoMetricView[]> {
+  const branch = ctx.issue.branch ?? issueBranch(ctx.issue.key);
+  const folder = ctx.config.paths.metric_views;
+  const paths = (await ctx.specs.listFiles(folder, branch)).filter((p) => /\.ya?ml$/.test(p));
+  const views: RepoMetricView[] = [];
+  for (const path of paths.slice(0, MAX_MODELS)) {
+    const name = path.slice(path.lastIndexOf("/") + 1).replace(/\.ya?ml$/, "");
+    if (!/^[a-z][a-z0-9_]*$/.test(name)) continue;
+    const file = await ctx.specs.readFile(path, branch);
+    if (!file) continue;
+    const named = new RegExp(`\\b${name}\\b`, "i").test(text);
+    views.push({
+      name,
+      path,
+      layout: layoutFromMetricView(name, file.content).layout,
+      ...(named ? { yaml: file.content.slice(0, 20_000) } : {}),
+    });
+  }
+  return views;
+}
+
 export const designAgent: AgentCode = async (ctx) => {
   const { run, issue, db, model, progress, definition } = ctx;
   await progress(`Loaded the ${definition.name} agent's definition from the analytics repo`);
@@ -65,12 +89,28 @@ export const designAgent: AgentCode = async (ctx) => {
   const trdDoc = await currentDocument(ctx, "trd");
   const current = trdDoc.markdown ? parseTrd(trdDoc.markdown).trd : emptyTrd();
   const models = await repoModels(ctx, prdDoc.markdown);
+  const metricViews = await repoMetricViews(ctx, `${issue.title}\n${prdDoc.markdown}`);
   await progress(
-    `Read the signed-off PRD (${count(prd.requirements.length, "requirement", "requirements")}), ${trdDoc.source} and ${count(models.length, "model", "models")} in the repo`,
+    `Read the signed-off PRD (${count(prd.requirements.length, "requirement", "requirements")}), ${trdDoc.source}, ${count(models.length, "model", "models")} and ${count(metricViews.length, "metric view", "metric views")} in the repo`,
   );
-  const tables = await tableFacts(ctx, [issue.title, issue.description, prdDoc.markdown]);
+  // A metric view the PRD names brings its tables, so a change to it can use their columns.
+  const tables = await tableFacts(ctx, [
+    issue.title,
+    issue.description,
+    prdDoc.markdown,
+    ...metricViews.flatMap((v) => (v.yaml ? [v.yaml] : [])),
+  ]);
 
-  const input = { issueKey: issue.key, title: issue.title, kind: issue.kind, prd, tables, models, current };
+  const input = {
+    issueKey: issue.key,
+    title: issue.title,
+    kind: issue.kind,
+    prd,
+    tables,
+    models,
+    metricViews,
+    current,
+  };
   const prompt = draftTrdPrompt(input, randomBytes(9).toString("hex"));
   let best: TrdDraft | null = null;
   let feedback = "";
@@ -120,19 +160,25 @@ export const designAgent: AgentCode = async (ctx) => {
       "Someone changed the TRD while the agent was drafting. Nothing was overwritten; run the agent again.",
     );
   }
-  const names = best.layouts.map((l) => l.name).join(", ");
-  await progress(
-    `Saved the TRD draft (version ${saved.draft.version}) with ${count(best.layouts.length, "model layout", "model layouts")}: ${names}`,
-    {
-      draftVersion: saved.draft.version,
-      models: best.layouts.map((l) => l.name),
-    },
-  );
+  const names = [...best.layouts, ...best.metricViews].map((l) => l.name).join(", ");
+  const what = [
+    ...(best.layouts.length > 0 || best.metricViews.length === 0
+      ? [count(best.layouts.length, "model layout", "model layouts")]
+      : []),
+    ...(best.metricViews.length > 0
+      ? [count(best.metricViews.length, "metric view layout", "metric view layouts")]
+      : []),
+  ].join(" and ");
+  await progress(`Saved the TRD draft (version ${saved.draft.version}) with ${what}: ${names}`, {
+    draftVersion: saved.draft.version,
+    models: best.layouts.map((l) => l.name),
+    metricViews: best.metricViews.map((v) => v.name),
+  });
   const left = best.problems.length;
   return {
     summary:
       left === 0
-        ? `Drafted the TRD with ${count(best.layouts.length, "model", "models")} (${names}); every requirement has a test. Review it, then commit and approve the design.`
+        ? `Drafted the TRD with ${what.replaceAll(" layouts", "s").replaceAll(" layout", "")} (${names}); every requirement has a test or a measure. Review it, then commit and approve the design.`
         : `Drafted the TRD with ${count(left, "problem", "problems")} to fix before approval: ${best.problems.slice(0, 2).join(" ")}`,
   };
 };
