@@ -8,7 +8,15 @@ import {
   type Engine,
   type ModelProvider,
 } from "@grain/core";
-import { carryCriteria, emptyTrd, layoutBlock, parsePrd, renderTrd } from "@grain/core/documents";
+import {
+  carryCriteria,
+  emptyTrd,
+  layoutBlock,
+  metricViewBlock,
+  parsePrd,
+  renderTrd,
+} from "@grain/core/documents";
+import { parseMetricViewLayout } from "@grain/core/metric-views";
 import {
   approveGate,
   createIssue,
@@ -81,7 +89,7 @@ const workspace = {
     if (path === "/api/2.0/sql/statements") {
       const sql = String((body as { statement: string }).statement);
       statements.push(sql);
-      if (sql.includes("no_such_column"))
+      if (sql.includes("no_such_column") || sql.includes("COUNT(broken)"))
         return {
           statement_id: "s",
           status: { state: "FAILED", error: { message: "[UNRESOLVED_COLUMN] no_such_column" } },
@@ -183,7 +191,7 @@ describe("the build agent", () => {
     expect(result).toEqual({
       ok: true,
       message:
-        "Built 1 model (mart_payer_adjudication_monthly) in workspace.grain_dev_gr_1 from SQL committed to grain/gr-1. Listed them in resources/grain_models.pipeline.yml for the prod deploy.",
+        "Built 1 model (mart_payer_adjudication_monthly) in workspace.grain_dev_gr_1 from files committed to grain/gr-1. Listed them in resources/grain_models.pipeline.yml for the prod deploy.",
     });
     expect(statements[0]).toBe(`SELECT * FROM (\n${QUERY}\n) AS grain_check LIMIT 0`);
     expect(commits.map((c) => [c.path, c.branch, c.author])).toEqual([
@@ -229,6 +237,48 @@ describe("the build agent", () => {
     expect(builds).toBe(2);
   });
 
+  it("commits each metric view's YAML and creates it in the dev schema, with no model to ask (M3)", async () => {
+    await approve();
+    const view = parseMetricViewLayout({
+      name: "claims_trend_metrics",
+      description: "Claims trend metrics.",
+      source: "workspace.dental_claims.fact_claim",
+      dimensions: [{ name: "claim_month", expr: "DATE_TRUNC('MONTH', source.submitted_at)" }],
+      measures: [{ name: "claim_count", expr: "COUNT(1)", description: "Claims.", requirements: ["R1"] }],
+      compare_by: ["claim_month"],
+    }).layout!;
+    const save = (layout: typeof view, version: number) =>
+      saveDraft(
+        client,
+        ANA,
+        issueId,
+        "trd",
+        version,
+        renderTrd({ ...emptyTrd(), changes: `Change the view.\n\n${metricViewBlock(layout)}` }, "GR-1", "x"),
+      );
+    await save(view, 1);
+    const result = await runAgent({ ...deps(), model: null }, await start());
+    expect(result).toEqual({
+      ok: true,
+      message:
+        "Built 1 metric view (claims_trend_metrics) in workspace.grain_dev_gr_1 from files committed to grain/gr-1.",
+    });
+    expect(commits.map((c) => c.path)).toEqual(["metric_views/claims_trend_metrics.yml"]);
+    expect(commits[0]!.content).toContain('comment: "[R1] Claims."');
+    expect(statements).toEqual([
+      `CREATE OR REPLACE VIEW \`workspace\`.\`grain_dev_gr_1\`.\`claims_trend_metrics\`\nWITH METRICS\nLANGUAGE YAML\nAS $$\n${commits[0]!.content.trimEnd()}\n$$`,
+    ]);
+    expect(prompts).toEqual([]);
+    expect(builds).toBe(0);
+
+    // A view the warehouse refuses goes back to a person with the reason.
+    await save({ ...view, measures: [{ ...view.measures[0]!, expr: "COUNT(broken)" }] }, 2);
+    const failed = await runAgent({ ...deps(), model: null }, await start());
+    expect(failed.message).toBe(
+      "The metric view build failed; fix the layout in the TRD and approve the design again: claims_trend_metrics: [UNRESOLVED_COLUMN] no_such_column",
+    );
+  });
+
   it("needs an approved design with valid layouts", async () => {
     expect((await runAgent(deps(), await start())).message).toBe(
       "The design is not approved. The build agent builds from an approved design.",
@@ -243,7 +293,7 @@ describe("the build agent", () => {
       renderTrd({ ...emptyTrd(), changes: "No layouts." }, "GR-1", "x"),
     );
     expect((await runAgent(deps(), await start())).message).toBe(
-      "The approved TRD has no model layouts to build.",
+      "The approved TRD has no model layouts or metric view layouts to build.",
     );
   });
 });

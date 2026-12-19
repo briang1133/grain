@@ -3,6 +3,8 @@
 // dev schema with the engine. The model writes only each model's query (and any model test the
 // design left without SQL); Grain scaffolds the rest, and checks every query on the warehouse
 // before anything is committed: one read-only statement, compiled, with the layout's exact columns.
+// Each metric view layout (M3) becomes its YAML file, committed, and is created in the dev schema
+// with one statement; no model writes anything for it.
 import { randomBytes } from "node:crypto";
 import type { EngineContext, ModelLayout } from "@grain/core";
 import { devSchemaFor, prodLocation } from "@grain/core";
@@ -12,10 +14,17 @@ import {
   checkQuery,
   compileTestStatement,
   layoutBlocks,
+  metricViewBlocks,
   parseTrd,
   readBuildReply,
 } from "@grain/core/documents";
 import { issueBranch } from "@grain/core/issues";
+import {
+  createMetricViewStatement,
+  metricViewPath,
+  metricViewYaml,
+  type MetricViewLayout,
+} from "@grain/core/metric-views";
 import { gateApproved } from "@grain/db";
 import { QUERY_END, QUERY_START, runStatement, warehouseId } from "@grain/engine-lakeflow";
 import { WorkspaceError } from "../workspace.ts";
@@ -57,25 +66,35 @@ async function commit(ctx: AgentContext, branch: string, path: string, content: 
 export const buildAgent: AgentCode = async (ctx) => {
   const { issue, config, db, model, progress, definition, workspace } = ctx;
   await progress(`Loaded the ${definition.name} agent's definition from the analytics repo`);
-  if (!model)
-    throw new Error("No model is configured for the app, so the build agent cannot write SQL. See Setup.");
   if (!(await gateApproved(db, issue.id, "approve_design"))) {
     throw new Error("The design is not approved. The build agent builds from an approved design.");
   }
 
   const trdDoc = await currentDocument(ctx, "trd");
-  const blocks = layoutBlocks(parseTrd(trdDoc.markdown).trd.changes);
-  if (blocks.length === 0) throw new Error("The approved TRD has no model layouts to build.");
+  const changes = parseTrd(trdDoc.markdown).trd.changes;
+  const blocks = layoutBlocks(changes);
+  const viewBlocks = metricViewBlocks(changes);
+  if (blocks.length === 0 && viewBlocks.length === 0)
+    throw new Error("The approved TRD has no model layouts or metric view layouts to build.");
   const broken = blocks.filter((b) => !b.layout);
   if (broken.length > 0) {
     throw new Error(
       `Model layout ${broken.map((b) => b.index).join(", ")} in the TRD is not valid: ${broken[0]!.problems.join(" ")}`,
     );
   }
+  const brokenViews = viewBlocks.filter((b) => !b.layout);
+  if (brokenViews.length > 0) {
+    throw new Error(
+      `Metric view layout ${brokenViews.map((b) => b.index).join(", ")} in the TRD is not valid: ${brokenViews[0]!.problems.join(" ")}`,
+    );
+  }
   const layouts = blocks.map((b) => b.layout!);
+  const views = viewBlocks.map((b) => b.layout!);
+  if (!model && layouts.length > 0)
+    throw new Error("No model is configured for the app, so the build agent cannot write SQL. See Setup.");
   const branch = issue.branch ?? issueBranch(issue.key);
   await ctx.specs.ensureBranch(branch);
-  await progress(`Building ${layouts.map((l) => l.name).join(", ")} from ${trdDoc.source}`);
+  await progress(`Building ${[...layouts, ...views].map((l) => l.name).join(", ")} from ${trdDoc.source}`);
 
   const paths = {
     pipelines: config.paths.pipelines,
@@ -108,10 +127,13 @@ export const buildAgent: AgentCode = async (ctx) => {
   const warehouse = await warehouseId(workspace, config.analytical.warehouse);
   const run = (sql: string) => runStatement(workspace, sleep, warehouse, dev, sql, 120_000);
 
-  const tables = await tableFacts(
-    ctx,
-    layouts.flatMap((l) => l.sources),
-  );
+  const tables =
+    layouts.length > 0
+      ? await tableFacts(
+          ctx,
+          layouts.flatMap((l) => l.sources),
+        )
+      : [];
   const others = (
     await Promise.all(
       (await engine.files.listFiles(paths.pipelines))
@@ -200,61 +222,111 @@ export const buildAgent: AgentCode = async (ctx) => {
     return { kind: "model" as const, name: layout.name, path: pipeline!.path };
   };
 
-  const written = new Map<string, { layout: ModelLayout; query: string }>();
-  for (const layout of layouts) written.set(layout.name, await writeQuery(layout, []));
-  const assets = [];
-  for (const { layout, query } of written.values()) assets.push(await commitModel(layout, query));
+  /** Write, commit and build every model, then list them for the prod deploy (decision 69). */
+  const buildModels = async (): Promise<{ names: string[]; resources: string }> => {
+    const written = new Map<string, { layout: ModelLayout; query: string }>();
+    for (const layout of layouts) written.set(layout.name, await writeQuery(layout, []));
+    const assets = [];
+    for (const { layout, query } of written.values()) assets.push(await commitModel(layout, query));
 
-  let results = await ctx.engine.build(engine, { issueKey: issue.key, ...dev }, assets);
-  const failed = results.filter((r) => !r.ok);
-  if (failed.length > 0) {
-    // One more go: the pipeline's own error goes back to the model for each model that failed.
-    await progress(
-      `The build failed for ${failed.map((r) => r.asset.name).join(", ")}; asking the model to fix it`,
-    );
-    for (const r of failed) {
-      const prior = written.get(r.asset.name)!;
-      const fixed = await writeQuery(prior.layout, [
-        `The pipeline build failed: ${r.detail ?? "no reason given"}`,
-      ]);
-      written.set(r.asset.name, fixed);
-      await commitModel(fixed.layout, fixed.query);
+    let results = await ctx.engine.build(engine, { issueKey: issue.key, ...dev }, assets);
+    const failed = results.filter((r) => !r.ok);
+    if (failed.length > 0) {
+      // One more go: the pipeline's own error goes back to the model for each model that failed.
+      await progress(
+        `The build failed for ${failed.map((r) => r.asset.name).join(", ")}; asking the model to fix it`,
+      );
+      for (const r of failed) {
+        const prior = written.get(r.asset.name)!;
+        const fixed = await writeQuery(prior.layout, [
+          `The pipeline build failed: ${r.detail ?? "no reason given"}`,
+        ]);
+        written.set(r.asset.name, fixed);
+        await commitModel(fixed.layout, fixed.query);
+      }
+      results = await ctx.engine.build(engine, { issueKey: issue.key, ...dev }, assets);
     }
-    results = await ctx.engine.build(engine, { issueKey: issue.key, ...dev }, assets);
-  }
-  const still = results.filter((r) => !r.ok);
-  if (still.length > 0) {
-    throw new Error(
-      `The build failed: ${still.map((r) => `${r.asset.name}: ${r.detail ?? "no reason given"}`).join(" ")}`,
-    );
-  }
-  // The prod pipeline lists every model, so merging the pull request deploys this one (decision 69).
-  const prod = prodLocation(config.analytical.environments);
-  let resources = "";
-  if (prod.schema) {
-    for (const file of await ctx.engine.deployResources(
-      engine,
-      { catalog: prod.catalog, schema: prod.schema },
-      assets,
-    )) {
+    const still = results.filter((r) => !r.ok);
+    if (still.length > 0) {
+      throw new Error(
+        `The build failed: ${still.map((r) => `${r.asset.name}: ${r.detail ?? "no reason given"}`).join(" ")}`,
+      );
+    }
+    // The prod pipeline lists every model, so merging the pull request deploys this one (decision 69).
+    const prod = prodLocation(config.analytical.environments);
+    let resources = "";
+    if (prod.schema) {
+      for (const file of await ctx.engine.deployResources(
+        engine,
+        { catalog: prod.catalog, schema: prod.schema },
+        assets,
+      )) {
+        const sha = await commit(
+          ctx,
+          branch,
+          file.path,
+          file.content,
+          `List ${issue.key}'s models in the prod pipeline`,
+        );
+        await progress(`Committed ${file.path} to ${branch}: merging deploys the models to prod`, {
+          commit: sha,
+        });
+        resources = ` Listed them in ${file.path} for the prod deploy.`;
+      }
+    } else {
+      await progress(
+        "Prod has no single schema in .grain/grain.yml, so no prod pipeline file was written; deploy these models to prod yourself.",
+      );
+    }
+    return { names: results.map((r) => r.asset.name), resources };
+  };
+
+  /**
+   * Commit each metric view's YAML file and create the view in the dev schema from it (M3). A view
+   * that does not compile is a fault in its layout, so it goes back to a person with the warehouse's
+   * reason rather than to a model.
+   */
+  const buildMetricViews = async (list: MetricViewLayout[]): Promise<string[]> => {
+    const failures: string[] = [];
+    for (const view of list) {
+      const path = metricViewPath(config.paths.metric_views, view.name);
       const sha = await commit(
         ctx,
         branch,
-        file.path,
-        file.content,
-        `List ${issue.key}'s models in the prod pipeline`,
+        path,
+        metricViewYaml(view),
+        `Metric view ${view.name} for ${issue.key}`,
       );
-      await progress(`Committed ${file.path} to ${branch}: merging deploys the models to prod`, {
-        commit: sha,
-      });
-      resources = ` Listed them in ${file.path} for the prod deploy.`;
+      await progress(`Committed ${path} to ${branch}`, { commit: sha });
+      try {
+        await run(createMetricViewStatement(dev, view));
+        await progress(
+          `${view.name}: created the metric view in ${dev.catalog}.${dev.schema} with ${count(view.measures.length, "measure", "measures")}`,
+        );
+      } catch (err) {
+        const reason = (err as Error).message.split("\n")[0];
+        failures.push(`${view.name}: ${reason}`);
+        await progress(`${view.name}: the metric view could not be created: ${reason}`);
+      }
     }
-  } else {
-    await progress(
-      "Prod has no single schema in .grain/grain.yml, so no prod pipeline file was written; deploy these models to prod yourself.",
-    );
-  }
+    if (failures.length > 0)
+      throw new Error(
+        `The metric view build failed; fix the layout in the TRD and approve the design again: ${failures.join(" ")}`,
+      );
+    return list.map((v) => v.name);
+  };
+
+  const built = layouts.length > 0 ? await buildModels() : { names: [] as string[], resources: "" };
+  const viewNames = await buildMetricViews(views);
+  const what = [
+    ...(built.names.length > 0
+      ? [`${count(built.names.length, "model", "models")} (${built.names.join(", ")})`]
+      : []),
+    ...(viewNames.length > 0
+      ? [`${count(viewNames.length, "metric view", "metric views")} (${viewNames.join(", ")})`]
+      : []),
+  ].join(" and ");
   return {
-    summary: `Built ${count(results.length, "model", "models")} (${results.map((r) => r.asset.name).join(", ")}) in ${dev.catalog}.${dev.schema} from SQL committed to ${branch}.${resources}`,
+    summary: `Built ${what} in ${dev.catalog}.${dev.schema} from files committed to ${branch}.${built.resources}`,
   };
 };
