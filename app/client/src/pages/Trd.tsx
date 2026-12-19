@@ -55,6 +55,8 @@ export default function Trd() {
   };
   const pipelinesDir =
     config?.state === "valid" ? (config.config.paths?.pipelines ?? "pipelines") : "pipelines";
+  const metricViewsDir =
+    config?.state === "valid" ? (config.config.paths?.metric_views ?? "metric_views") : "metric_views";
   const prose = (k: "changes", value: string, onChange: (v: string) => void) => (
     <ProseSection
       key={k}
@@ -150,6 +152,7 @@ export default function Trd() {
               targets={targets}
               requirementIds={view.prdRequirements.map((r) => r.id)}
               pipelinesDir={pipelinesDir}
+              metricViewsDir={metricViewsDir}
             />
           </section>
         ) : (

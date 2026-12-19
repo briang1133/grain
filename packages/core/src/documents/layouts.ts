@@ -168,19 +168,35 @@ export interface LayoutEntry {
   problems: string[];
 }
 
+/** A metric view's place in Proposed changes (M3), in the same shape as a model's. */
+export interface MetricViewEntry {
+  yaml: string;
+  layout: MetricViewLayout | null;
+  problems: string[];
+}
+
 const MODEL_HEADING = /^#{3,6}\s+Model\s+`?[a-z0-9_]+`?\s*$/;
+const METRIC_VIEW_HEADING = /^#{3,6}\s+Metric\s+view\s+`?[a-z0-9_]+`?\s*$/;
 
 /**
- * Split "Proposed changes" into its prose and its layouts, so the TRD screen can show the prose as
- * text and each layout as a form. Each layout block and the "### Model `name`" heading just above
- * it are taken out of the prose; joinChanges puts them back. An invalid block keeps its YAML.
+ * Split "Proposed changes" into its prose, its model layouts and its metric view layouts, so the TRD
+ * screen can show the prose as text and each layout as a form. Each block and the "### Model `name`"
+ * or "### Metric view `name`" heading just above it are taken out of the prose; joinChanges puts them
+ * back. An invalid block keeps its YAML.
  */
-export function splitChanges(changes: string): { prose: string; layouts: LayoutEntry[] } {
+export function splitChanges(changes: string): {
+  prose: string;
+  layouts: LayoutEntry[];
+  metricViews: MetricViewEntry[];
+} {
   const lines = changes.replace(/\r\n?/g, "\n").split("\n");
   const kept: string[] = [];
   const layouts: LayoutEntry[] = [];
+  const metricViews: MetricViewEntry[] = [];
   for (let i = 0; i < lines.length; i++) {
-    const open = OPEN.exec(lines[i]!);
+    const model = OPEN.exec(lines[i]!);
+    const view = model ? null : OPEN_METRIC_VIEW.exec(lines[i]!);
+    const open = model ?? view;
     if (!open) {
       kept.push(lines[i]!);
       continue;
@@ -189,11 +205,12 @@ export function splitChanges(changes: string): { prose: string; layouts: LayoutE
     let end = i + 1;
     while (end < lines.length && !lines[end]!.trim().startsWith(fence[0]!.repeat(fence.length))) end++;
     const yaml = lines.slice(i + 1, end).join("\n");
-    // Drop the heading that introduces the model, and the blank lines between them.
+    // Drop the heading that introduces the block, and the blank lines between them.
     while (kept.length > 0 && kept.at(-1)!.trim() === "") kept.pop();
-    if (kept.length > 0 && MODEL_HEADING.test(kept.at(-1)!.trim())) kept.pop();
-    const [block] = layoutBlocks(["```" + LAYOUT_INFO, yaml, "```"].join("\n"));
-    layouts.push({ yaml, layout: block?.layout ?? null, problems: block?.problems ?? [] });
+    if (kept.length > 0 && (model ? MODEL_HEADING : METRIC_VIEW_HEADING).test(kept.at(-1)!.trim()))
+      kept.pop();
+    if (model) layouts.push(layoutEntry(yaml));
+    else metricViews.push(metricViewEntry(yaml));
     i = end;
   }
   return {
@@ -202,17 +219,28 @@ export function splitChanges(changes: string): { prose: string; layouts: LayoutE
       .replace(/\n{3,}/g, "\n\n")
       .trim(),
     layouts,
+    metricViews,
   };
 }
 
-/** Proposed changes from prose and layouts: each layout under its own heading, as the design agent writes it. */
-export function joinChanges(prose: string, layouts: LayoutEntry[]): string {
+const headed = (kind: string, info: string, e: { yaml: string; layout: { name: string } | null }) => {
+  const name = e.layout?.name ?? /^name:\s*([a-z0-9_]+)/m.exec(e.yaml)?.[1] ?? "unnamed";
+  return `### ${kind} \`${name}\`\n\n${"```" + info}\n${e.yaml.trimEnd()}\n\`\`\``;
+};
+
+/**
+ * Proposed changes from prose and layouts: each layout under its own heading, as the design agent
+ * writes it, models first and then metric views.
+ */
+export function joinChanges(
+  prose: string,
+  layouts: LayoutEntry[],
+  metricViews: MetricViewEntry[] = [],
+): string {
   return [
     prose.trim(),
-    ...layouts.map((e) => {
-      const name = e.layout?.name ?? /^name:\s*([a-z0-9_]+)/m.exec(e.yaml)?.[1] ?? "unnamed";
-      return `### Model \`${name}\`\n\n${"```" + LAYOUT_INFO}\n${e.yaml.trimEnd()}\n\`\`\``;
-    }),
+    ...layouts.map((e) => headed("Model", LAYOUT_INFO, e)),
+    ...metricViews.map((e) => headed("Metric view", METRIC_VIEW_INFO, e)),
   ]
     .filter(Boolean)
     .join("\n\n");
@@ -226,6 +254,19 @@ export function layoutEntry(yaml: string): LayoutEntry {
 
 /** An entry from a layout the form produced. */
 export const entryFor = (layout: ModelLayout): LayoutEntry => ({
+  yaml: stringify(layout, { lineWidth: 0 }).trimEnd(),
+  layout,
+  problems: [],
+});
+
+/** Read YAML a person typed into a metric view entry. Never throws. */
+export function metricViewEntry(yaml: string): MetricViewEntry {
+  const [block] = metricViewBlocks(["```" + METRIC_VIEW_INFO, yaml, "```"].join("\n"));
+  return { yaml, layout: block?.layout ?? null, problems: block?.problems ?? ["is empty"] };
+}
+
+/** An entry from a metric view layout the form produced. */
+export const metricViewEntryFor = (layout: MetricViewLayout): MetricViewEntry => ({
   yaml: stringify(layout, { lineWidth: 0 }).trimEnd(),
   layout,
   problems: [],

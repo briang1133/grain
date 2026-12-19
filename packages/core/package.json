@@ -9,6 +9,7 @@
     "./issues": "./src/issues/index.ts",
     "./documents": "./src/documents/index.ts",
     "./models": "./src/models/layout.ts",
+    "./metric-views": "./src/models/metric-view.ts",
     "./environments": "./src/config/environments.ts",
     "./agents/local": "./src/agents/local.ts"
   },

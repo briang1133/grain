@@ -24,7 +24,7 @@ export type ConfigStatus =
       repo: string;
       config: {
         engine: string;
-        paths?: { pipelines: string };
+        paths?: { pipelines: string; metric_views?: string };
         analytical: {
           warehouse: string;
           environments: {
