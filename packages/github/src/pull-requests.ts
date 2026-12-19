@@ -21,7 +21,34 @@ export interface PullRequest {
   title: string;
 }
 
+/** A pull request's merge, as GitHub reports it (decision 69). */
+export interface Merge {
+  merged: boolean;
+  /** The commit the merge put on the base branch; null until merged. */
+  commit: string | null;
+  /** The GitHub login of whoever merged it. */
+  by: string | null;
+  at: string | null;
+}
+
+/** A check run on a commit, such as the job of the analytics repo's deploy workflow. */
+export interface CheckRun {
+  name: string;
+  status: string;
+  conclusion: string | null;
+  url: string | null;
+  startedAt: string | null;
+  completedAt: string | null;
+}
+
 export interface PullRequests {
+  /** Whether a pull request is merged, and by which commit. */
+  merge(number: number): Promise<Merge>;
+  /**
+   * The latest check run with this name on a commit, or null. Reading it needs Checks read only,
+   * which the GitHub App already has (docs/deploy.md, step 4).
+   */
+  checkRun(commit: string, name: string): Promise<CheckRun | null>;
   /** The open pull request from a branch of this repository, or null. */
   findOpen(head: string): Promise<PullRequest | null>;
   open(request: { head: string; base: string; title: string; body: string }): Promise<PullRequest>;
@@ -90,6 +117,55 @@ export function githubPullRequests(
   };
 
   return {
+    async merge(number) {
+      const res = await call("GET", `/${number}`);
+      if (!res.ok) return await fail(res, `read pull request #${number}`);
+      const p = (await res.json()) as Raw & {
+        merge_commit_sha?: string | null;
+        merged_by?: { login: string } | null;
+      };
+      const merged = Boolean(p.merged_at);
+      return {
+        merged,
+        commit: merged ? (p.merge_commit_sha ?? null) : null,
+        by: merged ? (p.merged_by?.login ?? null) : null,
+        at: merged ? (p.merged_at ?? null) : null,
+      };
+    },
+    async checkRun(commit, check) {
+      if (!/^[0-9a-f]{40}$/.test(commit)) throw new Error(`"${commit}" is not a commit SHA.`);
+      const res = await fetchImpl(
+        `${GITHUB_API}/repos/${owner}/${name}/commits/${commit}/check-runs?check_name=${encodeURIComponent(check)}&filter=latest&per_page=10`,
+        {
+          method: "GET",
+          headers: githubHeaders(await tokens.token(name, { checks: "read", metadata: "read" })),
+        },
+      );
+      if (!res.ok) return await fail(res, `read the check runs of ${commit.slice(0, 7)}`);
+      const body = (await res.json()) as {
+        check_runs: {
+          name: string;
+          status: string;
+          conclusion: string | null;
+          html_url: string | null;
+          started_at: string | null;
+          completed_at: string | null;
+        }[];
+      };
+      const run = body.check_runs
+        .filter((r) => r.name === check)
+        .toSorted((a, b) => (b.started_at ?? "").localeCompare(a.started_at ?? ""))[0];
+      return run
+        ? {
+            name: run.name,
+            status: run.status,
+            conclusion: run.conclusion,
+            url: run.html_url,
+            startedAt: run.started_at,
+            completedAt: run.completed_at,
+          }
+        : null;
+    },
     async findOpen(head) {
       const res = await call("GET", `?state=open&head=${encodeURIComponent(`${owner}:${head}`)}`);
       if (!res.ok) return await fail(res, `look up the pull request from ${head}`);

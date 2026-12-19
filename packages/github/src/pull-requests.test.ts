@@ -155,3 +155,79 @@ describe("reviews", () => {
     expect(bodies.every((b) => b.event === "COMMENT")).toBe(true);
   });
 });
+
+const checkRun = (name: string, started: string, conclusion: string | null) => ({
+  name,
+  status: conclusion ? "completed" : "in_progress",
+  conclusion,
+  html_url: `https://github.com/acme/analytics/runs/${started}`,
+  started_at: started,
+  completed_at: conclusion ? started : null,
+});
+
+describe("merges and deploy checks", () => {
+  const SHA = "a".repeat(40);
+  function fakeMerged(pr: Record<string, unknown>, runs: unknown[]) {
+    const calls: string[] = [];
+    const asked: InstallationPermissions[] = [];
+    const tokens = {
+      token: async (_repo: string, p: InstallationPermissions) => {
+        asked.push(p);
+        return "ghs_test";
+      },
+    } as unknown as InstallationTokens;
+    const fetchImpl = (async (url: string) => {
+      calls.push(url);
+      return url.includes("/check-runs") ? json({ total_count: runs.length, check_runs: runs }) : json(pr);
+    }) as typeof fetch;
+    return { pulls: githubPullRequests(tokens, "acme/analytics", fetchImpl), calls, asked };
+  }
+
+  it("reads the merge commit and who merged", async () => {
+    const { pulls, calls } = fakeMerged(
+      {
+        ...raw(7, "GR-14"),
+        state: "closed",
+        merged_at: "2026-12-19T10:00:00Z",
+        merge_commit_sha: SHA,
+        merged_by: { login: "octocat" },
+      },
+      [],
+    );
+    expect(await pulls.merge(7)).toEqual({
+      merged: true,
+      commit: SHA,
+      by: "octocat",
+      at: "2026-12-19T10:00:00Z",
+    });
+    expect(calls[0]).toBe("https://api.github.com/repos/acme/analytics/pulls/7");
+  });
+
+  it("gives no merge commit for an open pull request", async () => {
+    const { pulls } = fakeMerged({ ...raw(7, "GR-14"), merge_commit_sha: "b".repeat(40) }, []);
+    expect(await pulls.merge(7)).toEqual({ merged: false, commit: null, by: null, at: null });
+  });
+
+  it("finds the newest check run with the deploy job's name, with Checks read only", async () => {
+    const { pulls, calls, asked } = fakeMerged({}, [
+      checkRun("Deploy to prod", "2026-12-19T10:01:00Z", "failure"),
+      checkRun("Deploy to prod", "2026-12-19T10:05:00Z", null),
+      checkRun("lint", "2026-12-19T10:09:00Z", "success"),
+    ]);
+    expect(await pulls.checkRun(SHA, "Deploy to prod")).toMatchObject({
+      status: "in_progress",
+      conclusion: null,
+      url: "https://github.com/acme/analytics/runs/2026-12-19T10:05:00Z",
+    });
+    expect(calls[0]).toBe(
+      `https://api.github.com/repos/acme/analytics/commits/${SHA}/check-runs?check_name=Deploy%20to%20prod&filter=latest&per_page=10`,
+    );
+    expect(asked).toEqual([{ checks: "read", metadata: "read" }]);
+    await expect(pulls.checkRun("main", "Deploy to prod")).rejects.toThrow("is not a commit SHA");
+  });
+
+  it("gives null when the commit has no such check", async () => {
+    const { pulls } = fakeMerged({}, []);
+    expect(await pulls.checkRun(SHA, "Deploy to prod")).toBeNull();
+  });
+});

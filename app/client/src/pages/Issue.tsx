@@ -9,6 +9,7 @@ import TestsPanel from "../components/TestsPanel.tsx";
 import DiffPanel from "../components/DiffPanel.tsx";
 import StandardsPanel from "../components/StandardsPanel.tsx";
 import EvidencePanel from "../components/EvidencePanel.tsx";
+import DeploymentPanel from "../components/DeploymentPanel.tsx";
 import GatesPanel from "../components/GatesPanel.tsx";
 import StageControls from "../components/StageControls.tsx";
 import { useMe } from "../useMe.ts";
@@ -150,6 +151,7 @@ export default function Issue() {
         refresh={`${diffSeen}:${testsSeen}:${gatesChanged}`}
         onChange={() => setGatesChanged((n) => n + 1)}
       />
+      <DeploymentPanel issueKey={issue.key} refresh={gatesChanged} />
 
       {draft ? (
         <form className="panel" onSubmit={(e) => void save(e)}>

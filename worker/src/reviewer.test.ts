@@ -33,6 +33,8 @@ const model: ModelProvider = {
   },
 };
 const pulls: PullRequests = {
+  merge: async () => ({ merged: false, commit: null, by: null, at: null }),
+  checkRun: async () => null,
   findOpen: async () => openPr,
   open: async () => {
     throw new Error("never opens");

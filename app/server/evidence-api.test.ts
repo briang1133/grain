@@ -26,6 +26,8 @@ let updates: { number: number; body?: string }[];
 let reviewsStarted: [number, string][];
 
 const pulls: PullRequests = {
+  merge: async () => ({ merged: false, commit: null, by: null, at: null }),
+  checkRun: async () => null,
   findOpen: async (head) => prs.find((p) => p.head === head && p.state === "open") ?? null,
   open: async (r) => {
     const pr: PullRequest = {

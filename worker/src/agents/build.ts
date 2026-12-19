@@ -5,7 +5,7 @@
 // before anything is committed: one read-only statement, compiled, with the layout's exact columns.
 import { randomBytes } from "node:crypto";
 import type { EngineContext, ModelLayout } from "@grain/core";
-import { devSchemaFor } from "@grain/core";
+import { devSchemaFor, prodLocation } from "@grain/core";
 import {
   buildQueryPrompt,
   checkColumns,
@@ -228,7 +228,33 @@ export const buildAgent: AgentCode = async (ctx) => {
       `The build failed: ${still.map((r) => `${r.asset.name}: ${r.detail ?? "no reason given"}`).join(" ")}`,
     );
   }
+  // The prod pipeline lists every model, so merging the pull request deploys this one (decision 69).
+  const prod = prodLocation(config.analytical.environments);
+  let resources = "";
+  if (prod.schema) {
+    for (const file of await ctx.engine.deployResources(
+      engine,
+      { catalog: prod.catalog, schema: prod.schema },
+      assets,
+    )) {
+      const sha = await commit(
+        ctx,
+        branch,
+        file.path,
+        file.content,
+        `List ${issue.key}'s models in the prod pipeline`,
+      );
+      await progress(`Committed ${file.path} to ${branch}: merging deploys the models to prod`, {
+        commit: sha,
+      });
+      resources = ` Listed them in ${file.path} for the prod deploy.`;
+    }
+  } else {
+    await progress(
+      "Prod has no single schema in .grain/grain.yml, so no prod pipeline file was written; deploy these models to prod yourself.",
+    );
+  }
   return {
-    summary: `Built ${count(results.length, "model", "models")} (${results.map((r) => r.asset.name).join(", ")}) in ${dev.catalog}.${dev.schema} from SQL committed to ${branch}.`,
+    summary: `Built ${count(results.length, "model", "models")} (${results.map((r) => r.asset.name).join(", ")}) in ${dev.catalog}.${dev.schema} from SQL committed to ${branch}.${resources}`,
   };
 };

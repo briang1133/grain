@@ -183,13 +183,17 @@ describe("the build agent", () => {
     expect(result).toEqual({
       ok: true,
       message:
-        "Built 1 model (mart_payer_adjudication_monthly) in workspace.grain_dev_gr_1 from SQL committed to grain/gr-1.",
+        "Built 1 model (mart_payer_adjudication_monthly) in workspace.grain_dev_gr_1 from SQL committed to grain/gr-1. Listed them in resources/grain_models.pipeline.yml for the prod deploy.",
     });
     expect(statements[0]).toBe(`SELECT * FROM (\n${QUERY}\n) AS grain_check LIMIT 0`);
     expect(commits.map((c) => [c.path, c.branch, c.author])).toEqual([
       ["pipelines/mart_payer_adjudication_monthly.sql", "grain/gr-1", BUILD_AUTHOR],
       ["tests/models/mart_payer_adjudication_monthly.sql", "grain/gr-1", BUILD_AUTHOR],
+      ["resources/grain_models.pipeline.yml", "grain/gr-1", BUILD_AUTHOR],
     ]);
+    // The prod pipeline lists the model, in prod's schema, for the deploy after the merge.
+    expect(commits[2]!.content).toContain("path: ../pipelines/mart_payer_adjudication_monthly.sql");
+    expect(commits[2]!.content).toContain("schema: dental_claims");
     const sql = commits[0]!.content;
     expect(sql).toContain("CREATE OR REFRESH MATERIALIZED VIEW mart_payer_adjudication_monthly (");
     expect(sql).toContain(`-- grain:query:start\n${QUERY}\n-- grain:query:end`);

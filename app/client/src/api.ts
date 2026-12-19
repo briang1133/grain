@@ -195,6 +195,25 @@ export interface IssuePullRequest {
   updatedAt: string;
 }
 
+/** The prod deployment of the issue's merged pull request (decision 69). */
+export interface DeploymentView {
+  pullRequest: { number: number; url: string } | null;
+  merged: boolean | null;
+  deployment: {
+    pullRequest: number;
+    mergeCommit: string;
+    mergedBy: string;
+    mergedAt: string;
+    status: "waiting" | "running" | "succeeded" | "failed";
+    conclusion: string | null;
+    url: string | null;
+    updatedAt: string;
+  } | null;
+  /** The deploy workflow job's name, as its check run shows it. */
+  check: string;
+  warning: string | null;
+}
+
 /** The evidence pack as it would be published now, and the pull request so far. */
 export interface EvidenceView {
   /** Why there is no evidence to publish yet, or null when there is. */
@@ -427,6 +446,7 @@ export const api = {
   catalog: () => getJson<Catalog>("/api/catalog"),
   sql: (key: string, target: "dev" | "prod", statement: string) =>
     send<SqlResult>("POST", `/api/issues/${encodeURIComponent(key)}/sql`, { target, statement }),
+  deployment: (key: string) => getJson<DeploymentView>(`/api/issues/${encodeURIComponent(key)}/deployment`),
   evidence: (key: string) => getJson<EvidenceView>(`/api/issues/${encodeURIComponent(key)}/evidence`),
   publishEvidence: (key: string) =>
     send<{ pullRequest: IssuePullRequest; opened: boolean; path: string; commit: string | null }>(

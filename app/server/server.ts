@@ -10,6 +10,7 @@ import { migrateDatabase } from "./database-startup.ts";
 import { buildHello, type DatabaseStatus, type LakebaseCheck } from "./hello.ts";
 import { BodyError, requestJson, signedInUser } from "./identity.ts";
 import { registerDocumentRoutes } from "./documents-api.ts";
+import { registerDeploymentRoutes } from "./deployment-api.ts";
 import { registerEvidenceRoutes } from "./evidence-api.ts";
 import { registerEventRoutes } from "./events-api.ts";
 import { registerGateRoutes } from "./gates-api.ts";
@@ -227,6 +228,13 @@ createApp({
           const status = await readConfig();
           return status.state === "valid" ? status.config.git.default_branch : "main";
         },
+      });
+
+      // The prod deployment after a merge (decision 69): read from GitHub, never done by Grain.
+      registerDeploymentRoutes(app, {
+        db,
+        databaseReady: () => database.state === "ready",
+        pullRequests: () => pullRequests,
       });
 
       // The agents and skills catalog (M6): definitions and skills from the analytics repo's default branch.
