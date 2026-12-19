@@ -20,6 +20,7 @@ import { registerAgentRoutes, startCleanup, startFollowUp, type RunnerState } fr
 import { registerCatalogRoutes } from "./catalog-api.ts";
 import { registerSqlRoutes } from "./sql-api.ts";
 import { readStarterFiles, registerSetupRoutes } from "./setup-api.ts";
+import { workspaceChecks } from "./setup-checks.ts";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
@@ -281,6 +282,31 @@ createApp({
         pullRequests: () => pullRequests,
         starterFiles: () => (starterDir ? readStarterFiles(starterDir) : []),
         knownEngines: engines.ids(),
+      });
+
+      // What the agents need in the workspace, checked as the app's service principal (decision 68).
+      app.get("/api/setup/checks", (req, res, next) => {
+        if (!signedInUser(req.headers)) {
+          res.status(401).json({ error: "Not signed in through the workspace." });
+          return;
+        }
+        readConfig()
+          .then(async (status) =>
+            res.json({
+              checks:
+                status.state === "valid"
+                  ? await workspaceChecks(workspace, status.config, modelEndpoint ?? null)
+                  : [],
+              runner:
+                runner.state === "unavailable"
+                  ? { ok: false, detail: runner.reason }
+                  : {
+                      ok: runner.state === "ready",
+                      detail: runner.state === "ready" ? `job ${runner.jobId}` : "Starting…",
+                    },
+            }),
+          )
+          .catch(next);
       });
 
       app.get("/api/config", (_req, res, next) => {
