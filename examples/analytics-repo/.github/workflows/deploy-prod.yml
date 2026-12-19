@@ -1,10 +1,13 @@
 # Deploys this bundle's prod target on every merge to main, as the deploy service principal,
-# then refreshes the models Grain built (the grain_models pipeline). Grain's agents never deploy
+# then refreshes the models Grain built (the grain_models pipeline) and registers every metric view
+# in metric_views/ in the prod schema from its YAML (M3). Grain's agents never deploy
 # to prod: their identity cannot write there. Grain reads this job's check run on the merge commit
 # to record the deployment on the issue, so keep the job's name "Deploy to prod".
 #
 # Needs DATABRICKS_CLIENT_ID and DATABRICKS_CLIENT_SECRET (the deploy principal's OAuth secret) as
-# Actions secrets, and DATABRICKS_HOST as an Actions variable or secret.
+# Actions secrets, and DATABRICKS_HOST as an Actions variable or secret. Registering metric views
+# also needs the deploy principal to have CAN USE on the SQL warehouse named in .grain/grain.yml
+# (bundle/scripts/grant-deploy.sh in Grain grants it), and to own any metric view it replaces.
 name: Deploy to prod
 
 on:
@@ -50,3 +53,35 @@ jobs:
           else
             echo "No models from Grain yet."
           fi
+      - name: Register metric views
+        run: |
+          # Each metric_views/<name>.yml becomes <prod catalog>.<prod schema>.<name>, created from
+          # exactly the file in Git, so prod matches the YAML on main.
+          shopt -s nullglob
+          files=(metric_views/*.yml)
+          if [ ${#files[@]} -eq 0 ]; then echo "No metric views."; exit 0; fi
+          catalog=$(yq -r '.analytical.environments.prod.catalog' .grain/grain.yml)
+          schema=$(yq -r '.analytical.environments.prod.schema // ""' .grain/grain.yml)
+          warehouse=$(yq -r '.analytical.warehouse' .grain/grain.yml)
+          [ -n "$schema" ] || { echo "::error::.grain/grain.yml names no prod schema, so metric views have nowhere to go"; exit 1; }
+          if [[ ! "$warehouse" =~ ^[0-9a-f]{16}$ ]]; then
+            warehouse=$(databricks warehouses list --output json | jq -r --arg n "$warehouse" '[.[] | select((.name | ascii_downcase) == ($n | ascii_downcase)) | .id][0] // empty')
+            [ -n "$warehouse" ] || { echo "::error::No SQL warehouse named in .grain/grain.yml is visible to the deploy principal; grant it CAN USE"; exit 1; }
+          fi
+          for file in "${files[@]}"; do
+            name=$(basename "$file" .yml)
+            [[ "$name" =~ ^[a-z][a-z0-9_]*$ ]] || { echo "::error file=$file::not a metric view name Grain writes"; exit 1; }
+            if grep -q '\$\$' "$file"; then echo "::error file=$file::contains \$\$"; exit 1; fi
+            statement=$(printf 'CREATE OR REPLACE VIEW `%s`.`%s`.`%s`\nWITH METRICS\nLANGUAGE YAML\nAS $$\n%s\n$$' "$catalog" "$schema" "$name" "$(cat "$file")")
+            id=$(databricks api post /api/2.0/sql/statements --json "$(jq -nc --arg s "$statement" --arg w "$warehouse" '{statement: $s, warehouse_id: $w, wait_timeout: "50s", on_wait_timeout: "CONTINUE"}')" | jq -r '.statement_id')
+            for _ in $(seq 1 60); do
+              result=$(databricks api get "/api/2.0/sql/statements/$id")
+              state=$(jq -r '.status.state' <<<"$result")
+              case "$state" in PENDING|RUNNING) sleep 5 ;; *) break ;; esac
+            done
+            if [ "$state" != "SUCCEEDED" ]; then
+              echo "::error file=$file::$(jq -r '.status.error.message // .status.state' <<<"$result")"
+              exit 1
+            fi
+            echo "Registered $catalog.$schema.$name from $file"
+          done

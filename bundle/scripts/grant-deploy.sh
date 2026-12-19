@@ -4,6 +4,8 @@
 #
 #   deploy principal, prod schema: USE_SCHEMA, SELECT, CREATE_TABLE, CREATE_MATERIALIZED_VIEW
 #   each reader,      prod schema: USE_SCHEMA, SELECT
+#   deploy principal, SQL warehouse: CAN_USE, when WAREHOUSE is set (name or id), so the deploy can
+#                     register metric views in prod (M3)
 #
 # The grain_models pipeline runs as the deploy principal, so it owns every table it creates, and no
 # one else can read a new model until they are granted. A grant on the schema covers every table in
@@ -16,6 +18,7 @@
 # Usage: bundle/scripts/grant-deploy.sh <deploy-sp-application-id> [prod-catalog.schema] [reader...]
 #   prod default: workspace.dental_claims
 #   readers: users or groups, such as "account users" or your team's group; default: you
+#   WAREHOUSE: the SQL warehouse in .grain/grain.yml (analytical.warehouse), by name or id
 set -euo pipefail
 
 deploy_sp=${1:?usage: grant-deploy.sh <deploy-sp-application-id> [prod-catalog.schema] [reader...]}
@@ -44,6 +47,18 @@ grant() { # principal securable-type full-name privilege...
 
 grant "$deploy_sp" catalog "${prod_schema%%.*}" USE_CATALOG
 grant "$deploy_sp" schema "$prod_schema" USE_SCHEMA SELECT CREATE_TABLE CREATE_MATERIALIZED_VIEW
+if [ -n "${WAREHOUSE:-}" ]; then
+  warehouse_id=$WAREHOUSE
+  if [[ ! "$WAREHOUSE" =~ ^[0-9a-f]{16}$ ]]; then
+    warehouse_id=$(databricks warehouses list --output json |
+      jq -r --arg n "$WAREHOUSE" '[.[] | select((.name | ascii_downcase) == ($n | ascii_downcase)) | .id][0] // empty')
+    [ -n "$warehouse_id" ] || { echo "grant-deploy: no SQL warehouse named \"$WAREHOUSE\"." >&2; exit 1; }
+  fi
+  # PATCH adds this principal's permission and keeps everyone else's.
+  databricks api patch "/api/2.0/permissions/warehouses/$warehouse_id" \
+    --json "$(jq -nc --arg p "$deploy_sp" '{access_control_list: [{service_principal_name: $p, permission_level: "CAN_USE"}]}')" >/dev/null
+  echo "grant-deploy: $deploy_sp: warehouse $WAREHOUSE: CAN_USE"
+fi
 for reader in "${readers[@]}"; do
   grant "$reader" catalog "${prod_schema%%.*}" USE_CATALOG
   grant "$reader" schema "$prod_schema" USE_SCHEMA SELECT
