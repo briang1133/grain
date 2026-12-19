@@ -15,6 +15,7 @@ Before starting: read the current dashboard and bundle documentation, and settle
 - [ ] Build: deploy the dashboard to the workspace against the per-issue dev schema.
 - [ ] Test: every dataset query runs without error and returns rows; widgets reference fields that exist.
 - [ ] Diff: list widgets and datasets added, removed and changed between the main branch and the issue branch, in plain language.
+  - Done: the change list itself (`dashboardChanges` in `packages/core/src/models/dashboard.ts`), with the static checks the test agent will use (`dashboardProblems`, `missingColumns`) and `cleanDashboardFile`, which removes the per-dataset catalog and schema the API writes (decision 80). Still to do: run it on the issue branch and show it on Verify.
 - [ ] Verify page: a preview link or embed of the dev dashboard and the change list.
 - [ ] Deploy: bundle deploy to prod after merge.
 - [ ] Pull-back: if someone edits the dev dashboard in the Databricks editor, offer to pull that change into the branch.
