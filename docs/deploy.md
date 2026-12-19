@@ -177,7 +177,13 @@ Grain's agents cannot write to prod, so the analytics repo deploys what you merg
 
    It gives the deploy principal USE SCHEMA, SELECT, CREATE TABLE and CREATE MATERIALIZED VIEW on the schema, CAN USE on the warehouse named in `WAREHOUSE` (the `analytical.warehouse` of `.grain/grain.yml`, for registering metric views), and each reader you name (users or groups; you, if you name none) USE SCHEMA and SELECT. The pipeline runs as the deploy principal and owns every model it creates, so without a reader grant on the schema nobody else can query a new model. A schema grant covers models added later too. The script refuses the Grain app's own principal.
 
-Replacing a metric view needs its owner or MANAGE on it: if a metric view already in prod was created by someone else, such as the sample repo's `claims_trend_metrics` by its job, make the deploy principal its owner once (`ALTER VIEW <prod>.<name> OWNER TO \`<deploy-sp-id>\``) or grant it MANAGE.
+Replacing a metric view needs its owner or MANAGE on it. If a metric view already in prod was created by someone else, such as the sample repo's `claims_trend_metrics` by its job, its owner grants the deploy principal MANAGE once:
+
+```sql
+GRANT MANAGE ON VIEW <prod-catalog>.<prod-schema>.<name> TO `<deploy-sp-id>`;
+```
+
+Do not transfer ownership instead: unless you are a metastore admin, Unity Catalog lets you hand a view only to a group you belong to. The first deploy that replaces the view becomes its owner.
 
 The sample repo already has the target, the workflow and the pipeline file for its sample mart. The deploy deploys the whole bundle's `prod` target, so its other jobs and dashboards get prod copies too; in the sample repo the jobs stay paused.
 
@@ -199,6 +205,7 @@ Grain runs on Free Edition with these limits (`docs/findings/m0-workspace-limits
 | Deploy fails at **Check configuration** | A secret or variable from step 6 is missing or misspelled |
 | `invalid_client` / "Client authentication failed" | `DATABRICKS_CLIENT_ID` is not the principal's application ID, or the secret does not belong to that principal. Generate a new secret and update both |
 | "User needs MANAGE permission on the resource" | Step 3's `put-acl` is missing, or was given the wrong ID |
+| `ALTER VIEW ... OWNER TO` fails with "Non-admin user can only transfer ownerships for views to groups the owner is a member of" | Grant MANAGE on the view instead (step 11) |
 | Setup: Analytics repo **Not configured** | One of the `GRAIN_*` variables was not set when the app was last deployed. Set it and deploy again |
 | Setup: Analytics repo **unreachable** with HTTP 401 or 404 | The key in the scope does not match the GitHub App, or the app is not installed on the analytics repo |
 | Setup: Analytics repo says `.grain/grain.yml not found` | Step 5 is not merged to the analytics repo's default branch yet |
