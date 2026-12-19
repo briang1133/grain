@@ -2,7 +2,15 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { createEngineRegistry, parseModelLayout, type Engine } from "@grain/core";
-import { carryCriteria, emptyTrd, layoutBlock, parsePrd, renderTrd } from "@grain/core/documents";
+import {
+  carryCriteria,
+  emptyTrd,
+  layoutBlock,
+  metricViewBlock,
+  parsePrd,
+  renderTrd,
+} from "@grain/core/documents";
+import { parseMetricViewLayout } from "@grain/core/metric-views";
 import {
   approveGate,
   createIssue,
@@ -61,6 +69,19 @@ const workspace = {
       const { statement, catalog, schema } = body as { statement: string; catalog: string; schema: string };
       statements.push({ sql: statement, schema: `${catalog}.${schema}` });
       calls.push("sql");
+      if (statement.includes("AS grain_total")) {
+        const value = statement.includes("MEASURE(`null_measure`)") ? null : "120";
+        return {
+          statement_id: "s",
+          status: { state: "SUCCEEDED" },
+          manifest: {
+            schema: {
+              columns: [{ name: "grain_total" }, { name: "grain_groups" }, { name: "grain_mismatches" }],
+            },
+          },
+          result: { data_array: [[value, "12", statement.includes("MEASURE(`drifts`)") ? "3" : "0"]] },
+        } as T;
+      }
       const broken = statement.includes("broken_rows");
       const counting = statement.startsWith("SELECT COUNT(*)");
       return {
@@ -268,6 +289,50 @@ describe("the test agent", () => {
     expect(result.ok).toBe(true);
     expect(result.message).toContain(
       `1 of 1 tests failed in workspace.grain_dev_gr_1: ${LAYOUT.name}__tests_file.`,
+    );
+  });
+
+  it("tests each measure of a metric view against plain SQL, with no model to refresh (M3)", async () => {
+    await ready();
+    const view = parseMetricViewLayout({
+      name: "claims_trend_metrics",
+      description: "Claims trend metrics.",
+      source: "workspace.dental_claims.fact_claim",
+      dimensions: [{ name: "claim_month", expr: "DATE_TRUNC('MONTH', source.submitted_at)" }],
+      measures: [
+        { name: "claim_count", expr: "COUNT(1)", description: "Claims.", requirements: ["R1", "R2", "R3"] },
+        { name: "drifts", expr: "SUM(source.paid_amount)", description: "Paid.", requirements: ["R4"] },
+        { name: "null_measure", expr: "MAX(source.x)", description: "X.", requirements: ["R5"] },
+      ],
+      compare_by: ["claim_month"],
+    }).layout!;
+    await saveDraft(
+      client,
+      ANA,
+      issueId,
+      "trd",
+      1,
+      renderTrd({ ...emptyTrd(), changes: `Change the view.\n\n${metricViewBlock(view)}` }, "GR-1", "x"),
+    );
+    const result = await runAgent(deps(), await start());
+    expect(result.ok).toBe(true);
+    expect(result.message).toBe(
+      "2 of 5 tests failed in workspace.grain_dev_gr_1: claims_trend_metrics.drifts, claims_trend_metrics.null_measure.",
+    );
+    expect(calls.filter((c) => c.startsWith("build"))).toEqual([]);
+    expect(
+      statements.every((s) => s.sql.includes("FROM `workspace`.`grain_dev_gr_1`.`claims_trend_metrics`")),
+    ).toBe(true);
+    const stored = (await latestTestRun(client, issueId))!.results;
+    expect(stored.map((r) => [r.name, r.requirementId, r.passed])).toEqual([
+      ["claims_trend_metrics.claim_count", "R1", true],
+      ["claims_trend_metrics.claim_count", "R2", true],
+      ["claims_trend_metrics.claim_count", "R3", true],
+      ["claims_trend_metrics.drifts", "R4", false],
+      ["claims_trend_metrics.null_measure", "R5", false],
+    ]);
+    expect(stored[3]!.detail).toBe(
+      "drifts differs from plain SQL over the source by claim_month in 3 of 12 groups.",
     );
   });
 });

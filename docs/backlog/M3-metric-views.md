@@ -11,7 +11,7 @@ Before starting: read the current metric view documentation and note any limits 
 - [x] Metric view layout in the TRD: source, joins, dimensions, measures (name, expression, description, requirement IDs), filters. Editable as a form and as YAML. Part 1 (decision 71): the layout, its TRD block, Databricks' YAML both ways, and requirement coverage. Part 2: the form on the TRD screen, a card per metric view beside the model layouts, showing the file the analytics repo will keep.
 - [x] Design agent support: propose a metric view layout from PRD metric definitions (decision 73).
 - [x] Build: create or replace the metric view in the per-issue dev schema from the YAML (decision 74).
-- [ ] Test: each measure returns a value; measures agree with a plain SQL calculation over the source for a sample of dimension values.
+- [x] Test: each measure returns a value; measures agree with a plain SQL calculation over the source for a sample of dimension values (decision 75: the sample is every group of the layout's `compare_by` dimensions).
 - [ ] Diff: compare each measure between prod and dev, grouped by the key dimensions named in the TRD.
 - [ ] Deploy: the deploy job registers the metric view in prod after merge.
 - [ ] Verify page: a measures comparison panel in place of the row-level data diff.
