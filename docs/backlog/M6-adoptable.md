@@ -9,7 +9,7 @@ Goal: a different analytics team can pick Grain up without talking to its author
 - [x] Agents and skills catalog page, read-only: lists what is in `.grain/` with each agent's trigger, input, action, output and handoff. The **Agents** page (`/agents`) lists every agent Grain has code for, by stage, with its definition from the default branch or why it cannot run (missing or invalid), and each skill's rules. A worker test keeps the list in step with the agents the worker runs.
 - [x] Upgrade path: document how a fork pulls upstream changes, and keep team-specific files out of paths upstream touches. `docs/upgrade.md`. Team settings, definitions, skills and policy live in the analytics repo; a fork's own agents go in `worker/src/agents/local/` and `packages/core/src/agents/local.ts`, which upstream ships empty and never changes.
 - [x] Sample analytics repo with public sample data, so a team can try Grain before pointing it at real work. briang1133/synthetic-claims-analytics is public and generates synthetic dental claims in the workspace (its `docs/databricks-free-edition.md`); `docs/deploy.md` starts from a fork of it, and `examples/sample-new-mart/` is the issue to try.
-- [ ] Cost notes: what the app, Lakebase and job runs cost to keep running, measured on the sample repo.
+- [x] Cost notes: what the app, Lakebase and job runs cost to keep running, measured on the sample repo. `docs/costs.md`, from the dev workspace's billing tables: about $64 at list price over 30 days, most of it Lakebase and the app.
 - [ ] Licence and contribution guide (needs the owner's decision, `docs/open-questions.md` item 10).
 
 ## Acceptance criteria
