@@ -28,6 +28,8 @@ let status: ConfigStatus;
 let prs: (PullRequest & { body?: string })[];
 
 const pulls: PullRequests = {
+  merge: async () => ({ merged: false, commit: null, by: null, at: null }),
+  checkRun: async () => null,
   findOpen: async (head) => prs.find((p) => p.head === head) ?? null,
   open: async (r) => {
     const pr = {

@@ -12,7 +12,7 @@ import { testModels } from "./test-run.ts";
 export { parseModel } from "./describe.ts";
 export { formatTests, parseTests, type ModelTest } from "./tests-file.ts";
 export { modelPath, modelTests, pipelineSql, QUERY_END, QUERY_START, testsPath } from "./scaffold.ts";
-export { PIPELINE_KEY, resourcesPath } from "./resources.ts";
+export { PIPELINE_KEY, PROD_TARGET, resourcesPath } from "./resources.ts";
 
 export { devPipelineName, pipelineSpec } from "./build.ts";
 export { runStatement, warehouseId } from "./test-run.ts";

@@ -146,12 +146,38 @@ The sample in `examples/sample-new-mart/` is a request for a mart that is not in
 3. On the **TRD** tab, **Draft with the agent**, read the design, **Commit changes** and **Approve design**.
 4. In the **Agents** panel on the issue page, press in turn: **Build with the agent** (writes the pipeline SQL and tests, commits them to `grain/gr-<n>` and builds them in `workspace.grain_dev_gr_<n>`), **Run the tests**, **Compare with main**, **Check the standards**, and **Fix the findings** if the check left any. Each run's steps show on the issue's **Activity** tab and on the Board.
 5. After a fix, run the tests, compare and check again. The issue's **Verify** tab shows the gates in order and what each one found, the effect on reported numbers, and **Check it yourself**: one read-only query on the issue's dev schema or on prod, recorded on the issue.
-6. On **Verify**, **Accept and open PR**: Grain opens a pull request with the SQL, the tests and the evidence pack, and the reviewer agent leaves a first review on it, as comments. You review and merge it; Grain never can.
+6. On **Verify**, **Accept and open PR**: Grain opens a pull request with the SQL, the tests, the evidence pack and the line that adds the mart to the prod pipeline, and the reviewer agent leaves a first review on it, as comments. You review and merge it; Grain never can. With step 11 done, the merge deploys the mart to prod and the issue's **Prod deployment** panel follows it.
 7. Move the issue to **Done**: the cleanup agent removes its dev pipelines and dev schemas.
 
 The **Agents** page lists every agent and skill in the analytics repo's `.grain/`, and says which ones cannot run and why.
 
 Every agent action and every decision is in the audit log. Nothing touches `dental_claims`: the agents can only read it.
+
+## 11. Deploy merged models to prod
+
+Grain's agents cannot write to prod, so the analytics repo deploys what you merge, as the deploy service principal (decision 69). The build agent lists each model it builds in `resources/grain_models.pipeline.yml` (the `paths.resources` folder), a serverless pipeline that only the bundle's `prod` target declares, with prod's catalog and schema.
+
+1. In the analytics repo's `databricks.yml`, add a `prod` target:
+
+   ```yaml
+   targets:
+     prod:
+       mode: production
+       workspace:
+         root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}
+   ```
+
+2. Copy `examples/analytics-repo/.github/workflows/deploy-prod.yml` into the analytics repo. On every merge to `main` it runs `databricks bundle deploy -t prod`, then `databricks bundle run grain_models -t prod`. Keep its job name, **Deploy to prod**: Grain finds the deploy by that check run on the merge commit, with the GitHub App's Checks read permission from step 4.
+3. In the analytics repo's **Settings → Secrets and variables → Actions**, add `DATABRICKS_HOST` and the deploy principal's `DATABRICKS_CLIENT_ID` and `DATABRICKS_CLIENT_SECRET`, as in step 6. Never use the app's service principal here.
+4. Let the deploy principal write to the prod schema (a workspace admin, in the SQL editor):
+
+   ```sql
+   GRANT USE CATALOG ON CATALOG workspace TO `<deploy-sp-id>`;
+   GRANT USE SCHEMA, SELECT, CREATE TABLE, CREATE MATERIALIZED VIEW
+     ON SCHEMA workspace.dental_claims TO `<deploy-sp-id>`;
+   ```
+
+The sample repo already has the target, the workflow and the pipeline file for its sample mart. The deploy deploys the whole bundle's `prod` target, so its other jobs and dashboards get prod copies too; in the sample repo the jobs stay paused.
 
 ## Free Edition
 
@@ -179,6 +205,8 @@ Grain runs on Free Edition with these limits (`docs/findings/m0-workspace-limits
 | The app stops during its health check, or Setup says it **Could not reach Lakebase**, with "The endpoint has been disabled" in the logs | The Lakebase compute was disabled (open question 25). Re-enable it: `databricks postgres update-endpoint projects/grain/branches/production/endpoints/primary spec.disabled --json '{"spec": {"disabled": false}}'`, then start the app. The app retries the database every 30 seconds while it runs |
 | An agent fails with "The <name> agent's definition cannot be used" | `.grain/agents/<name>.md` is not on the analytics repo's default branch. Copy it from `examples/analytics-repo/.grain/agents/`. The **Agents** page lists every missing definition |
 | **Run on prod** in Verify's SQL box fails with a permission error | The app's service principal cannot read prod: run step 8, with your prod schema if it is not `workspace.dental_claims`. It needs only read access there (decision 65) |
+| **Prod deployment** says no "Deploy to prod" check appeared | The analytics repo has no deploy workflow, or its job is not named **Deploy to prod**: step 11 |
+| The analytics repo's **Deploy to prod** fails with a permission error on the prod schema | Step 11's grants to the deploy principal are missing |
 
 ## Not covered yet
 

@@ -1,0 +1,52 @@
+# Deploys this bundle's prod target on every merge to main, as the deploy service principal,
+# then refreshes the models Grain built (the grain_models pipeline). Grain's agents never deploy
+# to prod: their identity cannot write there. Grain reads this job's check run on the merge commit
+# to record the deployment on the issue, so keep the job's name "Deploy to prod".
+#
+# Needs DATABRICKS_CLIENT_ID and DATABRICKS_CLIENT_SECRET (the deploy principal's OAuth secret) as
+# Actions secrets, and DATABRICKS_HOST as an Actions variable or secret.
+name: Deploy to prod
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy to prod
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      DATABRICKS_HOST: ${{ vars.DATABRICKS_HOST || secrets.DATABRICKS_HOST }}
+      DATABRICKS_CLIENT_ID: ${{ secrets.DATABRICKS_CLIENT_ID }}
+      DATABRICKS_CLIENT_SECRET: ${{ secrets.DATABRICKS_CLIENT_SECRET }}
+      DATABRICKS_AUTH_TYPE: oauth-m2m
+    defaults:
+      run:
+        shell: bash -euo pipefail {0}
+    steps:
+      - name: Check configuration
+        run: |
+          [ -n "$DATABRICKS_HOST" ] || { echo "::error::Set DATABRICKS_HOST as an Actions variable or secret"; exit 1; }
+          [ -n "$DATABRICKS_CLIENT_ID" ] && [ -n "$DATABRICKS_CLIENT_SECRET" ] || { echo "::error::Set DATABRICKS_CLIENT_ID and DATABRICKS_CLIENT_SECRET as Actions secrets"; exit 1; }
+      - uses: actions/checkout@v5
+      - uses: databricks/setup-cli@v1.26.0
+      - name: Validate
+        run: databricks bundle validate -t prod
+      - name: Deploy
+        run: databricks bundle deploy -t prod
+      - name: Refresh Grain's models
+        run: |
+          if [ -f resources/grain_models.pipeline.yml ]; then
+            databricks bundle run grain_models -t prod
+          else
+            echo "No models from Grain yet."
+          fi
