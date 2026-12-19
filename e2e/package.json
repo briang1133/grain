@@ -18,7 +18,8 @@
     "redeploy": "tsx src/redeploy.ts",
     "guardrails": "tsx src/guardrails.ts",
     "standards": "tsx src/standards.ts",
-    "fix": "tsx src/fix.ts"
+    "fix": "tsx src/fix.ts",
+    "m3": "tsx src/m3.ts"
   },
   "devDependencies": {
     "playwright": "1.63.0",
