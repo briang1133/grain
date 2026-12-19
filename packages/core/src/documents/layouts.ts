@@ -4,9 +4,12 @@
 // parsed as plain YAML and validated strictly.
 import { parse, stringify } from "yaml";
 import { parseModelLayout, testedRequirements, type ModelLayout } from "../models/layout.ts";
+import { measuredRequirements, parseMetricViewLayout, type MetricViewLayout } from "../models/metric-view.ts";
 import type { Criterion, Trd, TrdProblem } from "./trd.ts";
 
 export const LAYOUT_INFO = "yaml grain-model";
+/** The info string of a metric view layout block (M3). */
+export const METRIC_VIEW_INFO = "yaml grain-metric-view";
 
 export interface LayoutBlock {
   layout: ModelLayout | null;
@@ -16,15 +19,20 @@ export interface LayoutBlock {
 }
 
 const OPEN = /^ {0,3}(`{3,}|~{3,})\s*yaml\s+grain-model\s*$/;
+const OPEN_METRIC_VIEW = /^ {0,3}(`{3,}|~{3,})\s*yaml\s+grain-metric-view\s*$/;
 
-/** The layout blocks in a piece of Markdown, in order. Never throws. */
-export function layoutBlocks(markdown: string): LayoutBlock[] {
+/** The YAML of each block opened by `open`, in order, parsed and validated by `check`. Never throws. */
+function fencedBlocks<T>(
+  markdown: string,
+  open: RegExp,
+  check: (raw: unknown) => { layout: T | null; problems: { at: string; message: string }[] },
+): { layout: T | null; index: number; problems: string[] }[] {
   const lines = markdown.replace(/\r\n?/g, "\n").split("\n");
-  const blocks: LayoutBlock[] = [];
+  const blocks: { layout: T | null; index: number; problems: string[] }[] = [];
   for (let i = 0; i < lines.length; i++) {
-    const open = OPEN.exec(lines[i]!);
-    if (!open) continue;
-    const fence = open[1]!;
+    const opened = open.exec(lines[i]!);
+    if (!opened) continue;
+    const fence = opened[1]!;
     let end = i + 1;
     while (end < lines.length && !lines[end]!.trim().startsWith(fence[0]!.repeat(fence.length))) end++;
     const yaml = lines.slice(i + 1, end).join("\n");
@@ -41,10 +49,31 @@ export function layoutBlocks(markdown: string): LayoutBlock[] {
       });
       continue;
     }
-    const { layout, problems } = parseModelLayout(raw);
+    const { layout, problems } = check(raw);
     blocks.push({ layout, index, problems: problems.map((p) => `${p.at}: ${p.message}`) });
   }
   return blocks;
+}
+
+/** The layout blocks in a piece of Markdown, in order. Never throws. */
+export function layoutBlocks(markdown: string): LayoutBlock[] {
+  return fencedBlocks(markdown, OPEN, parseModelLayout);
+}
+
+export interface MetricViewBlock {
+  layout: MetricViewLayout | null;
+  index: number;
+  problems: string[];
+}
+
+/** The metric view layout blocks in a piece of Markdown, in order (M3). Never throws. */
+export function metricViewBlocks(markdown: string): MetricViewBlock[] {
+  return fencedBlocks(markdown, OPEN_METRIC_VIEW, parseMetricViewLayout);
+}
+
+/** A metric view layout as the block the TRD holds. */
+export function metricViewBlock(layout: MetricViewLayout): string {
+  return ["```" + METRIC_VIEW_INFO, stringify(layout, { lineWidth: 0 }).trimEnd(), "```"].join("\n");
 }
 
 /** A layout as the block the TRD holds. */
@@ -59,7 +88,8 @@ export function layoutBlock(layout: ModelLayout): string {
  */
 export function checkLayouts(trd: Trd, prdRequirements?: readonly Criterion[]): TrdProblem[] {
   const blocks = layoutBlocks(trd.changes);
-  if (blocks.length === 0) return [];
+  const views = metricViewBlocks(trd.changes);
+  if (blocks.length === 0 && views.length === 0) return [];
   const problems: TrdProblem[] = [];
   const names = new Set<string>();
   const tested = new Set<string>();
@@ -72,6 +102,17 @@ export function checkLayouts(trd: Trd, prdRequirements?: readonly Criterion[]): 
     }
     names.add(b.layout.name);
     for (const id of testedRequirements(b.layout)) tested.add(id);
+  }
+  // A metric view's measures are tested against a plain SQL calculation (M3), so each serves its requirements.
+  for (const v of views) {
+    for (const p of v.problems)
+      problems.push({ severity: "error", at: "changes", message: `Metric view layout ${v.index} ${p}` });
+    if (!v.layout) continue;
+    if (names.has(v.layout.name)) {
+      problems.push({ severity: "error", at: "changes", message: `${v.layout.name} has two layouts.` });
+    }
+    names.add(v.layout.name);
+    for (const id of measuredRequirements(v.layout)) tested.add(id);
   }
   // Relationship tests run in the issue's dev schema: a bare name finds only the models built
   // there, so any other table must be named in full. A test against its own model never passes.
@@ -104,12 +145,16 @@ export function checkLayouts(trd: Trd, prdRequirements?: readonly Criterion[]): 
         problems.push({
           severity: "error",
           at: id,
-          message: `A model layout tests ${id}, which is not in the PRD.`,
+          message: `A layout tests ${id}, which is not in the PRD.`,
         });
     }
     for (const r of prdRequirements) {
       if (!tested.has(r.id)) {
-        problems.push({ severity: "error", at: r.id, message: `${r.id} has no test in any model layout.` });
+        problems.push({
+          severity: "error",
+          at: r.id,
+          message: `${r.id} has no test in any model layout or measure in any metric view layout.`,
+        });
       }
     }
   }
