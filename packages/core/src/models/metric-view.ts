@@ -222,8 +222,12 @@ export function createMetricViewStatement(
 }
 
 const q = (n: string) => `\`${n}\``;
-/** A side's value as a number, or NULL when it is not one. */
-const num = (side: string) => `TRY_CAST(${side}.grain_value AS DOUBLE)`;
+
+/** A value as a number, or NULL when it is not one. */
+const asNumber = (x: string) => `TRY_CAST(${x} AS DOUBLE)`;
+/** SQL that is true when two values differ: not null-safe equal, and not within a millionth as numbers. */
+const differs = (a: string, b: string) =>
+  `(NOT (${a} <=> ${b}) AND NOT COALESCE(ABS(${asNumber(a)} - ${asNumber(b)}) <= 1e-6 * GREATEST(ABS(${asNumber(b)}), 1), FALSE))`;
 
 /** A measure built from other measures with MEASURE(); it has no plain SQL of its own to compare with. */
 export const composedMeasure = (expr: string) => /\bMEASURE\s*\(/i.test(expr);
@@ -261,12 +265,11 @@ export function metricViewTestStatement(
   const where = layout.filter ? `\n    WHERE (${layout.filter})` : "";
   const group = dims.length > 0 ? " GROUP BY ALL" : "";
   const on = dims.length > 0 ? dims.map((d) => `v.${q(d.name)} <=> p.${q(d.name)}`).join(" AND ") : "TRUE";
-  const differs = `NOT (v.grain_value <=> p.grain_value) AND NOT COALESCE(ABS(${num("v")} - ${num("p")}) <= 1e-6 * GREATEST(ABS(${num("p")}), 1), FALSE)`;
   return [
     "WITH",
     `  v AS (SELECT ${viewSide} FROM ${view}${group}),`,
     `  p AS (SELECT ${plainSide}\n    FROM ${layout.source} AS source${joins}${where}${group})`,
-    `SELECT ${total} AS grain_total, COUNT(*) AS grain_groups, COUNT_IF(${differs}) AS grain_mismatches`,
+    `SELECT ${total} AS grain_total, COUNT(*) AS grain_groups, COUNT_IF(${differs("v.grain_value", "p.grain_value")}) AS grain_mismatches`,
     `FROM v FULL OUTER JOIN p ON ${on}`,
   ].join("\n");
 }
@@ -296,4 +299,128 @@ export function readMetricViewTest(
         passed: false,
         detail: `${measureName} differs from plain SQL over the source ${by} in ${n} of ${groups} groups.`,
       };
+}
+
+/** One group of a measure's comparison: its dimension values and the two sides' values. */
+export interface MeasureDiffRow {
+  dims: Record<string, string | null>;
+  base: string | null;
+  issue: string | null;
+  changed: boolean;
+}
+
+/**
+ * How one measure differs between main's version of a metric view and the issue's (M3 diff).
+ * `compared`: both have it. `new`: only the issue's has it. `removed`: only main's. `failed`: the
+ * comparison could not run.
+ */
+export interface MeasureDiff {
+  measure: string;
+  status: "compared" | "new" | "removed" | "failed";
+  groups: number | null;
+  changed: number | null;
+  baseTotal: string | null;
+  issueTotal: string | null;
+  /** Up to 50 groups, changed ones first. */
+  rows: MeasureDiffRow[];
+  detail?: string;
+}
+
+/** A metric view's comparison with main's version, measure by measure, grouped by `compareBy`. */
+export interface MetricViewDiff {
+  asset: { kind: "metric_view"; name: string; path: string };
+  status: "compared" | "new" | "failed";
+  compareBy: string[];
+  measures: MeasureDiff[];
+  detail?: string;
+}
+
+/** The most groups a measure's comparison brings back. */
+export const MEASURE_DIFF_ROWS = 50;
+
+/**
+ * The statement that compares one measure between main's metric view (built in `base`) and the
+ * issue's (in `issue`), grouped by `compareBy`, which must be dimensions of both. Each row is a
+ * group, changed groups first, with the number of groups, the number changed and both totals.
+ */
+export function measureDiffStatement(
+  base: { catalog: string; schema: string },
+  issue: { catalog: string; schema: string },
+  viewName: string,
+  measureName: string,
+  compareBy: string[],
+): string {
+  for (const part of [base.catalog, base.schema, issue.catalog, issue.schema]) {
+    if (!SCHEMA_PART.test(part))
+      throw new Error(`"${part}" is not a catalog or schema name Grain writes into SQL.`);
+  }
+  for (const n of [viewName, measureName, ...compareBy]) {
+    if (!SQL_NAME.test(n)) throw new Error(`"${n}" is not a name Grain writes into SQL.`);
+  }
+  const view = (t: { catalog: string; schema: string }) => `${q(t.catalog)}.${q(t.schema)}.${q(viewName)}`;
+  const side = (t: { catalog: string; schema: string }) =>
+    `SELECT ${[...compareBy.map(q), `MEASURE(${q(measureName)}) AS grain_value`].join(", ")} FROM ${view(t)}${compareBy.length > 0 ? " GROUP BY ALL" : ""}`;
+  const on = compareBy.length > 0 ? compareBy.map((d) => `b.${q(d)} <=> i.${q(d)}`).join(" AND ") : "TRUE";
+  const dims = compareBy.map((d) => `COALESCE(i.${q(d)}, b.${q(d)}) AS ${q(d)}`);
+  const cols = [
+    ...dims,
+    "b.grain_value AS grain_base",
+    "i.grain_value AS grain_issue",
+    `${differs("b.grain_value", "i.grain_value")} AS grain_changed`,
+  ].join(", ");
+  const total = (t: { catalog: string; schema: string }) =>
+    `(SELECT MEASURE(${q(measureName)}) FROM ${view(t)})`;
+  return [
+    "WITH",
+    `  b AS (${side(base)}),`,
+    `  i AS (${side(issue)}),`,
+    `  j AS (SELECT ${cols} FROM b FULL OUTER JOIN i ON ${on})`,
+    `SELECT j.*, COUNT(*) OVER () AS grain_groups, COUNT_IF(grain_changed) OVER () AS grain_changed_groups, ${total(base)} AS grain_base_total, ${total(issue)} AS grain_issue_total`,
+    `FROM j ORDER BY grain_changed DESC${compareBy.map((d) => `, ${q(d)}`).join("")}`,
+    `LIMIT ${MEASURE_DIFF_ROWS}`,
+  ].join("\n");
+}
+
+/** Read the rows measureDiffStatement returns, by column name. */
+export function readMeasureDiff(
+  measureName: string,
+  compareBy: string[],
+  result: { columns: string[]; rows: (string | null)[][] },
+): MeasureDiff {
+  const at = (row: (string | null)[], col: string) => row[result.columns.indexOf(col)] ?? null;
+  const first = result.rows[0];
+  return {
+    measure: measureName,
+    status: "compared",
+    groups: first ? Number(at(first, "grain_groups")) : 0,
+    changed: first ? Number(at(first, "grain_changed_groups")) : 0,
+    baseTotal: first ? at(first, "grain_base_total") : null,
+    issueTotal: first ? at(first, "grain_issue_total") : null,
+    rows: result.rows.map((row) => ({
+      dims: Object.fromEntries(compareBy.map((d) => [d, at(row, d)])),
+      base: at(row, "grain_base"),
+      issue: at(row, "grain_issue"),
+      changed: at(row, "grain_changed") === "true",
+    })),
+  };
+}
+
+/** One line for a metric view's comparison, for the run's summary and the issue's activity. */
+export function describeMetricViewDiff(d: MetricViewDiff): string {
+  if (d.status === "new") return `${d.asset.name} is new: main has no such metric view.`;
+  if (d.status === "failed") return `${d.asset.name} could not be compared: ${d.detail ?? "no reason given"}`;
+  const by = d.compareBy.length > 0 ? `by ${d.compareBy.join(", ")}` : "in total";
+  const changed = d.measures.filter((m) => m.status === "compared" && (m.changed ?? 0) > 0);
+  const added = d.measures.filter((m) => m.status === "new").map((m) => m.measure);
+  const removed = d.measures.filter((m) => m.status === "removed").map((m) => m.measure);
+  const failed = d.measures.filter((m) => m.status === "failed").map((m) => m.measure);
+  const parts = [
+    changed.length === 0
+      ? `no measure changed ${by}`
+      : `${changed.map((m) => `${m.measure} changed in ${m.changed} of ${m.groups} groups`).join(", ")} (${by})`,
+    ...(added.length > 0 ? [`new: ${added.join(", ")}`] : []),
+    ...(removed.length > 0 ? [`removed: ${removed.join(", ")}`] : []),
+    ...(failed.length > 0 ? [`not compared: ${failed.join(", ")}`] : []),
+  ];
+  return `${d.asset.name}: ${parts.join("; ")}.`;
 }

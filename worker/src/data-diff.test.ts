@@ -2,7 +2,15 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { createEngineRegistry, parseModelLayout, type DiffResult, type Engine } from "@grain/core";
-import { carryCriteria, emptyTrd, layoutBlock, parsePrd, renderTrd } from "@grain/core/documents";
+import {
+  carryCriteria,
+  emptyTrd,
+  layoutBlock,
+  metricViewBlock,
+  parsePrd,
+  renderTrd,
+} from "@grain/core/documents";
+import { metricViewYaml, parseMetricViewLayout } from "@grain/core/metric-views";
 import {
   approveGate,
   createIssue,
@@ -243,5 +251,92 @@ describe("the data diff agent", () => {
     expect(result.ok).toBe(false);
     expect(result.message).toMatch(/^The latest test run did not pass: 0 of \d+ tests passed/);
     expect(calls).toEqual([]);
+  });
+
+  it("creates main's version of a metric view in the baseline schema and compares each measure by compare_by (M3)", async () => {
+    await ready();
+    const view = parseMetricViewLayout({
+      name: "claims_trend_metrics",
+      description: "Claims trend metrics.",
+      source: "workspace.dental_claims.fact_claim",
+      dimensions: [{ name: "claim_month", expr: "DATE_TRUNC('MONTH', source.submitted_at)" }],
+      measures: [
+        { name: "paid", expr: "SUM(source.paid_amount)", description: "Paid.", requirements: ["R1"] },
+        { name: "added", expr: "COUNT(1)", description: "New.", requirements: ["R2"] },
+      ],
+      compare_by: ["claim_month"],
+    }).layout!;
+    const before = {
+      ...view,
+      measures: [
+        { ...view.measures[0]!, expr: "SUM(source.billed)" },
+        { ...view.measures[1]!, name: "gone" },
+      ],
+    };
+    files.set("main:metric_views/claims_trend_metrics.yml", { content: metricViewYaml(before), sha: "m" });
+    await saveDraft(
+      client,
+      ANA,
+      issueId,
+      "trd",
+      1,
+      renderTrd({ ...emptyTrd(), changes: `Change it.\n\n${metricViewBlock(view)}` }, "GR-1", "Paid fix"),
+    );
+    const statements: string[] = [];
+    const ws = {
+      call: async <T>(_m: string, path: string, body?: unknown): Promise<T> => {
+        if (path === "/api/2.0/sql/warehouses")
+          return { warehouses: [{ id: "1807b65354242948", name: "serverless-starter" }] } as T;
+        if (path !== "/api/2.0/sql/statements") return {} as T;
+        const sql = String((body as { statement: string }).statement);
+        statements.push(sql);
+        const columns = [
+          "claim_month",
+          "grain_base",
+          "grain_issue",
+          "grain_changed",
+          "grain_groups",
+          "grain_changed_groups",
+          "grain_base_total",
+          "grain_issue_total",
+        ];
+        return {
+          statement_id: "s",
+          status: { state: "SUCCEEDED" },
+          manifest: { schema: { columns: columns.map((name) => ({ name })) } },
+          result: {
+            data_array: sql.startsWith("WITH")
+              ? [["2026-01-01", "10", "12", "true", "36", "4", "300", "320"]]
+              : [],
+          },
+        } as T;
+      },
+    };
+    const result = await runAgent({ ...deps(), workspace: ws }, await start());
+    expect(result).toEqual({
+      ok: true,
+      message:
+        "claims_trend_metrics: paid changed in 4 of 36 groups (by claim_month); new: added; removed: gone.",
+    });
+    expect(calls).toEqual([]);
+    expect(statements[0]).toContain(
+      "CREATE OR REPLACE VIEW `workspace`.`grain_dev_gr_1_base`.`claims_trend_metrics`",
+    );
+    expect(statements[0]).toContain("SUM(source.billed)");
+    expect(statements).toHaveLength(2);
+    expect(statements[1]).toContain("FROM `workspace`.`grain_dev_gr_1`.`claims_trend_metrics`");
+    const stored = (await latestDiffRun(client, issueId))!;
+    expect(stored.results).toEqual([]);
+    expect(stored.measures[0]!.measures.map((m) => [m.measure, m.status, m.changed])).toEqual([
+      ["paid", "compared", 4],
+      ["added", "new", null],
+      ["gone", "removed", null],
+    ]);
+    expect(stored.measures[0]!.measures[0]!.rows[0]).toEqual({
+      dims: { claim_month: "2026-01-01" },
+      base: "10",
+      issue: "12",
+      changed: true,
+    });
   });
 });

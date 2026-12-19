@@ -4,6 +4,10 @@ import { checkLayouts, metricViewBlock, metricViewBlocks } from "../documents/la
 import { emptyTrd } from "../documents/trd.ts";
 import {
   createMetricViewStatement,
+  describeMetricViewDiff,
+  measureDiffStatement,
+  readMeasureDiff,
+  type MetricViewDiff,
   metricViewTestStatement,
   readMetricViewTest,
   layoutFromMetricView,
@@ -244,5 +248,97 @@ describe("testing a measure", () => {
     expect(readMetricViewTest(layout, "m", [null, "4", "0"]).passed).toBe(false);
     expect(readMetricViewTest(layout, "m", ["10", "4", "2"]).detail).toMatch(/in 2 of 4 groups\.$/);
     expect(readMetricViewTest(layout, "m", ["10", null, null]).passed).toBe(true);
+  });
+});
+
+const measureDiff = (measure: string, status: "compared" | "new" | "removed" | "failed", changed = 0) => ({
+  measure,
+  status,
+  groups: 3,
+  changed,
+  baseTotal: null,
+  issueTotal: null,
+  rows: [],
+});
+
+describe("comparing a measure with main's version", () => {
+  const base = { catalog: "workspace", schema: "grain_dev_gr_1_base" };
+  const issue = { catalog: "workspace", schema: "grain_dev_gr_1" };
+
+  it("groups both views by compare_by, joins the groups and puts changed ones first", () => {
+    const sql = measureDiffStatement(base, issue, "v", "paid", ["claim_month"]);
+    expect(sql).toContain(
+      "b AS (SELECT `claim_month`, MEASURE(`paid`) AS grain_value FROM `workspace`.`grain_dev_gr_1_base`.`v` GROUP BY ALL)",
+    );
+    expect(sql).toContain(
+      "i AS (SELECT `claim_month`, MEASURE(`paid`) AS grain_value FROM `workspace`.`grain_dev_gr_1`.`v` GROUP BY ALL)",
+    );
+    expect(sql).toContain("FROM b FULL OUTER JOIN i ON b.`claim_month` <=> i.`claim_month`");
+    expect(sql).toContain("ORDER BY grain_changed DESC, `claim_month`\nLIMIT 50");
+    expect(measureDiffStatement(base, issue, "v", "paid", [])).toContain("ON TRUE");
+    expect(() => measureDiffStatement(base, issue, "v", "paid", ["x; drop"])).toThrow(/is not a name/);
+  });
+
+  it("reads the rows by column name", () => {
+    const columns = [
+      "claim_month",
+      "grain_base",
+      "grain_issue",
+      "grain_changed",
+      "grain_groups",
+      "grain_changed_groups",
+      "grain_base_total",
+      "grain_issue_total",
+    ];
+    const d = readMeasureDiff("paid", ["claim_month"], {
+      columns,
+      rows: [
+        ["2026-01-01", "10", "12", "true", "3", "1", "30", "32"],
+        ["2026-02-01", "10", "10", "false", "3", "1", "30", "32"],
+      ],
+    });
+    expect(d).toMatchObject({
+      measure: "paid",
+      status: "compared",
+      groups: 3,
+      changed: 1,
+      baseTotal: "30",
+      issueTotal: "32",
+    });
+    expect(d.rows[0]).toEqual({
+      dims: { claim_month: "2026-01-01" },
+      base: "10",
+      issue: "12",
+      changed: true,
+    });
+    expect(readMeasureDiff("paid", [], { columns, rows: [] })).toMatchObject({
+      groups: 0,
+      changed: 0,
+      rows: [],
+    });
+  });
+
+  it("sums a view's comparison up in one line", () => {
+    const asset = { kind: "metric_view" as const, name: "v", path: "metric_views/v.yml" };
+    const d: MetricViewDiff = {
+      asset,
+      status: "compared",
+      compareBy: ["claim_month"],
+      measures: [
+        measureDiff("paid", "compared", 1),
+        measureDiff("count", "compared"),
+        measureDiff("ratio", "new"),
+        measureDiff("old", "removed"),
+      ],
+    };
+    expect(describeMetricViewDiff(d)).toBe(
+      "v: paid changed in 1 of 3 groups (by claim_month); new: ratio; removed: old.",
+    );
+    expect(describeMetricViewDiff({ ...d, measures: [measureDiff("count", "compared")] })).toBe(
+      "v: no measure changed by claim_month.",
+    );
+    expect(describeMetricViewDiff({ ...d, status: "new", measures: [] })).toBe(
+      "v is new: main has no such metric view.",
+    );
   });
 });
