@@ -21,11 +21,26 @@ Not read: external-user embedding, the sharing page, and the full `bundle genera
 | Test | No endpoint runs a dataset's query | The test agent runs each dataset's SQL itself on the warehouse, in the issue's dev schema, and reads the columns from the result. It checks the widgets' fields against those columns |
 | Deploy to prod | `bundle deploy` creates or updates the dashboard. No page says it publishes; Git support says publishing after a sync needs CI/CD. If someone edited the dashboard in the workspace since the last deploy, "the deployment fails ... so that the remote changes aren't lost", unless `--force` | The deploy workflow publishes each dashboard explicitly after `bundle deploy`. Edits made in the prod editor stop the deploy, which is what Grain wants: prod changes go through Git |
 | Pull back editor changes | `GET .../{id}` returns the draft's `serialized_dashboard` and `etag`. `databricks bundle generate dashboard --resource <key> --force` rewrites the local file from the workspace, and `--watch` keeps polling | Grain reads the dev draft through the API, compares it with the branch's file, and offers to commit the difference (backlog task 9). No CLI is needed in the app |
-| Preview in Verify | "Only published dashboards can be embedded." Basic embedding is an iframe of `https://<workspace>/embed/dashboardsv3/<id>`. A workspace admin must allow the embedding domain (Settings → Security → External access → Embed dashboards; wildcards such as `*.databricks.com` are allowed). Viewers sign in to Databricks, need access to the dashboard, and need third-party cookies. Databricks Apps are not mentioned | Verify links out to the dev dashboard by default. Embedding needs an admin setting, a published dev dashboard and browser cookies; it stays an option (decision 79) |
+| Preview in Verify | "Only published dashboards can be embedded." Basic embedding is an iframe of `https://<workspace>/embed/dashboardsv3/<id>`. A workspace admin must allow the embedding domain (Settings → Security → External access → Embed dashboards; wildcards such as `*.databricks.com` are allowed). Viewers sign in to Databricks, need access to the dashboard, and need third-party cookies. Databricks Apps are not mentioned | Verify links out to the dev dashboard by default. Embedding needs an admin setting, a published dev dashboard and browser cookies; it stays an option (decision 79). The spike confirmed the link patterns |
 | Permissions | Bundle `embed_credentials` (default false) runs viewers' queries with the deploy identity when true. The publish API's `embed_credentials` defaults to true | Dev dashboards are published with `embed_credentials: false`, so a viewer sees only what they may read. Prod keeps the resource's own setting |
 
-## Still open (spike S4, `npm run e2e:m4-spike`)
+## Spike S4 result (2026-12-19, run by the owner on the dev workspace)
 
-1. **A metric view dataset's source.** Does `config.source: claims_trend_metrics` (unqualified) resolve against `dataset_catalog` and `dataset_schema`? The docs are silent. The sample `claim_rejection_performance` names it in full, so its dev copy would read prod.
-2. **Links.** The docs give only the embed URL. The spike checks that `https://<workspace>/dashboardsv3/<id>` opens the draft and that `/dashboardsv3/<id>/published` opens the published version.
-3. **Shadowing prod in a dev schema.** A dashboard reads objects the issue may not change, such as `fact_claim`. The spike checks that a view of that name in a dev schema serves an unqualified dataset query. This is how Grain gives every dev dashboard a complete dev schema.
+`npm run e2e:m4-spike` made two dashboards from one file. The file had a metric view dataset with the unqualified source `claims_trend_metrics` and a SQL dataset reading the unqualified table `fact_claim`. The two dashboards differed only in `dataset_schema`: one used `grain_m4_spike`, the other `dental_claims` (prod). In `grain_m4_spike`, both names are views that return no rows.
+
+| Question | Answer | Evidence |
+|---|---|---|
+| 1. Does an unqualified `config.source` follow `dataset_schema`? | **Yes.** | The dev dashboard's metric view counter showed "No data"; prod's showed 85.83K |
+| 2. Do the links work? | **Yes.** `https://<workspace>/dashboardsv3/<id>` opens the draft (with **Publish**) and `/dashboardsv3/<id>/published` opens the published version (with **Edit draft**) | All four links opened, signed in with the saved browser session |
+| 3. Does a view in a dev schema stand in for a prod table? | **Yes.** | The dev SQL counter showed "No data"; prod's showed 85.83K, which matches `fact_claim`'s 85,827 rows |
+
+Not in the docs: **the API writes the default into each dataset when it stores the file.** The file sent had no per-dataset `catalog` or `schema`. The stored dev draft had `"catalog": "workspace", "schema": "grain_m4_spike"` on both datasets, and the prod draft had `dental_claims`. This is where the sample `claims_explorer` file's per-dataset fields come from. So a file pulled back from the editor would pin its datasets to the schema it was pulled from.
+
+The docs do not say whether `dataset_schema` overrides a dataset's own `schema` field. The API reference says only "Leave blank to keep each dataset's existing configuration". Grain does not depend on the answer:
+
+- It removes per-dataset `catalog` and `schema` from every file it writes, including pulled-back changes.
+- Its checks report any such field in the repo's dashboard files.
+
+The script reported CHECK, not PASS, for the counts, because the counters show "No data" and "85.83K", not plain numbers. The answers above come from the screenshots.
+
+The spike's objects are removed with `npm run e2e:m4-spike -- --clean`.
