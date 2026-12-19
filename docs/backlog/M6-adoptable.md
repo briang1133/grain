@@ -10,7 +10,7 @@ Goal: a different analytics team can pick Grain up without talking to its author
 - [x] Upgrade path: document how a fork pulls upstream changes, and keep team-specific files out of paths upstream touches. `docs/upgrade.md`. Team settings, definitions, skills and policy live in the analytics repo; a fork's own agents go in `worker/src/agents/local/` and `packages/core/src/agents/local.ts`, which upstream ships empty and never changes.
 - [x] Sample analytics repo with public sample data, so a team can try Grain before pointing it at real work. briang1133/synthetic-claims-analytics is public and generates synthetic dental claims in the workspace (its `docs/databricks-free-edition.md`); `docs/deploy.md` starts from a fork of it, and `examples/sample-new-mart/` is the issue to try.
 - [x] Cost notes: what the app, Lakebase and job runs cost to keep running, measured on the sample repo. `docs/costs.md`, from the dev workspace's billing tables: about $64 at list price over 30 days, most of it Lakebase and the app.
-- [ ] Licence and contribution guide (needs the owner's decision, `docs/open-questions.md` item 10).
+- [x] Licence and contribution guide: Apache 2.0 (`LICENSE`, `NOTICE`) and `CONTRIBUTING.md` with DCO sign-off (decision 72).
 
 ## Acceptance criteria
 

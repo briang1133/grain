@@ -1,0 +1,6 @@
+Grain
+Copyright 2026 the Grain authors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+It depends on third-party packages under their own licences, listed in each
+package's metadata in node_modules after `npm ci`.
