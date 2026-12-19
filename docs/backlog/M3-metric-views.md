@@ -13,7 +13,7 @@ Before starting: read the current metric view documentation and note any limits 
 - [x] Build: create or replace the metric view in the per-issue dev schema from the YAML (decision 74).
 - [x] Test: each measure returns a value; measures agree with a plain SQL calculation over the source for a sample of dimension values (decision 75: the sample is every group of the layout's `compare_by` dimensions).
 - [x] Diff: compare each measure between prod and dev, grouped by the key dimensions named in the TRD. Built as main's version against the issue's, both created at the same time over the same prod sources (decision 76), as models do (decision 56): after a deploy, main's YAML is what prod runs.
-- [ ] Deploy: the deploy job registers the metric view in prod after merge.
+- [x] Deploy: the deploy job registers the metric view in prod after merge (decision 78: a **Register metric views** step in the analytics repo's deploy workflow; the sample repo gets it by pull request).
 - [x] Verify page: a measures comparison panel in place of the row-level data diff (decision 77).
 
 ## Acceptance criteria
