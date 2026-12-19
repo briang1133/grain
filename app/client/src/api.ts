@@ -413,6 +413,11 @@ export const api = {
     getJson<{ runner: AgentRunner; runs: AgentRun[] }>(`/api/issues/${encodeURIComponent(key)}/agents`),
   startAgent: (key: string, agent: string) =>
     send<AgentRun>("POST", `/api/issues/${encodeURIComponent(key)}/agents/${agent}/runs`),
+  setupChecks: () =>
+    getJson<{
+      checks: { label: string; ok: boolean; detail: string }[];
+      runner: { ok: boolean; detail: string };
+    }>("/api/setup/checks"),
   proposeStarter: (answers: Record<string, string>) =>
     send<{ pullRequest: { number: number; url: string }; files: number }>(
       "POST",

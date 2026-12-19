@@ -8,6 +8,7 @@ export default function Setup() {
   const [me, setMe] = useState<Me | null>(null);
   const [hello, setHello] = useState<Hello | null>(null);
   const [config, setConfig] = useState<ConfigStatus | null>(null);
+  const [checks, setChecks] = useState<Row[] | null>(null);
 
   useEffect(() => {
     api
@@ -22,6 +23,11 @@ export default function Setup() {
       .config()
       .then(setConfig)
       .catch(() => setConfig(null));
+    // The workspace checks call Databricks, so they arrive after the rest.
+    api
+      .setupChecks()
+      .then((r) => setChecks([{ label: "Agent runner", ...r.runner }, ...r.checks]))
+      .catch(() => setChecks([]));
   }, []);
 
   const rows: Row[] = [
@@ -62,6 +68,7 @@ export default function Setup() {
       ok: Boolean(hello),
       detail: hello ? hello.engines.join(", ") : "Checking…",
     },
+    ...(checks ?? [{ label: "Workspace", ok: false, detail: "Checking the warehouse, catalogs and model…" }]),
   ];
 
   return (
