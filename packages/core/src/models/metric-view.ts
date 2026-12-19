@@ -220,3 +220,80 @@ export function createMetricViewStatement(
     throw new Error(`The metric view ${layout.name} has $$ in its YAML; remove it from its descriptions.`);
   return `CREATE OR REPLACE VIEW \`${target.catalog}\`.\`${target.schema}\`.\`${layout.name}\`\nWITH METRICS\nLANGUAGE YAML\nAS $$\n${yaml.trimEnd()}\n$$`;
 }
+
+const q = (n: string) => `\`${n}\``;
+/** A side's value as a number, or NULL when it is not one. */
+const num = (side: string) => `TRY_CAST(${side}.grain_value AS DOUBLE)`;
+
+/** A measure built from other measures with MEASURE(); it has no plain SQL of its own to compare with. */
+export const composedMeasure = (expr: string) => /\bMEASURE\s*\(/i.test(expr);
+
+/**
+ * The statement that tests one measure of a metric view built in `target` (M3). It returns one row:
+ * `grain_total`, the measure over every row, which must not be NULL ("each measure returns a
+ * value"); and, grouped by the layout's `compare_by` dimensions (or not grouped when it has none),
+ * `grain_groups` and `grain_mismatches`, the groups where the view's value differs from the same
+ * expressions computed in plain SQL over the source and its joins. Numbers agree within a millionth
+ * of their size, so floating-point sums do not fail. A composed measure only gets the first check.
+ */
+export function metricViewTestStatement(
+  target: { catalog: string; schema: string },
+  layout: MetricViewLayout,
+  measureName: string,
+): string {
+  for (const part of [target.catalog, target.schema]) {
+    if (!SCHEMA_PART.test(part))
+      throw new Error(`"${part}" is not a catalog or schema name Grain writes into SQL.`);
+  }
+  const measure = layout.measures.find((m) => m.name === measureName);
+  if (!measure) throw new Error(`${layout.name} has no measure ${measureName}.`);
+  const view = `${q(target.catalog)}.${q(target.schema)}.${q(layout.name)}`;
+  const total = `(SELECT MEASURE(${q(measure.name)}) FROM ${view})`;
+  if (composedMeasure(measure.expr))
+    return `SELECT ${total} AS grain_total, CAST(NULL AS BIGINT) AS grain_groups, CAST(NULL AS BIGINT) AS grain_mismatches`;
+  const dims = layout.compare_by.map((dim) => layout.dimensions.find((d) => d.name === dim)!);
+  const viewSide = [...dims.map((d) => q(d.name)), `MEASURE(${q(measure.name)}) AS grain_value`].join(", ");
+  const plainSide = [
+    ...dims.map((d) => `(${d.expr}) AS ${q(d.name)}`),
+    `(${measure.expr}) AS grain_value`,
+  ].join(", ");
+  const joins = layout.joins.map((j) => `\n    LEFT JOIN ${j.source} AS ${q(j.name)} ON (${j.on})`).join("");
+  const where = layout.filter ? `\n    WHERE (${layout.filter})` : "";
+  const group = dims.length > 0 ? " GROUP BY ALL" : "";
+  const on = dims.length > 0 ? dims.map((d) => `v.${q(d.name)} <=> p.${q(d.name)}`).join(" AND ") : "TRUE";
+  const differs = `NOT (v.grain_value <=> p.grain_value) AND NOT COALESCE(ABS(${num("v")} - ${num("p")}) <= 1e-6 * GREATEST(ABS(${num("p")}), 1), FALSE)`;
+  return [
+    "WITH",
+    `  v AS (SELECT ${viewSide} FROM ${view}${group}),`,
+    `  p AS (SELECT ${plainSide}\n    FROM ${layout.source} AS source${joins}${where}${group})`,
+    `SELECT ${total} AS grain_total, COUNT(*) AS grain_groups, COUNT_IF(${differs}) AS grain_mismatches`,
+    `FROM v FULL OUTER JOIN p ON ${on}`,
+  ].join("\n");
+}
+
+/** Read the row metricViewTestStatement returns: whether the measure passed, and why not. */
+export function readMetricViewTest(
+  layout: MetricViewLayout,
+  measureName: string,
+  row: (string | null)[] | undefined,
+): { passed: boolean; detail: string } {
+  const [totalValue, groups, mismatches] = row ?? [];
+  if (totalValue === null || totalValue === undefined)
+    return { passed: false, detail: `${measureName} returns no value over the whole view (NULL).` };
+  if (groups === null || groups === undefined)
+    return {
+      passed: true,
+      detail: `${measureName} returns ${totalValue}; it is built from other measures, so it is checked through them.`,
+    };
+  const by = layout.compare_by.length > 0 ? `by ${layout.compare_by.join(", ")}` : "in total";
+  const n = Number(mismatches ?? 0);
+  return n === 0
+    ? {
+        passed: true,
+        detail: `${measureName} returns ${totalValue} and matches plain SQL over the source ${by} (${groups} groups).`,
+      }
+    : {
+        passed: false,
+        detail: `${measureName} differs from plain SQL over the source ${by} in ${n} of ${groups} groups.`,
+      };
+}

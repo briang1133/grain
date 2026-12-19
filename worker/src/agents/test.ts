@@ -9,12 +9,23 @@
 //
 // A failing test is the agent's finding, not its failure: the run succeeds and its summary leads
 // with what failed. The run fails only when the agent cannot test at all.
-import type { AssetRef, EngineContext } from "@grain/core";
+//
+// Each measure of each metric view in the TRD (M3) is tested in the dev schema too: it must return
+// a value, and match the same expressions in plain SQL over the source, grouped by the layout's
+// compare_by dimensions. A measure's test counts for each requirement the measure lists.
+import type { AssetRef, EngineContext, TestResult } from "@grain/core";
 import { describeCoverage, devSchemaFor, testCoverage } from "@grain/core";
-import { layoutBlocks, parseTrd } from "@grain/core/documents";
+import { layoutBlocks, metricViewBlocks, parseTrd } from "@grain/core/documents";
 import { issueBranch } from "@grain/core/issues";
+import {
+  metricViewPath,
+  metricViewTestStatement,
+  readMetricViewTest,
+  type MetricViewLayout,
+} from "@grain/core/metric-views";
+import { runStatement, warehouseId } from "@grain/engine-lakeflow";
 import { gateApproved, lastPrdSignOff, latestRun, recordTestResults } from "@grain/db";
-import { currentDocument } from "./shared.ts";
+import { currentDocument, sleep } from "./shared.ts";
 import type { AgentCode } from "./types.ts";
 
 export const testAgent: AgentCode = async (ctx) => {
@@ -39,15 +50,19 @@ export const testAgent: AgentCode = async (ctx) => {
   }
 
   const trdDoc = await currentDocument(ctx, "trd");
-  const blocks = layoutBlocks(parseTrd(trdDoc.markdown).trd.changes);
-  if (blocks.length === 0) throw new Error("The approved TRD has no model layouts to test.");
-  const broken = blocks.filter((b) => !b.layout);
+  const changes = parseTrd(trdDoc.markdown).trd.changes;
+  const blocks = layoutBlocks(changes);
+  const viewBlocks = metricViewBlocks(changes);
+  if (blocks.length === 0 && viewBlocks.length === 0)
+    throw new Error("The approved TRD has no model layouts or metric view layouts to test.");
+  const broken = [...blocks, ...viewBlocks].filter((b) => !b.layout);
   if (broken.length > 0) {
     throw new Error(
-      `Model layout ${broken.map((b) => b.index).join(", ")} in the TRD is not valid: ${broken[0]!.problems.join(" ")}`,
+      `A layout in the TRD is not valid (${broken.map((b) => b.index).join(", ")}): ${broken[0]!.problems.join(" ")}`,
     );
   }
   const layouts = blocks.map((b) => b.layout!);
+  const views = viewBlocks.map((b) => b.layout!);
 
   const branch = issue.branch ?? issueBranch(issue.key);
   const paths = {
@@ -72,21 +87,65 @@ export const testAgent: AgentCode = async (ctx) => {
     name: l.name,
     path: `${paths.pipelines}/${l.name}.sql`,
   }));
-  await progress(
-    `Refreshing ${assets.map((a) => a.name).join(", ")} in ${where} from ${branch} before testing`,
-  );
-  const refreshed = await ctx.engine.build(engine, { issueKey: issue.key, ...dev }, assets);
-  const stale = refreshed.filter((r) => !r.ok);
-  if (stale.length > 0) {
-    throw new Error(
-      `Refreshing the models before testing failed, so nothing was tested: ${stale.map((r) => `${r.asset.name}: ${r.detail ?? "no reason given"}`).join(" ")} Build with the agent again.`,
-    );
-  }
-  await progress(
-    `Testing ${assets.map((a) => a.name).join(", ")} in ${where}, from the tests on ${branch}, against requirements ${signOff.requirements.map((r) => r.id).join(", ")}`,
-  );
+  /** One result per measure and requirement; a measure that names none still reports, unmapped. */
+  const testMetricViews = async (list: MetricViewLayout[]): Promise<TestResult[]> => {
+    const warehouse = await warehouseId(workspace, config.analytical.warehouse);
+    const out: TestResult[] = [];
+    for (const view of list) {
+      const asset: AssetRef = {
+        kind: "metric_view",
+        name: view.name,
+        path: metricViewPath(config.paths.metric_views, view.name),
+      };
+      for (const m of view.measures) {
+        let outcome: { passed: boolean; detail: string };
+        try {
+          const res = await runStatement(
+            workspace,
+            sleep,
+            warehouse,
+            dev,
+            metricViewTestStatement(dev, view, m.name),
+            10 * 60_000,
+          );
+          outcome = readMetricViewTest(view, m.name, res.rows[0]);
+        } catch (err) {
+          outcome = {
+            passed: false,
+            detail: `${m.name} could not be tested: ${(err as Error).message.split("\n")[0]}`,
+          };
+        }
+        for (const requirementId of m.requirements.length > 0 ? m.requirements : [""])
+          out.push({ name: `${view.name}.${m.name}`, asset, requirementId, ...outcome });
+      }
+    }
+    return out;
+  };
 
-  const results = await ctx.engine.test(engine, dev, assets);
+  const results: TestResult[] = [];
+  if (assets.length > 0) {
+    await progress(
+      `Refreshing ${assets.map((a) => a.name).join(", ")} in ${where} from ${branch} before testing`,
+    );
+    const refreshed = await ctx.engine.build(engine, { issueKey: issue.key, ...dev }, assets);
+    const stale = refreshed.filter((r) => !r.ok);
+    if (stale.length > 0) {
+      throw new Error(
+        `Refreshing the models before testing failed, so nothing was tested: ${stale.map((r) => `${r.asset.name}: ${r.detail ?? "no reason given"}`).join(" ")} Build with the agent again.`,
+      );
+    }
+    await progress(
+      `Testing ${assets.map((a) => a.name).join(", ")} in ${where}, from the tests on ${branch}, against requirements ${signOff.requirements.map((r) => r.id).join(", ")}`,
+    );
+
+    results.push(...(await ctx.engine.test(engine, dev, assets)));
+  }
+  if (views.length > 0) {
+    await progress(
+      `Testing the measures of ${views.map((v) => v.name).join(", ")} in ${where} against plain SQL over their sources`,
+    );
+    results.push(...(await testMetricViews(views)));
+  }
   const requirementIds = signOff.requirements.map((r) => r.id);
   const coverage = testCoverage(requirementIds, results);
   const summary = describeCoverage(coverage, results, where);

@@ -4,6 +4,8 @@ import { checkLayouts, metricViewBlock, metricViewBlocks } from "../documents/la
 import { emptyTrd } from "../documents/trd.ts";
 import {
   createMetricViewStatement,
+  metricViewTestStatement,
+  readMetricViewTest,
   layoutFromMetricView,
   measuredRequirements,
   metricViewPath,
@@ -198,5 +200,49 @@ describe("creating a metric view", () => {
     expect(() =>
       createMetricViewStatement({ catalog: "w", schema: "s" }, { ...layout, description: "costs $$ money" }),
     ).toThrow("The metric view claims_trend_metrics has $$ in its YAML; remove it from its descriptions.");
+  });
+});
+
+describe("testing a measure", () => {
+  const layout = parseMetricViewLayout(LAYOUT).layout!;
+  const target = { catalog: "workspace", schema: "grain_dev_gr_1" };
+  const first = layout.measures[0]!;
+
+  it("compares the view with the same expressions in plain SQL over the source, by compare_by", () => {
+    const sql = metricViewTestStatement(target, layout, first.name);
+    const view = "`workspace`.`grain_dev_gr_1`.`claims_trend_metrics`";
+    expect(sql).toContain(`(SELECT MEASURE(\`${first.name}\`) FROM ${view}) AS grain_total`);
+    expect(sql).toContain(`FROM ${layout.source} AS source`);
+    expect(sql).toContain(`LEFT JOIN ${layout.joins[0]!.source} AS \`payer\` ON (${layout.joins[0]!.on})`);
+    expect(sql).toContain(`(${first.expr}) AS grain_value`);
+    for (const c of layout.compare_by) expect(sql).toContain(`v.\`${c}\` <=> p.\`${c}\``);
+    expect(sql).toContain("GROUP BY ALL");
+  });
+
+  it("compares totals when there is no compare_by, and only checks a composed measure for a value", () => {
+    const ungrouped = metricViewTestStatement(target, { ...layout, compare_by: [] }, first.name);
+    expect(ungrouped).toContain("FULL OUTER JOIN p ON TRUE");
+    expect(ungrouped).not.toContain("GROUP BY");
+    const composed = {
+      ...layout,
+      measures: [
+        ...layout.measures,
+        { name: "ratio", expr: "MEASURE(a) / MEASURE(b)", description: "R.", requirements: [] },
+      ],
+    };
+    expect(metricViewTestStatement(target, composed, "ratio")).toMatch(/^SELECT \(SELECT MEASURE\(`ratio`\)/);
+    expect(() => metricViewTestStatement(target, layout, "nope")).toThrow(
+      "claims_trend_metrics has no measure nope.",
+    );
+  });
+
+  it("passes a measure that returns a value and matches, and says why one fails", () => {
+    expect(readMetricViewTest(layout, "m", ["10", "4", "0"])).toEqual({
+      passed: true,
+      detail: `m returns 10 and matches plain SQL over the source by ${layout.compare_by.join(", ")} (4 groups).`,
+    });
+    expect(readMetricViewTest(layout, "m", [null, "4", "0"]).passed).toBe(false);
+    expect(readMetricViewTest(layout, "m", ["10", "4", "2"]).detail).toMatch(/in 2 of 4 groups\.$/);
+    expect(readMetricViewTest(layout, "m", ["10", null, null]).passed).toBe(true);
   });
 });
