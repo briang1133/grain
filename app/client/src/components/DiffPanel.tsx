@@ -1,9 +1,11 @@
 // The newest data diff on an issue (issue #31, decision 56): for each changed model, how the issue's
 // version differs from main's, built at the same time. Rows first, then the columns that changed and
-// how their totals moved, then the effect by period. Shown once the data diff agent has run, on the
-// issue page and on Verify.
+// how their totals moved, then the effect by period. For a metric view (M3), the measures comparison
+// takes the place of the rows: each measure's totals, and its value by the TRD's compare_by
+// dimensions, changed groups first. Shown once the data diff agent has run, on the issue page and on
+// Verify.
 import { useEffect, useState } from "react";
-import { api, ApiError, type DiffResultView, type DiffView } from "../api.ts";
+import { api, ApiError, type DiffResultView, type DiffView, type MetricViewDiffView } from "../api.ts";
 
 const MAX_PERIODS = 24;
 const fmt = (v: number | null) =>
@@ -207,6 +209,101 @@ const Cells = ({ base, issue }: { base: number | null; issue: number | null }) =
   </>
 );
 
+/** A measure's value as the warehouse gave it: a number when it is one. */
+const asNumber = (v: string | null) =>
+  v === null || v.trim() === "" || Number.isNaN(Number(v)) ? null : Number(v);
+const shown = (v: string | null) => {
+  const n = asNumber(v);
+  return n === null ? (v ?? "—") : fmt(n);
+};
+const moved = (base: string | null, issue: string | null) => {
+  const a = asNumber(base);
+  const b = asNumber(issue);
+  if (a === null || b === null) return base === issue ? "none" : "—";
+  return change(a, b);
+};
+
+const MEASURE_STATUS: Record<string, string> = {
+  new: "New measure: main's version does not have it.",
+  removed: "Removed: only main's version has it.",
+};
+
+/** One metric view's measures comparison (M3). */
+function MetricViewDiff({ d }: { d: MetricViewDiffView }) {
+  return (
+    <li className="diff-model">
+      <div className="row gate-head">
+        <span className="tag">Metric view</span>
+        <span className="mono">{d.asset.path}</span>
+      </div>
+      <p className={d.status === "failed" ? "error small" : "small"}>{d.summary}</p>
+      {d.measures.map((m) => {
+        const changedRows = m.rows.filter((r) => r.changed);
+        return (
+          <div key={m.measure} className="measure-diff">
+            <h3 className="diff-subhead mono">{m.measure}</h3>
+            {m.status === "compared" ? (
+              <>
+                <div className="diff-tiles">
+                  <Tile label="Main" value={shown(m.baseTotal)} note="over the whole view" />
+                  <Tile label="Issue" value={shown(m.issueTotal)} note="over the whole view" />
+                  <Tile
+                    label="Groups changed"
+                    value={`${fmt(m.changed)} of ${fmt(m.groups)}`}
+                    note={d.compareBy.length > 0 ? `by ${d.compareBy.join(", ")}` : "in total"}
+                    alert={(m.changed ?? 0) > 0}
+                  />
+                </div>
+                {m.rows.length > 0 && (
+                  <details open={changedRows.length > 0}>
+                    <summary className="small">
+                      {changedRows.length > 0
+                        ? `The ${(m.changed ?? 0) > changedRows.length ? "first " : ""}${changedRows.length} changed ${changedRows.length === 1 ? "group" : "groups"}`
+                        : `No group changed; showing ${m.rows.length}`}
+                    </summary>
+                    <div className="table-scroll">
+                      <table className="diff-table">
+                        <thead>
+                          <tr>
+                            {d.compareBy.map((c) => (
+                              <th key={c} className="mono">
+                                {c}
+                              </th>
+                            ))}
+                            <Sub />
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {(changedRows.length > 0 ? changedRows : m.rows).map((r, n) => (
+                            <tr key={n}>
+                              {d.compareBy.map((c) => (
+                                <td key={c} className="mono">
+                                  {r.dims[c] ?? "NULL"}
+                                </td>
+                              ))}
+                              <td>{shown(r.base)}</td>
+                              <td>{shown(r.issue)}</td>
+                              <td>{moved(r.base, r.issue)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </details>
+                )}
+              </>
+            ) : (
+              <p className={m.status === "failed" ? "error small" : "small muted"}>
+                {MEASURE_STATUS[m.status] ?? `Not compared: ${m.detail ?? "no reason given"}`}
+              </p>
+            )}
+          </div>
+        );
+      })}
+    </li>
+  );
+}
+
 /** One data diff run's results. */
 export function DiffResults({ run }: { run: NonNullable<DiffView["run"]> }) {
   return (
@@ -218,12 +315,17 @@ export function DiffResults({ run }: { run: NonNullable<DiffView["run"]> }) {
       </div>
       <p className="muted small">
         <span className="mono">{run.target}</span> compared with main's version built at the same time in{" "}
-        <span className="mono">{run.baseTarget}</span>, {new Date(run.at).toLocaleString()}. Rows are matched
-        by each model's keys.
+        <span className="mono">{run.baseTarget}</span>, {new Date(run.at).toLocaleString()}.
+        {run.results.length > 0 && " Rows are matched by each model's keys."}
+        {(run.measures?.length ?? 0) > 0 &&
+          " Metric view measures are compared by the dimensions the TRD names."}
       </p>
       <ul className="diff-models">
         {run.results.map((d) => (
           <ModelDiff key={d.asset.name} d={d} />
+        ))}
+        {run.measures?.map((d) => (
+          <MetricViewDiff key={d.asset.name} d={d} />
         ))}
       </ul>
     </section>

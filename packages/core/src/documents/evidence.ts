@@ -3,6 +3,7 @@
 // model, so every number in it is one an agent measured. Every test names a requirement, and every
 // signed-off requirement is listed with its tests (M2 criterion 3).
 import type { DiffResult } from "../engine.ts";
+import type { MetricViewDiff } from "../models/metric-view.ts";
 import type { Criterion } from "./trd.ts";
 
 export interface EvidenceTest {
@@ -36,6 +37,8 @@ export interface EvidenceInput {
     baseTarget: string;
     at: string;
     results: (DiffResult & { summary: string })[];
+    /** Metric views (M3), measure by measure. */
+    measures?: (MetricViewDiff & { summary: string })[];
   } | null;
   /** The agent runs this pack is built from: build, tests and data diff. */
   runs: EvidenceRun[];
@@ -156,6 +159,46 @@ function modelDiff(d: DiffResult & { summary: string }): string[] {
   return lines;
 }
 
+/** Changed groups shown for each measure in the pack. */
+const MAX_GROUPS = 20;
+const num = (v: string | null) =>
+  v === null || v.trim() === "" || Number.isNaN(Number(v)) ? null : Number(v);
+const value = (v: string | null) => (num(v) === null ? (v === null ? "—" : cell(v)) : n(num(v)));
+
+function viewDiff(d: MetricViewDiff & { summary: string }): string[] {
+  const lines = [`### Metric view \`${d.asset.name}\``, "", d.summary, ""];
+  const compared = d.measures.filter((m) => m.status === "compared");
+  if (compared.length === 0) return lines;
+  const by = d.compareBy.length > 0 ? d.compareBy.map((c) => `\`${c}\``).join(", ") : "none (totals only)";
+  lines.push(
+    `Grouped by ${by}.`,
+    "",
+    "| Measure | Total on main | Total in the issue | Change | Groups changed |",
+    "|---|---|---|---|---|",
+    ...compared.map(
+      (m) =>
+        `| \`${m.measure}\` | ${value(m.baseTotal)} | ${value(m.issueTotal)} | ${changeOf(num(m.baseTotal), num(m.issueTotal))} | ${n(m.changed)} of ${n(m.groups)} |`,
+    ),
+    "",
+  );
+  for (const m of compared) {
+    const rows = m.rows.filter((r) => r.changed).slice(0, MAX_GROUPS);
+    if (rows.length === 0 || d.compareBy.length === 0) continue;
+    lines.push(
+      `**\`${m.measure}\` by ${by}**${(m.changed ?? 0) > rows.length ? ` (the first ${rows.length} of ${n(m.changed)} groups that changed)` : ""}:`,
+      "",
+      `| ${d.compareBy.map((c) => `\`${c}\``).join(" | ")} | On main | In the issue | Change |`,
+      `|${d.compareBy.map(() => "---|").join("")}---|---|---|`,
+      ...rows.map(
+        (r) =>
+          `| ${d.compareBy.map((c) => cell(r.dims[c] ?? "NULL")).join(" | ")} | ${value(r.base)} | ${value(r.issue)} | ${changeOf(num(r.base), num(r.issue))} |`,
+      ),
+      "",
+    );
+  }
+  return lines;
+}
+
 /** The evidence pack as Markdown. */
 export function renderEvidence(input: EvidenceInput): string {
   const { issue } = input;
@@ -170,7 +213,7 @@ export function renderEvidence(input: EvidenceInput): string {
     "",
     `- **Tests:** ${passed} of ${input.tests.results.length} passed; ${covered.length} of ${input.requirements.length} signed-off requirements have at least one test.`,
     input.diff
-      ? `- **Data diff:** ${input.diff.results.map((d) => d.summary).join(" ")}`
+      ? `- **Data diff:** ${[...input.diff.results, ...(input.diff.measures ?? [])].map((d) => d.summary).join(" ")}`
       : "- **Data diff:** not run.",
     `- **Requirements:** ${input.requirements.map((r) => r.id).join(", ")}, as signed off by ${input.signedOff.by} on ${day(input.signedOff.at)}.`,
     "",
@@ -181,9 +224,10 @@ export function renderEvidence(input: EvidenceInput): string {
   ];
   if (input.diff) {
     lines.push(
-      `\`${input.diff.target}\` compared with main's version built at the same time in \`${input.diff.baseTarget}\` (${day(input.diff.at)}), matching rows by each model's keys.`,
+      `\`${input.diff.target}\` compared with main's version built at the same time in \`${input.diff.baseTarget}\` (${day(input.diff.at)})${input.diff.results.length > 0 ? ", matching rows by each model's keys" : ""}${input.diff.measures?.length ? `${input.diff.results.length > 0 ? ", and" : ","} comparing each metric view measure by the dimensions the TRD names` : ""}.`,
       "",
       ...input.diff.results.flatMap(modelDiff),
+      ...(input.diff.measures ?? []).flatMap(viewDiff),
     );
   } else {
     lines.push("Not run.", "");

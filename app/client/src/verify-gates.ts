@@ -26,25 +26,44 @@ function testsGate(tests: TestsView): Omit<VerifyGate, "n" | "name"> {
 function diffGate(diff: DiffView): Omit<VerifyGate, "n" | "name"> {
   if (!diff.run) return { state: "not_run", detail: "The data diff agent has not run yet." };
   const results = diff.run.results;
-  const broken = results.filter((r) => r.status === "failed" || r.status === "duplicate_keys");
+  const views = diff.run.measures ?? [];
+  const broken = [
+    ...results.filter((r) => r.status === "failed" || r.status === "duplicate_keys"),
+    ...views.filter((v) => v.status === "failed" || v.measures.some((m) => m.status === "failed")),
+  ];
   if (broken.length) {
     return { state: "failed", detail: broken.map((r) => r.summary).join(" ") };
   }
   const changed = results.filter(
     (r) => r.status === "compared" && (r.added > 0 || r.removed > 0 || r.changed > 0),
   );
-  if (changed.length) {
-    return {
-      state: "review",
-      detail: `${plural(changed.length, "existing model")} change${changed.length === 1 ? "s" : ""}: check the numbers below.`,
-    };
+  // A metric view changes when a measure's value moves in any group, or a measure comes or goes.
+  const changedViews = views.filter(
+    (v) =>
+      v.status === "compared" &&
+      v.measures.some((m) => m.status !== "compared" || (m.changed ?? 0) > 0 || m.baseTotal !== m.issueTotal),
+  );
+  if (changed.length || changedViews.length) {
+    const what = [
+      ...(changed.length ? [plural(changed.length, "existing model")] : []),
+      ...(changedViews.length ? [plural(changedViews.length, "existing metric view")] : []),
+    ].join(" and ");
+    const one = changed.length + changedViews.length === 1;
+    return { state: "review", detail: `${what} change${one ? "s" : ""}: check the numbers below.` };
   }
   const added = results.filter((r) => r.status === "new").length;
+  const addedViews = views.filter((v) => v.status === "new").length;
+  const news = [
+    ...(added ? [plural(added, "new model")] : []),
+    ...(addedViews ? [plural(addedViews, "new metric view")] : []),
+  ].join(" and ");
   return {
     state: "passed",
-    detail: added
-      ? `${plural(added, "new model")}; no existing model changes.`
-      : "No rows or values change in existing models.",
+    detail: news
+      ? `${news}; ${views.length ? "nothing existing changes" : "no existing model changes"}.`
+      : views.length && !results.length
+        ? "No measure changes in existing metric views."
+        : "No rows or values change in existing models.",
   };
 }
 

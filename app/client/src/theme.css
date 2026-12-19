@@ -1229,6 +1229,16 @@ ul.plain li {
   font-size: 13px;
 }
 
+/* A metric view's measures comparison (M3): dimension values read left to right, values right. */
+.measure-diff {
+  margin-top: 8px;
+}
+
+.measure-diff .diff-table td.mono,
+.measure-diff .diff-table th.mono {
+  text-align: left;
+}
+
 .evidence-panel {
   margin-bottom: 16px;
 }

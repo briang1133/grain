@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import type { DiffResultView, DiffView, EvidenceView, FindingView, StandardsView, TestsView } from "./api.ts";
+import type {
+  DiffResultView,
+  DiffView,
+  EvidenceView,
+  FindingView,
+  MetricViewDiffView,
+  StandardsView,
+  TestsView,
+} from "./api.ts";
 import { verifyGates } from "./verify-gates.ts";
 
 const noTests: TestsView = { run: null, coverage: null };
@@ -35,6 +43,26 @@ const standards = (...findings: FindingView[]): StandardsView => ({
   blocked: null,
   fixBlocked: null,
   run: { agentRunId: 3, gate: "standards", at: "2026-12-18T10:00:00Z", findings },
+});
+
+/** A metric view comparison (M3) with one measure. */
+const metricView = (over: Partial<MetricViewDiffView> = {}, changed = 0): MetricViewDiffView => ({
+  asset: { kind: "metric_view", name: "v", path: "metric_views/v.yml" },
+  status: "compared",
+  compareBy: ["claim_month"],
+  measures: [
+    {
+      measure: "paid",
+      status: "compared",
+      groups: 3,
+      changed,
+      baseTotal: "1",
+      issueTotal: "1",
+      rows: [],
+    },
+  ],
+  summary: "v: summary.",
+  ...over,
 });
 
 describe("verifyGates", () => {
@@ -95,5 +123,41 @@ describe("verifyGates", () => {
       detail: expect.stringContaining("0 fixed, 1 skipped"),
     });
     expect(gates[3]).toMatchObject({ state: "passed", detail: "Pull request #7 is open with the evidence." });
+  });
+
+  it("reads metric view measures in the data diff gate (M3)", () => {
+    const gate = (v: MetricViewDiffView) =>
+      verifyGates({
+        tests: noTests,
+        diff: {
+          blocked: null,
+          run: {
+            agentRunId: 2,
+            baseTarget: "b",
+            target: "t",
+            at: "2026-12-18T10:00:00Z",
+            results: [],
+            measures: [v],
+          },
+        },
+        standards: noStandards,
+        evidence: noEvidence,
+      })[1]!;
+    expect(gate(metricView())).toMatchObject({
+      state: "passed",
+      detail: "No measure changes in existing metric views.",
+    });
+    expect(gate(metricView({}, 2))).toMatchObject({
+      state: "review",
+      detail: "1 existing metric view changes: check the numbers below.",
+    });
+    expect(gate(metricView({ status: "new", measures: [] }))).toMatchObject({
+      state: "passed",
+      detail: "1 new metric view; nothing existing changes.",
+    });
+    expect(gate(metricView({ status: "failed", summary: "v could not be compared: x" }))).toMatchObject({
+      state: "failed",
+      detail: "v could not be compared: x",
+    });
   });
 });
