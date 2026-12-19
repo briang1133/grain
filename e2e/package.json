@@ -19,7 +19,8 @@
     "guardrails": "tsx src/guardrails.ts",
     "standards": "tsx src/standards.ts",
     "fix": "tsx src/fix.ts",
-    "m3": "tsx src/m3.ts"
+    "m3": "tsx src/m3.ts",
+    "m4-spike": "tsx src/m4-spike.ts"
   },
   "devDependencies": {
     "playwright": "1.63.0",
