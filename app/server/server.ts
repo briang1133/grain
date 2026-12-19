@@ -19,6 +19,7 @@ import { ensureAgentJob, readRunnerSettings, reconcileRuns, workspaceApi } from 
 import { registerAgentRoutes, startCleanup, startFollowUp, type RunnerState } from "./agents-api.ts";
 import { registerCatalogRoutes } from "./catalog-api.ts";
 import { registerSqlRoutes } from "./sql-api.ts";
+import { readStarterFiles, registerSetupRoutes } from "./setup-api.ts";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
@@ -259,6 +260,27 @@ createApp({
           );
           return { columns, rows };
         },
+      });
+
+      // First-run setup (decision 67): the starter .grain/ folder, staged next to the server, or the
+      // repo's example when running from a checkout.
+      const starterDir = [
+        process.env.GRAIN_STARTER_DIR,
+        "starter",
+        "examples/analytics-repo",
+        "../examples/analytics-repo",
+      ]
+        .filter((d): d is string => Boolean(d))
+        .map((d) => path.resolve(d))
+        .find((d) => existsSync(path.join(d, ".grain")));
+      registerSetupRoutes(app, {
+        db,
+        databaseReady: () => database.state === "ready",
+        config: readConfig,
+        specRepo: () => specRepo,
+        pullRequests: () => pullRequests,
+        starterFiles: () => (starterDir ? readStarterFiles(starterDir) : []),
+        knownEngines: engines.ids(),
       });
 
       app.get("/api/config", (_req, res, next) => {

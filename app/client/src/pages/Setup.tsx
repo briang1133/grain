@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, type ConfigStatus, type Hello, type Me } from "../api.ts";
+import StarterForm from "../components/StarterForm.tsx";
 
 type Row = { label: string; ok: boolean; detail: string };
 
@@ -83,6 +84,7 @@ export default function Setup() {
         </ul>
         {hello && <p className="muted mono">Commit {hello.commit.slice(0, 12)}</p>}
       </div>
+      {config?.state === "not_found" && <StarterForm repo={config.repo} />}
     </main>
   );
 }

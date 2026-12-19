@@ -46,6 +46,10 @@ cpSync(path.join(appDir, "client/dist"), path.join(outDir, "client/dist"), { rec
 // The worker bundle carries its own dependencies; run.py is the job's entry point.
 cpSync(path.join(root, "worker/dist/worker.js"), path.join(outDir, "worker/worker.js"));
 cpSync(path.join(root, "worker/run.py"), path.join(outDir, "worker/run.py"));
+// The starter .grain/ folder the Setup page proposes to an analytics repo that has none (decision 67).
+cpSync(path.join(root, "examples/analytics-repo/.grain"), path.join(outDir, "starter/.grain"), {
+  recursive: true,
+});
 
 // Deploy-time settings copied into the app's environment when set. None of them is secret:
 // the GitHub App's private key reaches the app from the secret scope, never through here.

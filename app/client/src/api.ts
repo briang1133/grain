@@ -413,6 +413,12 @@ export const api = {
     getJson<{ runner: AgentRunner; runs: AgentRun[] }>(`/api/issues/${encodeURIComponent(key)}/agents`),
   startAgent: (key: string, agent: string) =>
     send<AgentRun>("POST", `/api/issues/${encodeURIComponent(key)}/agents/${agent}/runs`),
+  proposeStarter: (answers: Record<string, string>) =>
+    send<{ pullRequest: { number: number; url: string }; files: number }>(
+      "POST",
+      "/api/setup/starter",
+      answers,
+    ),
   catalog: () => getJson<Catalog>("/api/catalog"),
   sql: (key: string, target: "dev" | "prod", statement: string) =>
     send<SqlResult>("POST", `/api/issues/${encodeURIComponent(key)}/sql`, { target, statement }),
