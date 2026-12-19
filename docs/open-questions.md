@@ -5,7 +5,7 @@ Add to this file whenever something cannot be settled from the docs or the code.
 | # | Question | Why it matters | How to answer |
 |---|---|---|---|
 | 7 | Does Unity Catalog lineage reach dashboards and metric views reliably enough to score risk? | Risk tiers depend on downstream counts | Check during M5; fall back to parsing the repo |
-| 8 | Do metric views support lineage and the comparisons Verify needs? Docs have listed limits that changed over time. | Affects M3 | Check current docs at the start of M3 |
+| 8 | Do metric views appear in Unity Catalog lineage, and how do unqualified table names in a metric view's YAML resolve? The current docs (read 2026-12-19, `docs/findings/m3-metric-view-docs.md`) cover the comparisons Verify needs but state neither | Lineage feeds M5's risk score; name resolution decides whether a metric view YAML can be built in a dev schema without rewriting it | Create a metric view in a dev schema on the workspace: check its Lineage tab, and try one with an unqualified source |
 | 9 | How does someone preview a dev dashboard inside Grain: embed, or link out to the workspace? | Affects M4 | Check current embedding options at the start of M4 |
 | 10 | What licence should the repo carry if it is opened to other teams? | Affects who can adopt it | Owner decision |
 | 11 | How are sign-offs from people outside the data team captured (for example Finance approving a PRD)? | Requester and decision-maker views are out of the MVP | Later release; for now the engineer records the sign-off |
