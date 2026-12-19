@@ -424,3 +424,34 @@ export function describeMetricViewDiff(d: MetricViewDiff): string {
   ];
   return `${d.asset.name}: ${parts.join("; ")}.`;
 }
+
+const asMeasureNumber = (v: string | null) =>
+  v === null || v.trim() === "" || Number.isNaN(Number(v)) ? null : Number(v);
+const fourFigures = (x: number) =>
+  Math.abs(x) >= 1000 || Number.isInteger(x)
+    ? x.toLocaleString("en-US", { maximumFractionDigits: 2 })
+    : Number(x.toPrecision(4)).toLocaleString("en-US", { maximumFractionDigits: 20 });
+
+/**
+ * A measure's value for people: whole numbers and large ones as usual, anything else to four
+ * significant figures, so a rate that moves in its third decimal still shows the move.
+ */
+export function formatMeasure(v: string | null): string {
+  const x = asMeasureNumber(v);
+  return x === null ? (v ?? "—") : fourFigures(x);
+}
+
+/** How a measure moved from main to the issue: "none", or the signed difference. */
+export function measureChange(base: string | null, issue: string | null): string {
+  const a = asMeasureNumber(base);
+  const b = asMeasureNumber(issue);
+  if (a === null || b === null) return base === issue ? "none" : "changed";
+  const d = b - a;
+  // Two sums of the same doubles can differ in their last bits; that is not a change.
+  if (Math.abs(d) <= 1e-9 * Math.max(Math.abs(a), Math.abs(b), 1)) return "none";
+  return `${d > 0 ? "+" : "−"}${fourFigures(Math.abs(d))}`;
+}
+
+/** A dimension value for people: a timestamp at midnight UTC, as DATE_TRUNC gives, is shown as its date. */
+export const formatDimension = (v: string | null) =>
+  v === null ? "NULL" : /^\d{4}-\d{2}-\d{2}T00:00:00(?:\.0+)?Z$/.test(v) ? v.slice(0, 10) : v;

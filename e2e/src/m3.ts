@@ -29,7 +29,13 @@ import {
   parseTrd,
   type Trd,
 } from "@grain/core/documents";
-import { layoutFromMetricView, metricViewYaml, type MetricViewLayout } from "@grain/core/metric-views";
+import {
+  formatDimension,
+  formatMeasure,
+  layoutFromMetricView,
+  metricViewYaml,
+  type MetricViewLayout,
+} from "@grain/core/metric-views";
 import { chromium, type Page } from "playwright";
 import { parse } from "yaml";
 import { readEnv } from "./env.ts";
@@ -193,7 +199,8 @@ async function repoConfig(gh: Gh, repo: string) {
   };
 }
 
-const same = (a: string, b: string) => a.replace(/\s+/g, " ").trim() === b.replace(/\s+/g, " ").trim();
+/** The same SQL, ignoring layout: models rewrite `IN ('a', 'b')` as `IN ('a','b')`, which changes nothing. */
+const same = (a: string, b: string) => a.replace(/\s+/g, "") === b.replace(/\s+/g, "");
 
 /** Measures whose expression differs between two versions of a view, and those only one has. */
 function changedMeasures(main: MetricViewLayout, issue: MetricViewLayout): Set<string> {
@@ -390,15 +397,19 @@ async function toPullRequest(page: Page, pageErrors: string[]) {
   await page.goto(url(`/issues/${key}/verify`));
   const panel = page.locator(".diff-panel");
   await panel.waitFor({ timeout: 30_000 });
-  const first = moved[0]!;
+  const first = moved.find((m) => m.rows.some((r) => r.changed)) ?? moved[0]!;
   const section = page.locator(".measure-diff", { has: page.locator(`h3:text-is("${first.measure}")`) });
-  const row = first.rows.find((r) => r.changed)!;
+  const row = first.rows.find((r) => r.changed);
   const headers = await section.locator("table.diff-table thead th").allInnerTexts();
   const cells = await section.locator("table.diff-table tbody tr").first().locator("td").allInnerTexts();
   record(
     "Verify shows the changed measure's values by dimension (criterion 2)",
-    v.compareBy.every((c) => headers.includes(c)) &&
-      v.compareBy.every((c, n) => cells[n] === (row.dims[c] ?? "NULL")),
+    Boolean(row) &&
+      v.compareBy.every((c) => headers.includes(c)) &&
+      v.compareBy.every((c, n) => cells[n] === formatDimension(row!.dims[c] ?? null)) &&
+      cells[v.compareBy.length] === formatMeasure(row!.base) &&
+      cells[v.compareBy.length + 1] === formatMeasure(row!.issue) &&
+      cells[v.compareBy.length + 2] !== "none",
     `${first.measure} by ${headers.slice(0, v.compareBy.length).join(", ")}: ${cells.join(" | ")}`,
   );
   await page.screenshot({ path: join(out, "verify.png"), fullPage: true });
@@ -441,14 +452,18 @@ async function toPullRequest(page: Page, pageErrors: string[]) {
     missing.length === 0,
     missing.length ? `missing ${missing.join(", ")}; has ${files.join(", ")}` : files.join(", "),
   );
-  const commits = await gh<{ commit: { author: { name: string } } }[]>(
-    `/repos/${repo}/commits?sha=${encodeURIComponent(branch)}&path=${encodeURIComponent(path)}&since=${encodeURIComponent(new Date(Date.now() - 24 * 3600_000).toISOString())}`,
-  );
+  // Only the branch's own commits: the history it shares with main has other authors.
+  const touched = async (ref: string) =>
+    gh<{ sha: string; commit: { author: { name: string } } }[]>(
+      `/repos/${repo}/commits?sha=${encodeURIComponent(ref)}&path=${encodeURIComponent(path)}&per_page=100`,
+    );
+  const onMain = new Set((await touched("main")).map((c) => c.sha));
+  const commits = (await touched(branch)).filter((c) => !onMain.has(c.sha));
   const authors = [...new Set(commits.map((c) => c.commit.author.name))];
   record(
     "No manual code: the metric view YAML is the build agent's",
     authors.length === 1 && authors[0] === "Grain build agent",
-    `${path} committed by ${authors.join(", ") || "nobody in the last day"}`,
+    `${path} committed on ${branch} by ${authors.join(", ") || "nobody"}`,
   );
   const md = await fileAt(gh, repo, `specs/${key}/evidence.md`, branch);
   writeFileSync(join(out, "evidence.md"), md);

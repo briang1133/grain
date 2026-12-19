@@ -4,6 +4,7 @@
 // takes the place of the rows: each measure's totals, and its value by the TRD's compare_by
 // dimensions, changed groups first. Shown once the data diff agent has run, on the issue page and on
 // Verify.
+import { formatDimension, formatMeasure, measureChange } from "@grain/core/metric-views";
 import { useEffect, useState } from "react";
 import { api, ApiError, type DiffResultView, type DiffView, type MetricViewDiffView } from "../api.ts";
 
@@ -209,20 +210,6 @@ const Cells = ({ base, issue }: { base: number | null; issue: number | null }) =
   </>
 );
 
-/** A measure's value as the warehouse gave it: a number when it is one. */
-const asNumber = (v: string | null) =>
-  v === null || v.trim() === "" || Number.isNaN(Number(v)) ? null : Number(v);
-const shown = (v: string | null) => {
-  const n = asNumber(v);
-  return n === null ? (v ?? "—") : fmt(n);
-};
-const moved = (base: string | null, issue: string | null) => {
-  const a = asNumber(base);
-  const b = asNumber(issue);
-  if (a === null || b === null) return base === issue ? "none" : "—";
-  return change(a, b);
-};
-
 const MEASURE_STATUS: Record<string, string> = {
   new: "New measure: main's version does not have it.",
   removed: "Removed: only main's version has it.",
@@ -245,8 +232,8 @@ function MetricViewDiff({ d }: { d: MetricViewDiffView }) {
             {m.status === "compared" ? (
               <>
                 <div className="diff-tiles">
-                  <Tile label="Main" value={shown(m.baseTotal)} note="over the whole view" />
-                  <Tile label="Issue" value={shown(m.issueTotal)} note="over the whole view" />
+                  <Tile label="Main" value={formatMeasure(m.baseTotal)} note="over the whole view" />
+                  <Tile label="Issue" value={formatMeasure(m.issueTotal)} note="over the whole view" />
                   <Tile
                     label="Groups changed"
                     value={`${fmt(m.changed)} of ${fmt(m.groups)}`}
@@ -278,12 +265,12 @@ function MetricViewDiff({ d }: { d: MetricViewDiffView }) {
                             <tr key={n}>
                               {d.compareBy.map((c) => (
                                 <td key={c} className="mono">
-                                  {r.dims[c] ?? "NULL"}
+                                  {formatDimension(r.dims[c] ?? null)}
                                 </td>
                               ))}
-                              <td>{shown(r.base)}</td>
-                              <td>{shown(r.issue)}</td>
-                              <td>{moved(r.base, r.issue)}</td>
+                              <td>{formatMeasure(r.base)}</td>
+                              <td>{formatMeasure(r.issue)}</td>
+                              <td>{measureChange(r.base, r.issue)}</td>
                             </tr>
                           ))}
                         </tbody>

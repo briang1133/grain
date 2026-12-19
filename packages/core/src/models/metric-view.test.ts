@@ -16,6 +16,9 @@ import {
   metricViewYaml,
   parseMetricViewLayout,
   type MetricViewLayoutInput,
+  formatDimension,
+  formatMeasure,
+  measureChange,
 } from "./metric-view.ts";
 
 const LAYOUT: MetricViewLayoutInput = {
@@ -340,5 +343,36 @@ describe("comparing a measure with main's version", () => {
     expect(describeMetricViewDiff({ ...d, status: "new", measures: [] })).toBe(
       "v is new: main has no such metric view.",
     );
+  });
+});
+
+describe("measure values for people", () => {
+  it("shows a small rate to four significant figures, so a move in its third decimal shows", () => {
+    expect(formatMeasure("0.06280193236714976")).toBe("0.0628");
+    expect(formatMeasure("0.0625")).toBe("0.0625");
+    expect(measureChange("0.06280193236714976", "0.0625")).toBe("−0.0003019");
+  });
+
+  it("keeps whole and large numbers as they read, and calls equal values no change", () => {
+    expect(formatMeasure("85827")).toBe("85,827");
+    expect(formatMeasure("3.891735976999945E7")).toBe("38,917,359.77");
+    expect(formatMeasure("25.95911606189007")).toBe("25.96");
+    expect(measureChange("208", "208")).toBe("none");
+    expect(measureChange("2.653251113000021E7", "2.6532511130000208E7")).toBe("none");
+    expect(measureChange("100", "112.5")).toBe("+12.5");
+  });
+
+  it("passes text through and marks a changed one, and shows nulls", () => {
+    expect(formatMeasure(null)).toBe("—");
+    expect(formatMeasure("n/a")).toBe("n/a");
+    expect(measureChange("a", "b")).toBe("changed");
+    expect(measureChange(null, null)).toBe("none");
+  });
+
+  it("shows a month as its date, and leaves other dimension values alone", () => {
+    expect(formatDimension("2023-11-01T00:00:00.000Z")).toBe("2023-11-01");
+    expect(formatDimension("2023-11-01T10:30:00.000Z")).toBe("2023-11-01T10:30:00.000Z");
+    expect(formatDimension("Aetna Dental")).toBe("Aetna Dental");
+    expect(formatDimension(null)).toBe("NULL");
   });
 });
