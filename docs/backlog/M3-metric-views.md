@@ -8,7 +8,7 @@ Before starting: read the current metric view documentation and note any limits 
 
 - [ ] In the reference analytics repo, move the `claims_trend_metrics` definition out of the Python job into a YAML file the job reads, through a pull request there. Use it as the first existing metric view Grain modifies.
 
-- [ ] Metric view layout in the TRD: source, joins, dimensions, measures (name, expression, description, requirement IDs), filters. Editable as a form and as YAML.
+- [ ] Metric view layout in the TRD: source, joins, dimensions, measures (name, expression, description, requirement IDs), filters. Editable as a form and as YAML. Part 1 (decision 71): the layout, its TRD block, Databricks' YAML both ways, and requirement coverage. Part 2: the form on the TRD screen.
 - [ ] Design agent support: propose a metric view layout from PRD metric definitions.
 - [ ] Build: create or replace the metric view in the per-issue dev schema from the YAML.
 - [ ] Test: each measure returns a value; measures agree with a plain SQL calculation over the source for a sample of dimension values.
