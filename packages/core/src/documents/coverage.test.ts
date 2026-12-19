@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { parseMetricViewLayout } from "../models/metric-view.ts";
 import { changedRequirements, coverage } from "./coverage.ts";
+import { metricViewBlock } from "./layouts.ts";
 import { emptyTrd, type Trd } from "./trd.ts";
 
 const reqs = [
@@ -63,5 +65,33 @@ describe("requirement coverage", () => {
   it("names requirements that were changed, added or removed", () => {
     const after = [{ ...reqs[0]!, text: "changed" }, reqs[1]!, { id: "R4", text: "new", acceptance: "a" }];
     expect(changedRequirements(reqs, after).toSorted()).toEqual(["R1", "R3", "R4"]);
+  });
+
+  it("counts a metric view measure's requirements as coverage, without any [R] tag", () => {
+    const view = parseMetricViewLayout({
+      name: "claims_trend_metrics",
+      description: "Claims trend metrics.",
+      source: "workspace.dental_claims.fact_claim",
+      dimensions: [{ name: "payer_name", expr: "source.payer_name" }],
+      measures: [
+        { name: "denial_rate", expr: "AVG(1)", description: "Denials.", requirements: ["R1"] },
+        { name: "claim_count", expr: "COUNT(1)", description: "Claims.", requirements: ["R2"] },
+      ],
+    }).layout!;
+    const untagged: Trd = {
+      ...emptyTrd(),
+      criteria: reqs,
+      summary: "Change the denial rate (R1); keep the rest (R2).",
+      changes: `### Metric view \`claims_trend_metrics\`\n\n${metricViewBlock(view)}`,
+    };
+    const result = coverage(reqs, untagged, null);
+    expect(result.map((r) => [r.id, r.state])).toEqual([
+      ["R1", "covered"],
+      ["R2", "covered"],
+      ["R3", "open"],
+    ]);
+    expect(result[0]!.locations).toEqual([
+      { section: "changes", heading: "Proposed changes", text: "claims_trend_metrics: measure denial_rate" },
+    ]);
   });
 });
