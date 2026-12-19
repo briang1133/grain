@@ -2,7 +2,7 @@
 
 Goal: issues of kind "metric view" use the same flow as models. A metric view is one YAML file in `metric_views/`, registered in Unity Catalog.
 
-Before starting: read the current metric view documentation and note any limits that affect this milestone in `docs/open-questions.md` (item 8).
+Before starting: read the current metric view documentation and note any limits that affect this milestone in `docs/open-questions.md` (item 8). Done 2026-12-19: `docs/findings/m3-metric-view-docs.md`.
 
 ## Tasks
 
