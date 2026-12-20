@@ -8,7 +8,8 @@ Before starting: read the current dashboard and bundle documentation, and settle
 
 ## Tasks
 
-- [ ] Use the two existing dashboards in the reference analytics repo as the first dashboards Grain modifies.
+- [x] Use the two existing dashboards in the reference analytics repo as the first dashboards Grain modifies.
+  - Done: GR-26 added a Payer filter to the Payer Performance page of `claim_rejection_performance` (synthetic-claims-analytics#17, merged and deployed to prod).
 
 - [x] Dashboard spec in the TRD: pages, each widget with its dataset, measure or query, and the requirement IDs it serves.
   - Done: the spec (a `yaml grain-dashboard` block, `packages/core/src/models/dashboard-spec.ts`), drafted by the design agent from the repo's dashboard files. It lists only the datasets and widgets to add, change or remove, so a change to a large dashboard stays short. Its widgets' requirements count towards coverage, and `unmetSpec` checks the built file's change list against it.
@@ -29,6 +30,8 @@ Before starting: read the current dashboard and bundle documentation, and settle
 
 ## Acceptance criteria
 
-1. From a signed-off PRD asking for a dashboard over an existing metric view, Grain produces a pull request with the dashboard file, its bundle resource and an evidence pack.
-2. The same file deploys to dev and prod with no edits.
-3. A change request such as "add a filter by payer" results in a reviewed pull request, and the change list in Verify names the new filter.
+1. From a signed-off PRD asking for a dashboard over an existing metric view, Grain produces a pull request with the dashboard file, its bundle resource and an evidence pack. Met: GR-27, synthetic-claims-analytics#18 (`docs/findings/m4-dashboard-docs.md`).
+2. The same file deploys to dev and prod with no edits. Met: GR-26 after the merge of synthetic-claims-analytics#17; the published prod dashboard matches the file on main (`docs/findings/m4-dashboard-docs.md`).
+3. A change request such as "add a filter by payer" results in a reviewed pull request, and the change list in Verify names the new filter. Met: GR-26, synthetic-claims-analytics#17 (`docs/findings/m4-dashboard-docs.md`).
+
+End-to-end check: `npm run e2e:m4 -- --own-trd` proves criterion 3 on an existing dashboard, and `npm run e2e:m4 -- --new --own-trd` proves criterion 1. After a person merges the pull request and the deploy workflow has run, `npm run e2e:m4 -- --after-merge GR-<n>` proves criterion 2 (`e2e/README.md`). All three passed on the dev workspace on 20 December 2026.

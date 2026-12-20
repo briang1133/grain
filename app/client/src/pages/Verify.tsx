@@ -48,7 +48,13 @@ export default function Verify() {
       api.evidence(key),
     ]);
     setGates(verifyGates({ tests, diff, standards, evidence }));
-    setFirstModel(diff.run?.results[0]?.asset.name ?? tests.run?.results[0]?.assetName ?? null);
+    // A table to query: a model or metric view, never a dashboard, which has no table of its own.
+    setFirstModel(
+      diff.run?.results[0]?.asset.name ??
+        diff.run?.measures?.[0]?.asset.name ??
+        tests.run?.results.find((r) => r.assetKind !== "dashboard")?.assetName ??
+        null,
+    );
   }, [key]);
 
   useEffect(() => {

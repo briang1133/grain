@@ -67,3 +67,9 @@ From the bundle resources reference (last updated 2026-12-16) and the bundle com
 | A dashboard edited in the workspace since the last deploy | Deploy errors "so that the remote changes aren't lost"; `--force` overwrites them | The workflow never passes `--force`; the edit is brought into the file on a branch |
 | Pulling an edit back into the file | `bundle generate dashboard --resource <key>` rewrites the file for an existing dashboard resource; `--watch --force` keeps polling | M4 task 9 (pull-back) builds on this |
 
+## End-to-end result (2026-12-20, run by the owner on the dev workspace)
+
+- **Existing dashboard (GR-26).** A change request to add a payer filter to `claim_rejection_performance` produced a multi-select filter "Payer" on the Payer Performance page. Verify named it in the change list and linked the dev dashboard. The owner merged synthetic-claims-analytics#17.
+- **After merge (GR-26).** The deploy workflow succeeded and published the prod dashboard (`embed_credentials` false). With Grain's cleaning applied, the prod dashboard matched `databricks/claim_rejection_performance.lvdash.json` on main exactly. The deploy only adds `dataset_catalog` and `dataset_schema`.
+- **New dashboard (GR-27).** A signed-off PRD for a dashboard over `claims_trend_metrics` produced `payer_rejection_overview`: a counter, a line chart and a payer filter. All 4 tests passed in `workspace.grain_dev_gr_27`. The data diff reported the new dashboard. The pull request (synthetic-claims-analytics#18) holds the dashboard file, its bundle resource and the evidence pack.
+- **Fixed after the run.** The Verify query box offered `SELECT * FROM <dashboard name>`, which is not a table; it now picks a model or metric view. The data diff header for a dashboard-only issue named a baseline schema that is never built.
