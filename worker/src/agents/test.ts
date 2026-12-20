@@ -13,9 +13,11 @@
 // Each measure of each metric view in the TRD (M3) is tested in the dev schema too: it must return
 // a value, and match the same expressions in plain SQL over the source, grouped by the layout's
 // compare_by dimensions. A measure's test counts for each requirement the measure lists.
+//
+// Each dashboard in the TRD (M4) is tested in the dev schema as well: see dashboard-tests.ts.
 import type { AssetRef, EngineContext, TestResult } from "@grain/core";
 import { describeCoverage, devSchemaFor, testCoverage } from "@grain/core";
-import { layoutBlocks, metricViewBlocks, parseTrd } from "@grain/core/documents";
+import { dashboardBlocks, layoutBlocks, metricViewBlocks, parseTrd } from "@grain/core/documents";
 import { issueBranch } from "@grain/core/issues";
 import {
   metricViewPath,
@@ -25,6 +27,7 @@ import {
 } from "@grain/core/metric-views";
 import { runStatement, warehouseId } from "@grain/engine-lakeflow";
 import { gateApproved, lastPrdSignOff, latestRun, recordTestResults } from "@grain/db";
+import { testDashboards } from "./dashboard-tests.ts";
 import { currentDocument, sleep } from "./shared.ts";
 import type { AgentCode } from "./types.ts";
 
@@ -53,14 +56,19 @@ export const testAgent: AgentCode = async (ctx) => {
   const changes = parseTrd(trdDoc.markdown).trd.changes;
   const blocks = layoutBlocks(changes);
   const viewBlocks = metricViewBlocks(changes);
-  if (blocks.length === 0 && viewBlocks.length === 0)
-    throw new Error("The approved TRD has no model layouts or metric view layouts to test.");
-  const broken = [...blocks, ...viewBlocks].filter((b) => !b.layout);
+  const dashBlocks = dashboardBlocks(changes);
+  if (blocks.length === 0 && viewBlocks.length === 0 && dashBlocks.length === 0)
+    throw new Error("The approved TRD has no model layouts, metric view layouts or dashboard specs to test.");
+  const broken = [
+    ...[...blocks, ...viewBlocks].map((b) => ({ ok: !!b.layout, index: b.index, problems: b.problems })),
+    ...dashBlocks.map((b) => ({ ok: !!b.spec, index: b.index, problems: b.problems })),
+  ].filter((b) => !b.ok);
   if (broken.length > 0) {
     throw new Error(
       `A layout in the TRD is not valid (${broken.map((b) => b.index).join(", ")}): ${broken[0]!.problems.join(" ")}`,
     );
   }
+  const specs = dashBlocks.map((b) => b.spec!);
   const layouts = blocks.map((b) => b.layout!);
   const views = viewBlocks.map((b) => b.layout!);
 
@@ -145,6 +153,13 @@ export const testAgent: AgentCode = async (ctx) => {
       `Testing the measures of ${views.map((v) => v.name).join(", ")} in ${where} against plain SQL over their sources`,
     );
     results.push(...(await testMetricViews(views)));
+  }
+  if (specs.length > 0) {
+    await progress(
+      `Testing the dashboards ${specs.map((s) => s.name).join(", ")} from ${branch}: every dataset and widget query in ${where}`,
+    );
+    const warehouse = await warehouseId(workspace, config.analytical.warehouse);
+    results.push(...(await testDashboards(ctx, specs, { branch, dev, warehouseId: warehouse })));
   }
   const requirementIds = signOff.requirements.map((r) => r.id);
   const coverage = testCoverage(requirementIds, results);

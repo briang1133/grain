@@ -4,12 +4,14 @@ import { PGlite } from "@electric-sql/pglite";
 import { createEngineRegistry, parseModelLayout, type Engine } from "@grain/core";
 import {
   carryCriteria,
+  dashboardBlock,
   emptyTrd,
   layoutBlock,
   metricViewBlock,
   parsePrd,
   renderTrd,
 } from "@grain/core/documents";
+import { parseDashboardSpec } from "@grain/core/dashboards";
 import { parseMetricViewLayout } from "@grain/core/metric-views";
 import {
   approveGate,
@@ -82,6 +84,22 @@ const workspace = {
           result: { data_array: [[value, "12", statement.includes("MEASURE(`drifts`)") ? "3" : "0"]] },
         } as T;
       }
+      // Dashboard tests: a dataset returns its columns and a row; a widget query returns a row,
+      // unless it measures `empty`.
+      if (statement.endsWith("AS grain_dataset LIMIT 1"))
+        return {
+          statement_id: "s",
+          status: { state: "SUCCEEDED" },
+          manifest: { schema: { columns: [{ name: "payer_name" }, { name: "paid" }] } },
+          result: { data_array: [["Acme", "10"]] },
+        } as T;
+      if (statement.endsWith("GROUP BY ALL LIMIT 1"))
+        return {
+          statement_id: "s",
+          status: { state: "SUCCEEDED" },
+          manifest: { schema: { columns: [{ name: "v" }] } },
+          result: { data_array: statement.includes("MEASURE(`empty`)") ? [] : [["1"]] },
+        } as T;
       const broken = statement.includes("broken_rows");
       const counting = statement.startsWith("SELECT COUNT(*)");
       return {
@@ -188,6 +206,57 @@ const ready = async () => {
   await approveDesign();
   await built();
 };
+
+/** A dashboard widget with one query, for the dashboard tests. */
+const widget = (name: string, title: string, type: string, dataset: string, fields: [string, string][]) => ({
+  widget: {
+    name,
+    queries: [
+      {
+        name: "main_query",
+        query: {
+          datasetName: dataset,
+          fields: fields.map(([n, expression]) => ({ name: n, expression })),
+        },
+      },
+    ],
+    spec: { widgetType: type, frame: { title } },
+  },
+  position: { x: 0, y: 0, width: 2, height: 2 },
+});
+/** A dashboard file: two datasets, two widgets, and any extra widgets. */
+const file = (extra: unknown[]) =>
+  JSON.stringify({
+    datasets: [
+      { name: "claims", displayName: "Claims", queryLines: ["SELECT payer_name, paid FROM fact_claim"] },
+      {
+        name: "mv",
+        displayName: "Metrics",
+        config: {
+          source: "claims_trend_metrics",
+          dimensions: [{ name: "payer_name", expr: "payer_name" }],
+          measures: [
+            { name: "claim_count", expr: "claim_count" },
+            { name: "empty", expr: "empty" },
+          ],
+        },
+      },
+    ],
+    pages: [
+      {
+        name: "p1",
+        displayName: "Overview",
+        layout: [
+          widget("count", "Claims", "counter", "mv", [["c", "MEASURE(`claim_count`)"]]),
+          widget("paid", "Paid by payer", "table", "claims", [
+            ["payer_name", "`payer_name`"],
+            ["paid", "SUM(`paid`)"],
+          ]),
+          ...extra,
+        ],
+      },
+    ],
+  });
 
 describe("the test agent", () => {
   it("runs every test in the issue's dev schema and records each with its requirement", async () => {
@@ -333,6 +402,61 @@ describe("the test agent", () => {
     ]);
     expect(stored[3]!.detail).toBe(
       "drifts differs from plain SQL over the source by claim_month in 3 of 12 groups.",
+    );
+  });
+  it("tests every dataset and widget query of a dashboard in the dev schema, and the change the spec asks for (M4)", async () => {
+    await ready();
+    const R = PRD.requirements[0]!.id;
+    const path = "dashboards/claims.lvdash.json";
+    files.set(`main:${path}`, { content: file([]), sha: "m" });
+    files.set(`grain/gr-1:${path}`, {
+      content: file([
+        widget("payer", "Payer", "filter-multi-select", "claims", [
+          ["payer_name", "`payer_name`"],
+          ["assoc", "COUNT_IF(`associative_filter_predicate_group`)"],
+        ]),
+        widget("gone", "Nothing here", "counter", "mv", [["e", "MEASURE(`empty`)"]]),
+        widget("typo", "Typo", "table", "claims", [["x", "`payer_nam`"]]),
+      ]),
+      sha: "b",
+    });
+    const spec = parseDashboardSpec({
+      name: "claims",
+      title: "Claims",
+      widgets: [
+        {
+          page: "Overview",
+          title: "Payer",
+          change: "add",
+          type: "filter-multi-select",
+          dataset: "claims",
+          fields: ["payer_name"],
+          requirements: [R],
+        },
+      ],
+    }).spec!;
+    await saveDraft(
+      client,
+      ANA,
+      issueId,
+      "trd",
+      1,
+      renderTrd({ ...emptyTrd(), changes: `Add a payer filter.\n\n${dashboardBlock(spec)}` }, "GR-1", "x"),
+    );
+    const result = await runAgent(deps(), await start());
+    expect(result.ok).toBe(true);
+    expect(calls.filter((c) => c.startsWith("build"))).toEqual([]);
+    expect(statements.every((s) => s.schema === "workspace.grain_dev_gr_1")).toBe(true);
+    expect(statements.some((s) => s.sql.includes("FROM `claims_trend_metrics`"))).toBe(true);
+    const stored = (await latestTestRun(client, issueId))!.results;
+    expect(stored.map((r) => [r.name, r.requirementId, r.passed])).toEqual([
+      ["claims.file", R, true],
+      ["claims.dataset.claims", R, true],
+      ["claims.Payer", R, true],
+      ["claims.other_widgets", R, false],
+    ]);
+    expect(stored[3]!.detail).toBe(
+      "2 of the 4 widgets the spec does not change fail. Nothing here on Overview: its query main_query returns no rows; Typo on Overview: uses payer_nam, which Claims does not return",
     );
   });
 });

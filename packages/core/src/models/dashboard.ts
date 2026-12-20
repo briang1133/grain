@@ -174,7 +174,7 @@ export function parseDashboard(text: string): { dashboard: Dashboard | null; pro
 }
 
 /** SQL without comments and string literals, so names inside them are not read as tables. */
-function bareSql(sql: string): string {
+export function bareSql(sql: string): string {
   return sql
     .replace(/--[^\n]*/g, " ")
     .replace(/\/\*[\s\S]*?\*\//g, " ")
