@@ -2,6 +2,7 @@
 // branch and as the pull request's description. Written by Grain from stored results, never by a
 // model, so every number in it is one an agent measured. Every test names a requirement, and every
 // signed-off requirement is listed with its tests (M2 criterion 3).
+import type { DashboardDiff } from "../models/dashboard-diff.ts";
 import type { DiffResult } from "../engine.ts";
 import { formatDimension, formatMeasure, measureChange, type MetricViewDiff } from "../models/metric-view.ts";
 import type { Criterion } from "./trd.ts";
@@ -39,6 +40,8 @@ export interface EvidenceInput {
     results: (DiffResult & { summary: string })[];
     /** Metric views (M3), measure by measure. */
     measures?: (MetricViewDiff & { summary: string })[];
+    /** Dashboards (M4): each one's change list compared with main. */
+    dashboards?: (DashboardDiff & { summary: string })[];
   } | null;
   /** The agent runs this pack is built from: build, tests and data diff. */
   runs: EvidenceRun[];
@@ -196,6 +199,24 @@ function viewDiff(d: MetricViewDiff & { summary: string }): string[] {
   return lines;
 }
 
+/** Changes listed for each dashboard in the pack. */
+const MAX_CHANGES = 50;
+
+function dashboardDiff(d: DashboardDiff & { summary: string }): string[] {
+  const lines = [`### Dashboard \`${d.asset.name}\``, "", d.summary, ""];
+  if (d.unmet.length > 0) lines.push("Not yet done:", "", ...d.unmet.map((u) => `- ${u}`), "");
+  if (d.changes.length === 0) return lines;
+  const shown = d.changes.slice(0, MAX_CHANGES);
+  lines.push(
+    d.status === "new" ? "What it has:" : "Changes from main:",
+    "",
+    ...shown.map((c) => `- ${c.text}`),
+    ...(d.changes.length > shown.length ? [`- …and ${d.changes.length - shown.length} more`] : []),
+    "",
+  );
+  return lines;
+}
+
 /** The evidence pack as Markdown. */
 export function renderEvidence(input: EvidenceInput): string {
   const { issue } = input;
@@ -210,7 +231,7 @@ export function renderEvidence(input: EvidenceInput): string {
     "",
     `- **Tests:** ${passed} of ${input.tests.results.length} passed; ${covered.length} of ${input.requirements.length} signed-off requirements have at least one test.`,
     input.diff
-      ? `- **Data diff:** ${[...input.diff.results, ...(input.diff.measures ?? [])].map((d) => d.summary).join(" ")}`
+      ? `- **Data diff:** ${[...input.diff.results, ...(input.diff.measures ?? []), ...(input.diff.dashboards ?? [])].map((d) => d.summary).join(" ")}`
       : "- **Data diff:** not run.",
     `- **Requirements:** ${input.requirements.map((r) => r.id).join(", ")}, as signed off by ${input.signedOff.by} on ${day(input.signedOff.at)}.`,
     "",
@@ -219,12 +240,19 @@ export function renderEvidence(input: EvidenceInput): string {
     "## Data diff",
     "",
   ];
-  if (input.diff) {
+  if (input.diff && input.diff.results.length === 0 && !input.diff.measures?.length) {
+    lines.push(
+      `Each dashboard file on \`${issue.branch}\` compared with main's (${day(input.diff.at)}). Dashboards have no rows of their own; their queries are tested above.`,
+      "",
+      ...(input.diff.dashboards ?? []).flatMap(dashboardDiff),
+    );
+  } else if (input.diff) {
     lines.push(
       `\`${input.diff.target}\` compared with main's version built at the same time in \`${input.diff.baseTarget}\` (${day(input.diff.at)})${input.diff.results.length > 0 ? ", matching rows by each model's keys" : ""}${input.diff.measures?.length ? `${input.diff.results.length > 0 ? ", and" : ","} comparing each metric view measure by the dimensions the TRD names` : ""}.`,
       "",
       ...input.diff.results.flatMap(modelDiff),
       ...(input.diff.measures ?? []).flatMap(viewDiff),
+      ...(input.diff.dashboards ?? []).flatMap(dashboardDiff),
     );
   } else {
     lines.push("Not run.", "");

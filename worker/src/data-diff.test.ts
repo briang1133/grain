@@ -2,8 +2,10 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { createEngineRegistry, parseModelLayout, type DiffResult, type Engine } from "@grain/core";
+import { parseDashboardSpec } from "@grain/core/dashboards";
 import {
   carryCriteria,
+  dashboardBlock,
   emptyTrd,
   layoutBlock,
   metricViewBlock,
@@ -196,6 +198,36 @@ const ready = async (testsPass = true) => {
 };
 const start = async () => (await requestRun(client, { issueId, agent: "data-diff", requestedBy: ANA })).id;
 
+const page = (extra: unknown[]) =>
+  JSON.stringify({
+    datasets: [{ name: "claims", displayName: "Claims", queryLines: ["SELECT payer_name FROM fact_claim"] }],
+    pages: [
+      {
+        name: "p1",
+        displayName: "Overview",
+        layout: [
+          ...extra,
+          {
+            widget: {
+              name: "t",
+              queries: [
+                {
+                  name: "main_query",
+                  query: {
+                    datasetName: "claims",
+                    fields: [{ name: "payer_name", expression: "`payer_name`" }],
+                  },
+                },
+              ],
+              spec: { widgetType: "table", frame: { title: "Payers" } },
+            },
+            position: { x: 0, y: 0, width: 2, height: 2 },
+          },
+        ],
+      },
+    ],
+  });
+
 describe("the data diff agent", () => {
   it("refreshes the issue's build, builds main's version straight after, compares them by key and records the result", async () => {
     await ready();
@@ -338,5 +370,65 @@ describe("the data diff agent", () => {
       issue: "12",
       changed: true,
     });
+  });
+
+  it("records each dashboard's change list from main, and builds nothing for a dashboard-only TRD (M4)", async () => {
+    await ready();
+    const filter = {
+      widget: {
+        name: "f",
+        queries: [
+          {
+            name: "q",
+            query: { datasetName: "claims", fields: [{ name: "payer_name", expression: "`payer_name`" }] },
+          },
+        ],
+        spec: { widgetType: "filter-multi-select", frame: { title: "Payer" } },
+      },
+      position: { x: 0, y: 2, width: 2, height: 1 },
+    };
+    const path = "dashboards/claims.lvdash.json";
+    files.set(`main:${path}`, { content: page([]), sha: "m" });
+    files.set(`grain/gr-1:${path}`, { content: page([filter]), sha: "b" });
+    const spec = parseDashboardSpec({
+      name: "claims",
+      title: "Claims",
+      widgets: [
+        {
+          page: "Overview",
+          title: "Payer",
+          change: "add",
+          type: "filter-multi-select",
+          dataset: "claims",
+          fields: ["payer_name"],
+          requirements: ["R1"],
+        },
+      ],
+    }).spec!;
+    await saveDraft(
+      client,
+      ANA,
+      issueId,
+      "trd",
+      1,
+      renderTrd(
+        { ...emptyTrd(), changes: `Add a filter.\n\n${dashboardBlock(spec)}` },
+        "GR-1",
+        "Payer filter",
+      ),
+    );
+    const result = await runAgent(deps(), await start());
+    expect(result).toEqual({ ok: true, message: "The dashboard claims has 1 change from main." });
+    expect(calls).toEqual([]);
+    const stored = await latestDiffRun(client, issueId);
+    expect(stored).toMatchObject({ results: [], measures: [] });
+    expect(stored!.dashboards).toEqual([
+      {
+        asset: { kind: "dashboard", name: "claims", path },
+        status: "compared",
+        changes: [expect.objectContaining({ change: "added", what: "filter", name: "Payer" })],
+        unmet: [],
+      },
+    ]);
   });
 });

@@ -5,6 +5,7 @@ import type {
   EvidenceView,
   FindingView,
   MetricViewDiffView,
+  DashboardDiffView,
   StandardsView,
   TestsView,
 } from "./api.ts";
@@ -62,6 +63,15 @@ const metricView = (over: Partial<MetricViewDiffView> = {}, changed = 0): Metric
     },
   ],
   summary: "v: summary.",
+  ...over,
+});
+
+const board = (over: Partial<DashboardDiffView> = {}): DashboardDiffView => ({
+  asset: { kind: "dashboard", name: "claims", path: "databricks/claims.lvdash.json" },
+  status: "compared",
+  changes: [],
+  unmet: [],
+  summary: "The dashboard claims summary.",
   ...over,
 });
 
@@ -158,6 +168,46 @@ describe("verifyGates", () => {
     expect(gate(metricView({ status: "failed", summary: "v could not be compared: x" }))).toMatchObject({
       state: "failed",
       detail: "v could not be compared: x",
+    });
+  });
+
+  it("gates dashboards on their change list (M4)", () => {
+    const gate = (d: DashboardDiffView) =>
+      verifyGates({
+        tests: tests(true),
+        diff: {
+          blocked: null,
+          run: {
+            agentRunId: 2,
+            baseTarget: "b",
+            target: "t",
+            at: "2026-12-18T10:00:00Z",
+            results: [],
+            dashboards: [d],
+          },
+        },
+        standards: noStandards,
+        evidence: noEvidence,
+      })[1]!;
+    const added = {
+      change: "added" as const,
+      what: "filter" as const,
+      key: "f",
+      name: "Payer",
+      text: "Added filter",
+    };
+    expect(gate(board())).toMatchObject({ state: "passed", detail: "No changes in existing dashboards." });
+    expect(gate(board({ changes: [added] }))).toMatchObject({
+      state: "review",
+      detail: "1 existing dashboard changes: check the change list below.",
+    });
+    expect(gate(board({ status: "new", changes: [added] }))).toMatchObject({
+      state: "passed",
+      detail: "1 new dashboard; nothing existing changes.",
+    });
+    expect(gate(board({ unmet: ["The filter “Payer” is not added."], summary: "Not done." }))).toMatchObject({
+      state: "failed",
+      detail: "Not done.",
     });
   });
 });

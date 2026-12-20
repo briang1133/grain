@@ -1,8 +1,10 @@
 // Data diffs (issue #31, decision 56). The data diff agent records each model it compared, with the
 // engine's whole result, in one statement with its audit event. Verify and the evidence pack read the
 // newest run's. Metric views (M3) are recorded in the same table, with asset kind `metric_view`, and
-// come back apart from the models, as `measures`.
+// come back apart from the models, as `measures`. Dashboards (M4), asset kind `dashboard`, come
+// back as `dashboards`: each one's change list compared with main.
 import type { DiffResult } from "@grain/core";
+import type { DashboardDiff } from "@grain/core/dashboards";
 import type { MetricViewDiff } from "@grain/core/metric-views";
 import type { SqlClient } from "./runner.ts";
 
@@ -16,6 +18,8 @@ export interface DiffRun {
   results: DiffResult[];
   /** Each metric view's comparison, measure by measure (M3). */
   measures: MetricViewDiff[];
+  /** Each dashboard's change list compared with main (M4). */
+  dashboards: DashboardDiff[];
 }
 
 /**
@@ -32,11 +36,12 @@ export async function recordDiffResults(
     target: string;
     results: DiffResult[];
     measures?: MetricViewDiff[];
+    dashboards?: DashboardDiff[];
     /** What the event says, such as each model's one-line summary. */
     outcome: Record<string, unknown>;
   },
 ): Promise<number> {
-  const rows = [...input.results, ...(input.measures ?? [])].map((r) => ({
+  const rows = [...input.results, ...(input.measures ?? []), ...(input.dashboards ?? [])].map((r) => ({
     asset_kind: r.asset.kind,
     asset_name: r.asset.name,
     status: r.status,
@@ -82,7 +87,7 @@ interface DiffRow {
   target: string;
   created_at: Date | string;
   asset_kind: string;
-  result: DiffResult | MetricViewDiff | string;
+  result: DiffResult | MetricViewDiff | DashboardDiff | string;
 }
 
 /** The newest run's comparisons on an issue, in the order they ran, or null when none has run. */
@@ -100,8 +105,9 @@ export async function latestDiffRun(client: SqlClient, issueId: number): Promise
     baseTarget: first.base_target,
     target: first.target,
     at: (first.created_at instanceof Date ? first.created_at : new Date(first.created_at)).toISOString(),
-    results: rows.filter((r) => r.asset_kind !== "metric_view").map((r) => parsed<DiffResult>(r.result)),
+    results: rows.filter((r) => r.asset_kind === "model").map((r) => parsed<DiffResult>(r.result)),
     measures: rows.filter((r) => r.asset_kind === "metric_view").map((r) => parsed<MetricViewDiff>(r.result)),
+    dashboards: rows.filter((r) => r.asset_kind === "dashboard").map((r) => parsed<DashboardDiff>(r.result)),
   };
 }
 
