@@ -24,7 +24,8 @@ Before starting: read the current dashboard and bundle documentation, and settle
   - Done: a Dashboards panel on Verify (`DashboardsPanel.tsx`) links each dashboard's dev dashboard (found by name, opened at `/dashboardsv3/<id>/published`; decision 79 chose a link over an embed) and lists the changes, with anything the spec asks for that the file does not do and anything Grain's checks find listed first.
 - [x] Deploy: bundle deploy to prod after merge.
   - Done: the bundle deploy already creates and updates each dashboard resource; the **Publish dashboards** step in `examples/analytics-repo/.github/workflows/deploy-prod.yml` then publishes each one (decision 83). The analytics repo needs the same step in its copy of the workflow; it is proven on the workspace by the M4 end-to-end test.
-- [ ] Pull-back: if someone edits the dev dashboard in the Databricks editor, offer to pull that change into the branch.
+- [x] Pull-back: if someone edits the dev dashboard in the Databricks editor, offer to pull that change into the branch.
+  - Done: the Dashboards panel on Verify compares the dev dashboard's draft with the file on the issue branch and lists what the editor changed. **Pull into the branch** cleans the editor's file (decision 80), refuses it if it fails Grain's checks, commits it to the branch in the person's name, and writes a `dashboard.pulled` event (`app/server/dashboards-api.ts`). For prod, `databricks bundle generate dashboard --resource <key>` does the same on a branch (decision 83).
 
 ## Acceptance criteria
 
