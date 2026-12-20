@@ -34,6 +34,12 @@ const secretName = z
     message: "looks like a secret value; put the value in the secret scope and reference its name here",
   });
 
+/** A user (email), group or service principal (application ID), as Unity Catalog names it. */
+const principal = z
+  .string()
+  .regex(/^[A-Za-z0-9@._+\- ]{1,255}$/, "must be a user's email, a group's name or a service principal's ID")
+  .refine((v) => v.trim() === v, "must not start or end with a space");
+
 /**
  * Where dev and prod live (issue #11). They may differ by catalog, by schema, or both.
  * Agents always build in a per-issue dev schema, `<schema_prefix>_<issue>`, never a shared one.
@@ -43,6 +49,12 @@ const environmentsSchema = z
     dev: z.strictObject({
       catalog: ucName,
       schema_prefix: ucName.max(200).default("grain_dev"),
+      /**
+       * Users and groups who review dev builds (decision 81). Each issue's dev schema grants them USE
+       * SCHEMA and SELECT, and each dev dashboard CAN EDIT, so they can open what the agents built.
+       * Dev views read prod as Grain, so name only people who may read prod.
+       */
+      readers: z.array(principal).max(50).default([]),
     }),
     prod: z.strictObject({
       catalog: ucName,

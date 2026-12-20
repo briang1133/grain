@@ -125,6 +125,14 @@ bundle/scripts/grant-app.sh
 
 It grants USE CATALOG and CREATE SCHEMA on the dev catalog, and USE SCHEMA and SELECT on the prod schema (defaults `workspace` and `workspace.dental_claims`; pass `app dev-catalog prod-catalog.schema` for others). It stops with a warning if the principal can already write to prod. If you named the secret scope or the key differently in step 3, also set `GRAIN_SECRET_SCOPE` and `GRAIN_GITHUB_APP_KEY_SECRET` as Actions variables and pass them to the deploy: the agent job reads the GitHub App key from there.
 
+To review what the agents build (dev tables and dev dashboards), list yourself and other reviewers under `analytical.environments.dev.readers` in `.grain/grain.yml` (decision 81). Each build grants them USE SCHEMA and SELECT on the issue's dev schema and lets them edit the issue's dev dashboards. Dev views read prod as the app, so list only people who may read prod. Readers also need USE CATALOG on the dev catalog, which the app cannot grant; as a workspace admin:
+
+```sql
+GRANT USE CATALOG ON CATALOG workspace TO `reviewer@example.com`;
+```
+
+The owner of the catalog (on Free Edition, you) has it already.
+
 ## 9. Check it
 
 Open the app URL. Databricks signs you in with your workspace login. You should see the Board and, under **Setup**, every row marked **Connected**:

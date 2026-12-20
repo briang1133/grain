@@ -5,6 +5,7 @@
 // results in Grain's database stay; reopening the issue and building again recreates the rest.
 import { devSchemaFor, isDevSchema } from "@grain/core";
 import { baselineKey } from "./data-diff.ts";
+import { findDashboards } from "./dashboards.ts";
 import type { AgentCode } from "./types.ts";
 
 export const cleanupAgent: AgentCode = async (ctx) => {
@@ -43,6 +44,12 @@ export const cleanupAgent: AgentCode = async (ctx) => {
       { removed: gone },
     );
     removed.push(...gone);
+  }
+  // The issue's dev dashboards (decision 80) go to the trash, from where they can be restored.
+  for (const d of await findDashboards(ctx, (n) => n.startsWith(`[${issue.key}] `))) {
+    await workspace.call("DELETE", `/api/2.0/lakeview/dashboards/${d.id}`);
+    await progress(`Moved the dev dashboard "${d.name}" to the trash`, { dashboardId: d.id });
+    removed.push(`dashboard "${d.name}"`);
   }
   return {
     summary:

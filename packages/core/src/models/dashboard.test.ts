@@ -3,6 +3,7 @@ import {
   cleanDashboardFile,
   dashboardChanges,
   dashboardProblems,
+  datasetReads,
   expressionColumns,
   missingColumns,
   parseDashboard,
@@ -307,5 +308,29 @@ describe("dashboardChanges", () => {
     expect(dashboardChanges(read(sample()), read(moved)).map((c) => c.text)).toEqual([
       "Changed counter “Total Claims” on page “Overview”: moved or resized",
     ]);
+  });
+});
+
+describe("datasetReads", () => {
+  it("lists bare names a dashboard reads, without CTEs, subqueries or qualified names", () => {
+    const d = read({
+      datasets: [
+        { name: "m", config: { source: "claims_trend_metrics" } },
+        { name: "q", config: { source: "workspace.x.other_metrics" } },
+        {
+          name: "s",
+          queryLines: [
+            "WITH monthly AS (SELECT * FROM fact_claim), `totals` AS (SELECT 1 FROM monthly)\n",
+            "SELECT * FROM monthly JOIN `dim_payer` p ON 1 = 1 JOIN totals t ON 1 = 1\n",
+            "JOIN dental_claims.dim_organization o ON 1 = 1 JOIN (SELECT * FROM dim_date) d ON 1 = 1",
+          ],
+        },
+      ],
+      pages: [],
+    });
+    expect(datasetReads(d)).toEqual({
+      metricViews: ["claims_trend_metrics"],
+      tables: ["fact_claim", "dim_payer", "dim_date"],
+    });
   });
 });

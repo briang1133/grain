@@ -44,3 +44,14 @@ The docs do not say whether `dataset_schema` overrides a dataset's own `schema` 
 The script reported CHECK, not PASS, for the counts, because the counters show "No data" and "85.83K", not plain numbers. The answers above come from the screenshots.
 
 The spike's objects are removed with `npm run e2e:m4-spike -- --clean`.
+
+## API details for the dev build (read 2026-12-20)
+
+- **List** (`GET /api/2.0/lakeview/dashboards`): `page_size` up to 1000, `page_token`, `show_trashed`. Entries carry `dashboard_id`, `display_name`, `lifecycle_state` (`ACTIVE` or `TRASHED`) and `warehouse_id`; `path` and `parent_path` are not returned. Grain finds a dev dashboard by its display name.
+- **Update** (`PATCH .../{id}`): `etag` is optional; `dataset_catalog` and `dataset_schema` are query parameters, as on create.
+- **Trash**: `DELETE .../{id}`.
+- **Publish**: `embed_credentials` defaults to true; Grain always sends false (decision 81).
+- **Permissions**: `PATCH /api/2.0/permissions/dashboards/{id}` with `user_name`, `group_name` or `service_principal_name`. CAN_READ and CAN_RUN view and refresh; CAN_EDIT also edits and publishes; CAN_MANAGE also changes permissions and deletes.
+- **Viewer data access**: "For draft dashboards, the viewer's data permissions are always applied"; with `embed_credentials: false` the published dashboard does the same. Hence the reader grants of decision 81.
+- **Service principal home folder**: not documented, so dev dashboards go to `/Shared/grain/dev-dashboards`, made with `POST /api/2.0/workspace/mkdirs` (which succeeds when the folder exists).
+- **Bundles**: resources may sit under `targets.<target>.resources`. A variable can look a warehouse up by name (`lookup: warehouse: <name>`). The docs do not say whether `variables` may be declared in an included file, or whether `bundle deploy` publishes a dashboard.

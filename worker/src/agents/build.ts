@@ -13,6 +13,7 @@ import {
   checkColumns,
   checkQuery,
   compileTestStatement,
+  dashboardBlocks,
   layoutBlocks,
   metricViewBlocks,
   parseTrd,
@@ -28,6 +29,7 @@ import {
 import { gateApproved } from "@grain/db";
 import { QUERY_END, QUERY_START, runStatement, warehouseId } from "@grain/engine-lakeflow";
 import { WorkspaceError } from "../workspace.ts";
+import { buildDashboards, grantReaders } from "./dashboards.ts";
 import { currentDocument, sleep, tableFacts } from "./shared.ts";
 import type { AgentCode, AgentContext } from "./types.ts";
 
@@ -74,8 +76,11 @@ export const buildAgent: AgentCode = async (ctx) => {
   const changes = parseTrd(trdDoc.markdown).trd.changes;
   const blocks = layoutBlocks(changes);
   const viewBlocks = metricViewBlocks(changes);
-  if (blocks.length === 0 && viewBlocks.length === 0)
-    throw new Error("The approved TRD has no model layouts or metric view layouts to build.");
+  const dashBlocks = dashboardBlocks(changes);
+  if (blocks.length === 0 && viewBlocks.length === 0 && dashBlocks.length === 0)
+    throw new Error(
+      "The approved TRD has no model layouts, metric view layouts or dashboard specs to build.",
+    );
   const broken = blocks.filter((b) => !b.layout);
   if (broken.length > 0) {
     throw new Error(
@@ -88,13 +93,24 @@ export const buildAgent: AgentCode = async (ctx) => {
       `Metric view layout ${brokenViews.map((b) => b.index).join(", ")} in the TRD is not valid: ${brokenViews[0]!.problems.join(" ")}`,
     );
   }
+  const brokenDashboards = dashBlocks.filter((b) => !b.spec);
+  if (brokenDashboards.length > 0) {
+    throw new Error(
+      `Dashboard spec ${brokenDashboards.map((b) => b.index).join(", ")} in the TRD is not valid: ${brokenDashboards[0]!.problems.join(" ")}`,
+    );
+  }
   const layouts = blocks.map((b) => b.layout!);
   const views = viewBlocks.map((b) => b.layout!);
-  if (!model && layouts.length > 0)
-    throw new Error("No model is configured for the app, so the build agent cannot write SQL. See Setup.");
+  const specs = dashBlocks.map((b) => b.spec!);
+  if (!model && (layouts.length > 0 || specs.length > 0))
+    throw new Error(
+      "No model is configured for the app, so the build agent cannot write SQL or dashboards. See Setup.",
+    );
   const branch = issue.branch ?? issueBranch(issue.key);
   await ctx.specs.ensureBranch(branch);
-  await progress(`Building ${[...layouts, ...views].map((l) => l.name).join(", ")} from ${trdDoc.source}`);
+  await progress(
+    `Building ${[...layouts, ...views, ...specs].map((l) => l.name).join(", ")} from ${trdDoc.source}`,
+  );
 
   const paths = {
     pipelines: config.paths.pipelines,
@@ -126,6 +142,7 @@ export const buildAgent: AgentCode = async (ctx) => {
   }
   const warehouse = await warehouseId(workspace, config.analytical.warehouse);
   const run = (sql: string) => runStatement(workspace, sleep, warehouse, dev, sql, 120_000);
+  await grantReaders(ctx, { run, dev });
 
   const tables =
     layouts.length > 0
@@ -318,12 +335,24 @@ export const buildAgent: AgentCode = async (ctx) => {
 
   const built = layouts.length > 0 ? await buildModels() : { names: [] as string[], resources: "" };
   const viewNames = await buildMetricViews(views);
+  const dashboards = await buildDashboards(ctx, specs, {
+    commit: (path, content, message) => commit(ctx, branch, path, content, message),
+    run,
+    branch,
+    dev,
+    warehouseId: warehouse,
+  });
   const what = [
     ...(built.names.length > 0
       ? [`${count(built.names.length, "model", "models")} (${built.names.join(", ")})`]
       : []),
     ...(viewNames.length > 0
       ? [`${count(viewNames.length, "metric view", "metric views")} (${viewNames.join(", ")})`]
+      : []),
+    ...(dashboards.length > 0
+      ? [
+          `${count(dashboards.length, "dashboard", "dashboards")} (${dashboards.map((d) => d.name).join(", ")})`,
+        ]
       : []),
   ].join(" and ");
   return {
