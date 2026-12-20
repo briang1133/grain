@@ -13,6 +13,7 @@ Before starting: read the current dashboard and bundle documentation, and settle
 - [x] Dashboard spec in the TRD: pages, each widget with its dataset, measure or query, and the requirement IDs it serves.
   - Done: the spec (a `yaml grain-dashboard` block, `packages/core/src/models/dashboard-spec.ts`), drafted by the design agent from the repo's dashboard files. It lists only the datasets and widgets to add, change or remove, so a change to a large dashboard stays short. Its widgets' requirements count towards coverage, and `unmetSpec` checks the built file's change list against it.
 - [ ] Dashboard agent: creates or edits the `.lvdash.json` from the spec. Dataset queries must use unqualified names so `dataset_catalog` and `dataset_schema` on the bundle resource select dev or prod.
+  - Done: the editing itself (`packages/core/src/documents/dashboard-edit.ts`). The model sees the file's datasets, an outline of its pages, the widgets the spec touches and an example of each type to add, and returns only what to add, replace or remove. Grain applies the edit, places new widgets, and checks the file (`checkDashboardFile`). Still to do: run it from the build agent and commit the file and its bundle resource.
 - [ ] Build: deploy the dashboard to the workspace against the per-issue dev schema.
 - [ ] Test: every dataset query runs without error and returns rows; widgets reference fields that exist.
 - [ ] Diff: list widgets and datasets added, removed and changed between the main branch and the issue branch, in plain language.

@@ -29,8 +29,10 @@ export interface DashboardWidget {
   filter: boolean;
   /** A filter on the global filters page, which applies to every page. */
   global: boolean;
-  /** Each query's dataset and the columns its fields name. */
-  queries: { dataset: string; expressions: string[]; columns: string[] }[];
+  /** Each query's name, its dataset, its fields' names and expressions, and the columns they use. */
+  queries: { name: string; dataset: string; fields: string[]; expressions: string[]; columns: string[] }[];
+  /** What the widget's encodings point at: a field's name, and the query it is in when named. */
+  encodings: { field: string; query: string }[];
   /** The widget as written, without its position, for comparing two versions. */
   body: string;
   position: string;
@@ -86,6 +88,15 @@ function readDataset(raw: unknown): DashboardDataset {
   };
 }
 
+/** Every `fieldName` an encoding names, anywhere under `encodings`, with its `queryName` if any. */
+function encodingRefs(v: unknown): { field: string; query: string }[] {
+  if (Array.isArray(v)) return v.flatMap(encodingRefs);
+  if (!v || typeof v !== "object") return [];
+  const o = v as Json;
+  const here = typeof o.fieldName === "string" ? [{ field: o.fieldName, query: str(o.queryName) }] : [];
+  return [...here, ...Object.values(o).flatMap(encodingRefs)];
+}
+
 function readWidget(raw: unknown, page: string, global: boolean): DashboardWidget | null {
   const entry = obj(raw);
   const w = obj(entry.widget);
@@ -96,7 +107,9 @@ function readWidget(raw: unknown, page: string, global: boolean): DashboardWidge
     const query = obj(obj(q).query);
     const expressions = arr(query.fields).map((f) => str(obj(f).expression));
     return {
+      name: str(obj(q).name),
       dataset: str(query.datasetName),
+      fields: arr(query.fields).map((f) => str(obj(f).name)),
       expressions,
       columns: [...new Set(expressions.flatMap(expressionColumns))],
     };
@@ -109,6 +122,7 @@ function readWidget(raw: unknown, page: string, global: boolean): DashboardWidge
     filter: type.startsWith("filter-"),
     global,
     queries,
+    encodings: encodingRefs(spec.encodings),
     body: stable(w),
     position: stable(entry.position),
   };
@@ -218,6 +232,17 @@ export function dashboardProblems(d: Dashboard): DashboardProblem[] {
         if (ds.kind === "metric_view")
           for (const c of q.columns.filter((col) => !ds.fields.includes(col)))
             problems.push({ at, message: `uses ${c}, which ${ds.label} does not have` });
+      }
+  // A chart draws the fields its encodings name; one its queries do not return shows nothing.
+  for (const page of d.pages)
+    for (const w of page.widgets)
+      for (const e of w.encodings) {
+        const at = `widget ${w.label} on ${page.label}`;
+        const queries = e.query ? w.queries.filter((q) => q.name === e.query) : w.queries;
+        if (e.query && queries.length === 0)
+          problems.push({ at, message: `draws from the query ${e.query}, which the widget does not have` });
+        else if (!queries.some((q) => q.fields.includes(e.field)))
+          problems.push({ at, message: `draws ${e.field}, which none of its queries returns` });
       }
   return problems;
 }
