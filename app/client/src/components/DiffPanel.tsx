@@ -301,8 +301,14 @@ export function DiffResults({ run }: { run: NonNullable<DiffView["run"]> }) {
         </h2>
       </div>
       <p className="muted small">
-        <span className="mono">{run.target}</span> compared with main's version built at the same time in{" "}
-        <span className="mono">{run.baseTarget}</span>, {new Date(run.at).toLocaleString()}.
+        {run.results.length > 0 || (run.measures?.length ?? 0) > 0 ? (
+          <>
+            <span className="mono">{run.target}</span> compared with main's version built at the same time in{" "}
+            <span className="mono">{run.baseTarget}</span>, {new Date(run.at).toLocaleString()}.
+          </>
+        ) : (
+          <>Each dashboard file on the branch compared with main's, {new Date(run.at).toLocaleString()}.</>
+        )}
         {run.results.length > 0 && " Rows are matched by each model's keys."}
         {(run.measures?.length ?? 0) > 0 &&
           " Metric view measures are compared by the dimensions the TRD names."}
