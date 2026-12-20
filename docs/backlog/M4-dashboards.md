@@ -22,7 +22,8 @@ Before starting: read the current dashboard and bundle documentation, and settle
   - Done: the change list itself (`dashboardChanges` in `packages/core/src/models/dashboard.ts`), with the static checks the test agent will use (`dashboardProblems`, `missingColumns`) and `cleanDashboardFile`, which removes the per-dataset catalog and schema the API writes (decision 80). The app works it out from the two files on each request (`app/server/dashboards-api.ts`), so it always matches the branch, and the test agent fails a dashboard whose change list misses a change the spec asks for.
 - [x] Verify page: a preview link or embed of the dev dashboard and the change list.
   - Done: a Dashboards panel on Verify (`DashboardsPanel.tsx`) links each dashboard's dev dashboard (found by name, opened at `/dashboardsv3/<id>/published`; decision 79 chose a link over an embed) and lists the changes, with anything the spec asks for that the file does not do and anything Grain's checks find listed first.
-- [ ] Deploy: bundle deploy to prod after merge.
+- [x] Deploy: bundle deploy to prod after merge.
+  - Done: the bundle deploy already creates and updates each dashboard resource; the **Publish dashboards** step in `examples/analytics-repo/.github/workflows/deploy-prod.yml` then publishes each one (decision 83). The analytics repo needs the same step in its copy of the workflow; it is proven on the workspace by the M4 end-to-end test.
 - [ ] Pull-back: if someone edits the dev dashboard in the Databricks editor, offer to pull that change into the branch.
 
 ## Acceptance criteria

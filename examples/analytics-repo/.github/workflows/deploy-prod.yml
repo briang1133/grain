@@ -1,6 +1,7 @@
 # Deploys this bundle's prod target on every merge to main, as the deploy service principal,
-# then refreshes the models Grain built (the grain_models pipeline) and registers every metric view
-# in metric_views/ in the prod schema from its YAML (M3). Grain's agents never deploy
+# then refreshes the models Grain built (the grain_models pipeline), registers every metric view
+# in metric_views/ in the prod schema from its YAML (M3), and publishes every dashboard the bundle
+# declares (M4). Grain's agents never deploy
 # to prod: their identity cannot write there. Grain reads this job's check run on the merge commit
 # to record the deployment on the issue, so keep the job's name "Deploy to prod".
 #
@@ -8,6 +9,9 @@
 # Actions secrets, and DATABRICKS_HOST as an Actions variable or secret. Registering metric views
 # also needs the deploy principal to have CAN USE on the SQL warehouse named in .grain/grain.yml
 # (bundle/scripts/grant-deploy.sh in Grain grants it), and to own any metric view it replaces.
+#
+# The deploy fails if someone edited a prod dashboard in the workspace since the last deploy, so the
+# edit is not lost. It never passes --force: bring the edit into the file on a branch instead.
 name: Deploy to prod
 
 on:
@@ -84,4 +88,20 @@ jobs:
               exit 1
             fi
             echo "Registered $catalog.$schema.$name from $file"
+          done
+      - name: Publish dashboards
+        run: |
+          # The docs do not say whether a deploy publishes a dashboard, so each one the bundle declares
+          # is published here, after its metric views exist, with its own warehouse and with its
+          # embed_credentials (false unless set: viewers query with their own permissions).
+          dashboards=$(databricks bundle summary -t prod --output json |
+            jq -c '[(.resources.dashboards // {}) | to_entries[] | {key, id: .value.id, warehouse: .value.warehouse_id, embed: (.value.embed_credentials // false)}]')
+          if [ "$(jq 'length' <<<"$dashboards")" -eq 0 ]; then echo "No dashboards."; exit 0; fi
+          jq -c '.[]' <<<"$dashboards" | while read -r d; do
+            key=$(jq -r '.key' <<<"$d")
+            id=$(jq -r '.id // empty' <<<"$d")
+            [ -n "$id" ] || { echo "::error::The deploy did not report an ID for the dashboard $key"; exit 1; }
+            databricks api post "/api/2.0/lakeview/dashboards/$id/published" \
+              --json "$(jq -c '{embed_credentials: .embed, warehouse_id: .warehouse}' <<<"$d")" >/dev/null
+            echo "Published $key ($id)"
           done

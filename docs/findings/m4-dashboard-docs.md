@@ -55,3 +55,15 @@ The spike's objects are removed with `npm run e2e:m4-spike -- --clean`.
 - **Viewer data access**: "For draft dashboards, the viewer's data permissions are always applied"; with `embed_credentials: false` the published dashboard does the same. Hence the reader grants of decision 81.
 - **Service principal home folder**: not documented, so dev dashboards go to `/Shared/grain/dev-dashboards`, made with `POST /api/2.0/workspace/mkdirs` (which succeeds when the folder exists).
 - **Bundles**: resources may sit under `targets.<target>.resources`. A variable can look a warehouse up by name (`lookup: warehouse: <name>`). The docs do not say whether `variables` may be declared in an included file, or whether `bundle deploy` publishes a dashboard.
+
+## Prod deploy (read 2026-12-20)
+
+From the bundle resources reference (last updated 2026-12-16) and the bundle commands reference (2026-12-14). The dashboards bundle tutorial returned 404.
+
+| Question | What the docs say | What Grain does |
+|---|---|---|
+| Does `bundle deploy` publish a dashboard? | Not said. A resource that exists "is updated in the workspace" | The deploy workflow publishes each bundle dashboard after the deploy (decision 83) |
+| Dashboard resource keys | `dataset_catalog`, `dataset_schema`, `display_name`, `embed_credentials` (default false: viewers' credentials), `etag`, `file_path`, `lifecycle`, `parent_path`, `path`, `permissions`, `serialized_dashboard`, `warehouse_id` | Unchanged from decision 80 |
+| A dashboard edited in the workspace since the last deploy | Deploy errors "so that the remote changes aren't lost"; `--force` overwrites them | The workflow never passes `--force`; the edit is brought into the file on a branch |
+| Pulling an edit back into the file | `bundle generate dashboard --resource <key>` rewrites the file for an existing dashboard resource; `--watch --force` keeps polling | M4 task 9 (pull-back) builds on this |
+
