@@ -239,6 +239,8 @@ export interface DashboardView {
   unmet: string[];
   problems: string[];
   dev: { id: string; name: string; url: string | null } | null;
+  /** What the dev dashboard, as edited in the workspace, changes compared with the branch. */
+  edited: DashboardView["changes"];
 }
 
 export interface DashboardsView {
@@ -499,6 +501,11 @@ export const api = {
     send<SqlResult>("POST", `/api/issues/${encodeURIComponent(key)}/sql`, { target, statement }),
   deployment: (key: string) => getJson<DeploymentView>(`/api/issues/${encodeURIComponent(key)}/deployment`),
   dashboards: (key: string) => getJson<DashboardsView>(`/api/issues/${encodeURIComponent(key)}/dashboards`),
+  pullDashboard: (key: string, name: string) =>
+    send<{ commit: string; url: string; changes: DashboardView["changes"] }>(
+      "POST",
+      `/api/issues/${encodeURIComponent(key)}/dashboards/${encodeURIComponent(name)}/pull`,
+    ),
   evidence: (key: string) => getJson<EvidenceView>(`/api/issues/${encodeURIComponent(key)}/evidence`),
   publishEvidence: (key: string) =>
     send<{ pullRequest: IssuePullRequest; opened: boolean; path: string; commit: string | null }>(

@@ -147,7 +147,7 @@ export default function Verify() {
       </section>
 
       <DiffPanel issueKey={issue.key} refresh={seen} />
-      <DashboardsPanel issueKey={issue.key} refresh={seen} />
+      <DashboardsPanel issueKey={issue.key} refresh={seen} onChange={() => setChanges((n) => n + 1)} />
       <SqlBox
         key={firstModel ?? ""}
         issueKey={issue.key}
