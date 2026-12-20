@@ -125,13 +125,11 @@ bundle/scripts/grant-app.sh
 
 It grants USE CATALOG and CREATE SCHEMA on the dev catalog, and USE SCHEMA and SELECT on the prod schema (defaults `workspace` and `workspace.dental_claims`; pass `app dev-catalog prod-catalog.schema` for others). It stops with a warning if the principal can already write to prod. If you named the secret scope or the key differently in step 3, also set `GRAIN_SECRET_SCOPE` and `GRAIN_GITHUB_APP_KEY_SECRET` as Actions variables and pass them to the deploy: the agent job reads the GitHub App key from there.
 
-To review what the agents build (dev tables and dev dashboards), list yourself and other reviewers under `analytical.environments.dev.readers` in `.grain/grain.yml` (decision 81). Each build grants them USE SCHEMA and SELECT on the issue's dev schema and lets them edit the issue's dev dashboards. Dev views read prod as the app, so list only people who may read prod. Readers also need USE CATALOG on the dev catalog, which the app cannot grant; as a workspace admin:
+To review what the agents build (dev tables and dev dashboards), make a group for the reviewers, such as `analytics-reviewers`, add yourself and the other reviewers to it (**Settings → Identity and access → Groups**), and list it under `analytical.environments.dev.reader_groups` in `.grain/grain.yml` (decisions 81 and 82). Grain grants access to groups only, never to individual users: to let someone in or out, change the group's members. Each build grants the group USE SCHEMA and SELECT on the issue's dev schema and lets it edit the issue's dev dashboards. Dev views read prod as the app, so list only groups whose members may read prod. The group also needs USE CATALOG on the dev catalog, which the app cannot grant; as a workspace admin:
 
 ```sql
-GRANT USE CATALOG ON CATALOG workspace TO `reviewer@example.com`;
+GRANT USE CATALOG ON CATALOG workspace TO `analytics-reviewers`;
 ```
-
-The owner of the catalog (on Free Edition, you) has it already.
 
 ## 9. Check it
 
@@ -180,10 +178,10 @@ Grain's agents cannot write to prod, so the analytics repo deploys what you merg
 4. Let the deploy principal write to the prod schema, and let people read what it builds. As a user who can grant on the prod schema:
 
    ```bash
-   WAREHOUSE="Serverless Starter Warehouse" bundle/scripts/grant-deploy.sh <deploy-sp-id> workspace.dental_claims "account users"
+   WAREHOUSE="Serverless Starter Warehouse" bundle/scripts/grant-deploy.sh <deploy-sp-id> workspace.dental_claims analytics-reviewers
    ```
 
-   It gives the deploy principal USE SCHEMA, SELECT, CREATE TABLE and CREATE MATERIALIZED VIEW on the schema, CAN USE on the warehouse named in `WAREHOUSE` (the `analytical.warehouse` of `.grain/grain.yml`, for registering metric views), and each reader you name (users or groups; you, if you name none) USE SCHEMA and SELECT. The pipeline runs as the deploy principal and owns every model it creates, so without a reader grant on the schema nobody else can query a new model. A schema grant covers models added later too. The script refuses the Grain app's own principal.
+   It gives the deploy principal USE SCHEMA, SELECT, CREATE TABLE and CREATE MATERIALIZED VIEW on the schema, CAN USE on the warehouse named in `WAREHOUSE` (the `analytical.warehouse` of `.grain/grain.yml`, for registering metric views), and each reader group you name USE SCHEMA and SELECT. Name one or more groups, never a user: the script refuses emails and service principal IDs (decision 82). The pipeline runs as the deploy principal and owns every model it creates, so without a reader grant on the schema nobody else can query a new model. A schema grant covers models added later too. The script refuses the Grain app's own principal.
 
 Replacing a metric view needs its owner or MANAGE on it. If a metric view already in prod was created by someone else, such as the sample repo's `claims_trend_metrics` by its job, its owner grants the deploy principal MANAGE once:
 
@@ -227,7 +225,7 @@ Grain runs on Free Edition with these limits (`docs/findings/m0-workspace-limits
 | **Prod deployment** says no "Deploy to prod" check appeared | The analytics repo has no deploy workflow, or its job is not named **Deploy to prod**: step 11 |
 | **Register metric views** fails with a permission error | The deploy principal lacks CAN USE on the warehouse, CREATE TABLE on the prod schema, or ownership of a metric view someone else created: step 11 |
 | The analytics repo's **Deploy to prod** fails with a permission error on the prod schema | Step 11's grants to the deploy principal are missing |
-| A model Grain deployed to prod says you lack SELECT permission | The deploy principal owns it. Run `bundle/scripts/grant-deploy.sh` with you or your group as a reader (step 11) |
+| A model Grain deployed to prod says you lack SELECT permission | The deploy principal owns it. Run `bundle/scripts/grant-deploy.sh` with a group you belong to as a reader group (step 11) |
 
 ## Not covered yet
 
