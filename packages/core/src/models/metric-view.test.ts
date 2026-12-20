@@ -177,7 +177,7 @@ describe("metric view layouts in a TRD", () => {
     const changes = `Change the view.\n\n${metricViewBlock(layout)}\n`;
     expect(metricViewBlocks(changes).map((b) => b.layout?.name)).toEqual(["claims_trend_metrics"]);
     expect(checkLayouts(trd(changes), prd).map((p) => p.message)).toEqual([
-      "R3 has no test in any model layout or measure in any metric view layout.",
+      "R3 has no test in any model layout, measure in any metric view layout, or widget in any dashboard spec.",
     ]);
   });
 

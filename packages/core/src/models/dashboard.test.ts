@@ -242,6 +242,7 @@ describe("dashboardChanges", () => {
       {
         change: "added",
         what: "filter",
+        key: "payer",
         name: "Payer",
         text: "Added multi-select filter “Payer” on payer_name on page “Overview”",
       },

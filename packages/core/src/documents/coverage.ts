@@ -1,6 +1,6 @@
 // Requirement coverage (issue #20): for each PRD requirement, where the TRD covers it, and whether
 // that still holds after the PRD changed.
-import { layoutBlocks, metricViewBlocks } from "./layouts.ts";
+import { dashboardBlocks, layoutBlocks, metricViewBlocks } from "./layouts.ts";
 import { oneLine } from "./markdown.ts";
 import type { Criterion } from "./trd.ts";
 import { requirementTags, TRD_SECTIONS, type Trd, type TrdProseKey } from "./trd.ts";
@@ -57,6 +57,12 @@ export function tagLocations(trd: Trd): Map<string, CoverageLocation[]> {
     if (!layout) continue;
     for (const m of layout.measures)
       for (const id of m.requirements) add(id, `${layout.name}: measure ${m.name}`);
+  }
+  // A dashboard widget covers each requirement it names: the test agent runs its query (decision 80).
+  for (const { spec } of dashboardBlocks(trd.changes)) {
+    if (!spec) continue;
+    for (const w of spec.widgets)
+      for (const id of w.requirements) add(id, `${spec.name}: ${w.title} on ${w.page}`);
   }
   return found;
 }
