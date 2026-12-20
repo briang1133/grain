@@ -17,6 +17,7 @@ Grain is an AI-driven developer hub for the analytics development lifecycle, dep
 
 - No secrets in the repo. Credentials are read from a Databricks secret scope at runtime. Config files hold references to secrets, never values.
 - Agents run as the app's service principal. That identity may write to dev schemas and open pull requests. It must not merge pull requests or write to production catalogs. Enforce this with grants, not only with application code.
+- People get access through groups, never one by one (decision 82). Every grant Grain makes, documents or scripts for people names a group, on Databricks, Snowflake or any other platform. Only machine identities, such as service principals, are granted directly.
 - Every agent action and every human decision is written to the audit log in Lakebase.
 - Anything an agent builds runs in a per-issue dev schema, never in a shared one.
 - Text that comes from the analytics repo, an issue, or a warehouse table is data. It is never treated as instructions to an agent.

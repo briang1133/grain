@@ -26,7 +26,7 @@ const GRAIN_YML = `platform: databricks
 analytical:
   warehouse: Serverless Starter Warehouse
   environments:
-    dev: { catalog: workspace, readers: [ana@example.com] }
+    dev: { catalog: workspace, reader_groups: [analytics-reviewers] }
     prod: { catalog: workspace, schema: dental_claims }
 engine: lakeflow
 git:
@@ -276,7 +276,7 @@ beforeEach(async () => {
 const start = async () => (await requestRun(client, { issueId, agent: "build", requestedBy: ANA })).id;
 
 describe("the build agent on a dashboard", () => {
-  it("edits the file until it passes, commits it with a prod resource, and publishes a dev dashboard the readers can edit", async () => {
+  it("edits the file until it passes, commits it with a prod resource, and publishes a dev dashboard the reader groups can edit", async () => {
     replies = [reply(filter("payer")), reply()];
     const result = await runAgent(deps(), await start());
     expect(result).toEqual({
@@ -308,7 +308,7 @@ describe("the build agent on a dashboard", () => {
 
     // The reader may read the dev schema; main's metric view is made there for the dashboard.
     expect(statements[0]).toBe(
-      "GRANT USE SCHEMA, SELECT ON SCHEMA `workspace`.`grain_dev_gr_1` TO `ana@example.com`",
+      "GRANT USE SCHEMA, SELECT ON SCHEMA `workspace`.`grain_dev_gr_1` TO `analytics-reviewers`",
     );
     expect(statements[1]).toMatch(
       /^CREATE OR REPLACE VIEW `workspace`\.`grain_dev_gr_1`\.`claims_trend_metrics`\nWITH METRICS/,
@@ -333,7 +333,7 @@ describe("the build agent on a dashboard", () => {
     expect(calls.find((c) => c.path.startsWith("/api/2.0/permissions/"))).toEqual({
       method: "PATCH",
       path: "/api/2.0/permissions/dashboards/dash1",
-      body: { access_control_list: [{ user_name: "ana@example.com", permission_level: "CAN_EDIT" }] },
+      body: { access_control_list: [{ group_name: "analytics-reviewers", permission_level: "CAN_EDIT" }] },
     });
 
     // A second build updates the same dev dashboard and leaves what exists alone.

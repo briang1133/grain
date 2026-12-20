@@ -34,10 +34,23 @@ const secretName = z
     message: "looks like a secret value; put the value in the secret scope and reference its name here",
   });
 
-/** A user (email), group or service principal (application ID), as Unity Catalog names it. */
-const principal = z
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * A group, as Unity Catalog and the Permissions API name it. Grain grants access to groups only,
+ * never to individual users or service principals (decision 82).
+ */
+const groupName = z
   .string()
-  .regex(/^[A-Za-z0-9@._+\- ]{1,255}$/, "must be a user's email, a group's name or a service principal's ID")
+  .refine(
+    (v) => !v.includes("@"),
+    "must be a group's name, not a user's email: Grain grants access to groups only",
+  )
+  .refine(
+    (v) => !UUID.test(v),
+    "must be a group's name, not a service principal's ID: Grain grants access to groups only",
+  )
+  .refine((v) => /^[A-Za-z0-9._+\- ]{1,255}$/.test(v), "must be a group's name")
   .refine((v) => v.trim() === v, "must not start or end with a space");
 
 /**
@@ -50,11 +63,11 @@ const environmentsSchema = z
       catalog: ucName,
       schema_prefix: ucName.max(200).default("grain_dev"),
       /**
-       * Users and groups who review dev builds (decision 81). Each issue's dev schema grants them USE
-       * SCHEMA and SELECT, and each dev dashboard CAN EDIT, so they can open what the agents built.
-       * Dev views read prod as Grain, so name only people who may read prod.
+       * Groups whose members review dev builds (decisions 81 and 82). Each issue's dev schema grants
+       * them USE SCHEMA and SELECT, and each dev dashboard CAN EDIT, so they can open what the agents
+       * built. Dev views read prod as Grain, so name only groups whose members may read prod.
        */
-      readers: z.array(principal).max(50).default([]),
+      reader_groups: z.array(groupName).max(50).default([]),
     }),
     prod: z.strictObject({
       catalog: ucName,

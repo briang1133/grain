@@ -3,7 +3,7 @@
 // and (for a new dashboard) its prod bundle resource are committed, every object the dashboard
 // reads by bare name is made to exist in the issue's dev schema, and one dev dashboard per issue
 // and file is created or updated through the API, pointed at the dev schema, and published with
-// the viewer's own credentials. The dev schema's readers can open and edit it.
+// the viewer's own credentials. The dev reader groups can open and edit it.
 import { randomBytes } from "node:crypto";
 import { prodLocation } from "@grain/core";
 import {
@@ -77,14 +77,6 @@ export async function findDashboards(
   }
   return found;
 }
-
-/** A principal as the Permissions API names it. */
-const principal = (name: string) =>
-  name.includes("@")
-    ? { user_name: name }
-    : /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(name)
-      ? { service_principal_name: name }
-      : { group_name: name };
 
 /** Write the file from the spec with the model, until it passes the checks or the tries run out. */
 async function editFile(
@@ -164,7 +156,7 @@ async function shadow(ctx: AgentContext, text: string, b: DashboardBuild): Promi
   return made;
 }
 
-/** Create or update the issue's dev dashboard from the file, publish it, and let the readers edit it. */
+/** Create or update the issue's dev dashboard from the file, publish it, and let the reader groups edit it. */
 async function deployDev(ctx: AgentContext, spec: DashboardSpec, text: string, b: DashboardBuild) {
   const { workspace, issue, config } = ctx;
   const name = devDashboardName(issue.key, spec.title);
@@ -190,10 +182,10 @@ async function deployDev(ctx: AgentContext, spec: DashboardSpec, text: string, b
     embed_credentials: false,
     warehouse_id: b.warehouseId,
   });
-  const readers = config.analytical.environments.dev.readers;
-  if (readers.length > 0)
+  const groups = config.analytical.environments.dev.reader_groups;
+  if (groups.length > 0)
     await workspace.call("PATCH", `/api/2.0/permissions/dashboards/${dashboardId}`, {
-      access_control_list: readers.map((r) => ({ ...principal(r), permission_level: "CAN_EDIT" })),
+      access_control_list: groups.map((g) => ({ group_name: g, permission_level: "CAN_EDIT" })),
     });
   return { name, id: dashboardId };
 }
@@ -263,11 +255,11 @@ export async function buildDashboards(ctx: AgentContext, specs: DashboardSpec[],
   return built;
 }
 
-/** Give the dev schema's readers what they need to open the dev build (decision 81). */
+/** Give the reader groups what they need to open the dev build (decisions 81 and 82). */
 export async function grantReaders(ctx: AgentContext, b: Pick<DashboardBuild, "run" | "dev">) {
-  const readers = ctx.config.analytical.environments.dev.readers;
-  for (const r of readers)
-    await b.run(`GRANT USE SCHEMA, SELECT ON SCHEMA ${q(b.dev.catalog)}.${q(b.dev.schema)} TO ${q(r)}`);
-  if (readers.length > 0)
-    await ctx.progress(`Let ${readers.join(", ")} read ${b.dev.catalog}.${b.dev.schema}`, { readers });
+  const groups = ctx.config.analytical.environments.dev.reader_groups;
+  for (const g of groups)
+    await b.run(`GRANT USE SCHEMA, SELECT ON SCHEMA ${q(b.dev.catalog)}.${q(b.dev.schema)} TO ${q(g)}`);
+  if (groups.length > 0)
+    await ctx.progress(`Let ${groups.join(", ")} read ${b.dev.catalog}.${b.dev.schema}`, { groups });
 }

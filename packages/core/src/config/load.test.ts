@@ -103,6 +103,31 @@ describe("parseGrainConfig", () => {
     expect(result.ok && result.config.analytical.environments.dev.schema_prefix).toBe("grain_dev");
   });
 
+  it("accepts reader groups", () => {
+    const result = parseGrainConfig(
+      minimal.replace(
+        "dev: { catalog: dev }",
+        "dev: { catalog: dev, reader_groups: [analytics-reviewers, account users] }",
+      ),
+      options,
+    );
+    expect(result.ok && result.config.analytical.environments.dev.reader_groups).toEqual([
+      "analytics-reviewers",
+      "account users",
+    ]);
+  });
+
+  it.each([
+    ["ana@example.com", /not a user's email/],
+    ["6f0c1a2b-3c4d-4e5f-8a9b-0c1d2e3f4a5b", /not a service principal's ID/],
+  ])("grants to groups only, so rejects %s as a reader", (name, message) => {
+    const issues = issuesOf(
+      minimal.replace("dev: { catalog: dev }", `dev: { catalog: dev, reader_groups: ["${name}"] }`),
+    );
+    expect(issues[0]).toMatchObject({ path: "analytical.environments.dev.reader_groups.0" });
+    expect(issues[0]!.message).toMatch(message);
+  });
+
   it("accepts dev and prod in one catalog, told apart by schema", () => {
     const sameCatalog = minimal.replace(
       "    dev: { catalog: dev }\n    prod: { catalog: prod }\n",

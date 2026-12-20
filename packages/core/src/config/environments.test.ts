@@ -3,11 +3,11 @@ import { devSchemaFor, isDevSchema, prodLocation } from "./environments.ts";
 import type { Environments } from "./schema.ts";
 
 const byCatalog: Environments = {
-  dev: { catalog: "dev", schema_prefix: "grain_dev", readers: [] },
+  dev: { catalog: "dev", schema_prefix: "grain_dev", reader_groups: [] },
   prod: { catalog: "prod" },
 };
 const bySchema: Environments = {
-  dev: { catalog: "workspace", schema_prefix: "grain_dev", readers: [] },
+  dev: { catalog: "workspace", schema_prefix: "grain_dev", reader_groups: [] },
   prod: { catalog: "workspace", schema: "dental_claims" },
 };
 
