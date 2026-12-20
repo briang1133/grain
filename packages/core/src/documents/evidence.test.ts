@@ -170,6 +170,39 @@ describe("the evidence pack", () => {
     expect(md).not.toContain("| 2026-02-01 |");
   });
 
+  it("lists each dashboard's changes from main, and what the spec still asks for (M4)", () => {
+    const md = renderEvidence({
+      ...INPUT,
+      diff: {
+        ...INPUT.diff!,
+        results: [],
+        dashboards: [
+          {
+            asset: { kind: "dashboard", name: "claims", path: "databricks/claims.lvdash.json" },
+            status: "compared",
+            changes: [
+              {
+                change: "added",
+                what: "filter",
+                key: "f",
+                name: "Payer",
+                text: "Added the multi-select filter “Payer”",
+              },
+            ],
+            unmet: [],
+            summary: "The dashboard claims has 1 change from main.",
+          },
+        ],
+      },
+    });
+    expect(md).toContain("- **Data diff:** The dashboard claims has 1 change from main.");
+    expect(md).toContain("Each dashboard file on `grain/gr-14` compared with main's");
+    expect(md).toContain(
+      "### Dashboard `claims`\n\nThe dashboard claims has 1 change from main.\n\nChanges from main:\n\n- Added the multi-select filter “Payer”\n",
+    );
+    expect(md).not.toContain("matching rows by each model's keys");
+  });
+
   it("cuts a description that is too long for a pull request and points at the file", () => {
     const long = `# Evidence\n${"line of evidence\n".repeat(MAX_DESCRIPTION / 10)}`;
     const d = evidenceDescription(long, "specs/GR-14/evidence.md");

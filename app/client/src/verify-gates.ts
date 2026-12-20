@@ -27,9 +27,11 @@ function diffGate(diff: DiffView): Omit<VerifyGate, "n" | "name"> {
   if (!diff.run) return { state: "not_run", detail: "The data diff agent has not run yet." };
   const results = diff.run.results;
   const views = diff.run.measures ?? [];
+  const boards = diff.run.dashboards ?? [];
   const broken = [
     ...results.filter((r) => r.status === "failed" || r.status === "duplicate_keys"),
     ...views.filter((v) => v.status === "failed" || v.measures.some((m) => m.status === "failed")),
+    ...boards.filter((d) => d.status === "failed" || d.unmet.length > 0),
   ];
   if (broken.length) {
     return { state: "failed", detail: broken.map((r) => r.summary).join(" ") };
@@ -43,27 +45,40 @@ function diffGate(diff: DiffView): Omit<VerifyGate, "n" | "name"> {
       v.status === "compared" &&
       v.measures.some((m) => m.status !== "compared" || (m.changed ?? 0) > 0 || m.baseTotal !== m.issueTotal),
   );
-  if (changed.length || changedViews.length) {
+  const changedBoards = boards.filter((d) => d.status === "compared" && d.changes.length > 0);
+  if (changed.length || changedViews.length || changedBoards.length) {
     const what = [
       ...(changed.length ? [plural(changed.length, "existing model")] : []),
       ...(changedViews.length ? [plural(changedViews.length, "existing metric view")] : []),
-    ].join(" and ");
-    const one = changed.length + changedViews.length === 1;
-    return { state: "review", detail: `${what} change${one ? "s" : ""}: check the numbers below.` };
+      ...(changedBoards.length ? [plural(changedBoards.length, "existing dashboard")] : []),
+    ];
+    const one = changed.length + changedViews.length + changedBoards.length === 1;
+    const look =
+      changedBoards.length && !changed.length && !changedViews.length
+        ? "check the change list below."
+        : "check the numbers below.";
+    return {
+      state: "review",
+      detail: `${what.join(" and ")} change${one ? "s" : ""}: ${look}`,
+    };
   }
   const added = results.filter((r) => r.status === "new").length;
   const addedViews = views.filter((v) => v.status === "new").length;
+  const addedBoards = boards.filter((d) => d.status === "new").length;
   const news = [
     ...(added ? [plural(added, "new model")] : []),
     ...(addedViews ? [plural(addedViews, "new metric view")] : []),
+    ...(addedBoards ? [plural(addedBoards, "new dashboard")] : []),
   ].join(" and ");
   return {
     state: "passed",
     detail: news
-      ? `${news}; ${views.length ? "nothing existing changes" : "no existing model changes"}.`
-      : views.length && !results.length
-        ? "No measure changes in existing metric views."
-        : "No rows or values change in existing models.",
+      ? `${news}; ${views.length || boards.length ? "nothing existing changes" : "no existing model changes"}.`
+      : boards.length && !results.length && !views.length
+        ? "No changes in existing dashboards."
+        : views.length && !results.length
+          ? "No measure changes in existing metric views."
+          : "No rows or values change in existing models.",
   };
 }
 

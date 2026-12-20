@@ -168,6 +168,16 @@ export interface MetricViewDiffView {
 }
 
 /** The newest data diff, and why a new one cannot start (null when it can). */
+/** A dashboard's change list compared with main, as the data diff recorded it (M4). */
+export interface DashboardDiffView {
+  asset: { kind: string; name: string; path: string };
+  status: "compared" | "new" | "failed";
+  changes: DashboardView["changes"];
+  unmet: string[];
+  detail?: string;
+  summary: string;
+}
+
 export interface DiffView {
   blocked: string | null;
   run: {
@@ -178,6 +188,8 @@ export interface DiffView {
     results: DiffResultView[];
     /** Metric views (M3); absent from runs recorded before them. */
     measures?: MetricViewDiffView[];
+    /** Dashboards (M4); absent from runs recorded before them. */
+    dashboards?: DashboardDiffView[];
   } | null;
 }
 

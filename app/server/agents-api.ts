@@ -3,6 +3,7 @@
 import type { Application, NextFunction, Request, Response } from "express";
 import { AGENT_NAME, describeDiff, testCoverage, type TestResult } from "@grain/core";
 import { parseIssueKey } from "@grain/core/issues";
+import { describeDashboardDiff } from "@grain/core/dashboards";
 import { describeMetricViewDiff } from "@grain/core/metric-views";
 import {
   activeRuns,
@@ -234,6 +235,7 @@ export function registerAgentRoutes(app: Application, deps: AgentApiDeps): void 
           ...run,
           results: run.results.map((r) => ({ ...r, summary: describeDiff(r) })),
           measures: run.measures.map((m) => ({ ...m, summary: describeMetricViewDiff(m) })),
+          dashboards: run.dashboards.map((d) => ({ ...d, summary: describeDashboardDiff(d) })),
         },
       });
     }),
