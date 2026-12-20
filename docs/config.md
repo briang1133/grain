@@ -11,6 +11,7 @@ analytical:
     dev:
       catalog: dev            # agents build here, in per-issue schemas
       schema_prefix: grain_dev  # optional, default grain_dev; issue GR-12 builds in grain_dev_gr_12
+      readers: [ana@example.com, analysts]  # optional: who may open dev builds (decision 81)
     prod:
       catalog: prod           # read-only to agents
       schema: analytics       # optional; required when dev and prod share a catalog
@@ -34,6 +35,8 @@ paths:                        # optional; defaults shown
 ```
 
 ## Environments
+
+`dev.readers` lists the users (by email), groups and service principals (by application ID) who review what the agents build. Each build grants them USE SCHEMA and SELECT on the issue's dev schema and CAN EDIT on the issue's dev dashboards, so they can open them and change them in the editor. Dev views read prod as Grain's service principal, so list only people who may read prod. They also need USE CATALOG on the dev catalog (`docs/deploy.md`, step 8).
 
 Dev and prod can differ by catalog, by schema, or both. Agents never build in a shared schema: each issue gets its own dev schema, `<schema_prefix>_<issue>`, in the dev catalog. The issue part is reduced to lowercase letters, digits and underscores, at most 40 characters.
 

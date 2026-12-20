@@ -293,7 +293,7 @@ describe("the build agent", () => {
       renderTrd({ ...emptyTrd(), changes: "No layouts." }, "GR-1", "x"),
     );
     expect((await runAgent(deps(), await start())).message).toBe(
-      "The approved TRD has no model layouts or metric view layouts to build.",
+      "The approved TRD has no model layouts, metric view layouts or dashboard specs to build.",
     );
   });
 });

@@ -10,7 +10,7 @@ const config = {
   analytical: {
     warehouse: "Serverless Starter Warehouse",
     environments: {
-      dev: { catalog: "workspace", schema_prefix: "grain_dev" },
+      dev: { catalog: "workspace", schema_prefix: "grain_dev", readers: [] },
       prod: { catalog: "workspace", schema: "analytics" },
     },
   },

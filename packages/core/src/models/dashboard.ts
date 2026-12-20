@@ -189,6 +189,35 @@ export function qualifiedNames(sql: string): string[] {
   return [...bareSql(sql).matchAll(QUALIFIED)].map((m) => m[1]!.replace(/\s+/g, ""));
 }
 
+const UNQUALIFIED = new RegExp(String.raw`\b(?:FROM|JOIN)\s+(${NAME})(?![\w$\x60]|\s*\.)`, "gi");
+const CTE = new RegExp(String.raw`(?:\bWITH|,)\s*(${NAME})\s+AS\s*\(`, "gi");
+const unquote = (n: string) =>
+  (n.startsWith("\x60") ? n.slice(1, -1).replaceAll("\x60\x60", "\x60") : n).toLowerCase();
+
+/**
+ * The tables and metric views a dashboard reads by bare name: each metric view dataset's source and
+ * each name after FROM or JOIN in a SQL dataset, without the query's own WITH names. The build
+ * makes each one that the issue does not build exist in the dev schema (decision 80).
+ */
+export function datasetReads(d: Dashboard): { metricViews: string[]; tables: string[] } {
+  const metricViews = new Set<string>();
+  const tables = new Set<string>();
+  for (const ds of d.datasets) {
+    if (ds.kind === "metric_view") {
+      if (ds.source && !ds.source.includes(".")) metricViews.add(ds.source.toLowerCase());
+      continue;
+    }
+    const sql = bareSql(ds.sql);
+    const ctes = new Set([...sql.matchAll(CTE)].map((m) => unquote(m[1]!)));
+    for (const m of sql.matchAll(UNQUALIFIED)) {
+      const name = unquote(m[1]!);
+      if (!ctes.has(name) && !/^(select|lateral|unnest|values|table|json_table)$/.test(name))
+        tables.add(name);
+    }
+  }
+  return { metricViews: [...metricViews], tables: [...tables] };
+}
+
 /**
  * What stops a dashboard from running unchanged in dev and prod, or from running at all, found
  * without a warehouse. Datasets must name tables and metric views without catalog or schema, and

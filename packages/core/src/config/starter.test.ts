@@ -19,7 +19,7 @@ describe("starterConfig", () => {
     expect(parsed.ok).toBe(true);
     if (!parsed.ok) return;
     expect(parsed.config.analytical.environments).toEqual({
-      dev: { catalog: "workspace", schema_prefix: "grain_dev" },
+      dev: { catalog: "workspace", schema_prefix: "grain_dev", readers: [] },
       prod: { catalog: "workspace", schema: "dental_claims" },
     });
     expect(parsed.config.git.repo).toBe("acme/analytics");

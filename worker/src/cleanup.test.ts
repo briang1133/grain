@@ -28,6 +28,7 @@ const DEFINITION =
 let client: SqlClient;
 let issueId: number;
 let torn: DevTarget[];
+let calls: string[];
 
 const engine: Engine = {
   ...lakeflowEngine,
@@ -52,8 +53,19 @@ const deps = (): RunnerDeps => ({
       ({ ".grain/grain.yml": GRAIN_YML(), ".grain/agents/cleanup.md": DEFINITION })[p] ?? null,
   },
   workspace: {
-    call: async () => {
-      throw new Error("Only the engine reaches the workspace.");
+    // Beyond the engine, the agent only lists dashboards and trashes the issue's dev ones.
+    call: async <T>(method: string, path: string): Promise<T> => {
+      calls.push(`${method} ${path}`);
+      if (method === "GET" && path.startsWith("/api/2.0/lakeview/dashboards?"))
+        return {
+          dashboards: [
+            { dashboard_id: "d1", display_name: "[GR-1] Payer scorecard", lifecycle_state: "ACTIVE" },
+            { dashboard_id: "d2", display_name: "[GR-12] Other issue", lifecycle_state: "ACTIVE" },
+            { dashboard_id: "d3", display_name: "[GR-1] Old", lifecycle_state: "TRASHED" },
+          ],
+        } as T;
+      if (method === "DELETE") return {} as T;
+      throw new Error(`Unexpected call ${method} ${path}`);
     },
   },
   model: null,
@@ -76,6 +88,7 @@ beforeEach(async () => {
   await runMigrations(client, MIGRATIONS);
   issueId = (await createIssue(client, ANA, "acme/analytics", { title: "Mart", kind: "model" })).id;
   torn = [];
+  calls = [];
 });
 
 const start = async () => (await requestRun(client, { issueId, agent: "cleanup", requestedBy: ANA })).id;
@@ -91,8 +104,9 @@ describe("the cleanup agent", () => {
     expect(result).toEqual({
       ok: true,
       message:
-        "Removed GR-1's dev build: schema workspace.grain_dev_gr_1, schema workspace.grain_dev_gr_1_base.",
+        'Removed GR-1\'s dev build: schema workspace.grain_dev_gr_1, schema workspace.grain_dev_gr_1_base, dashboard "[GR-1] Payer scorecard".',
     });
+    expect(calls.filter((c) => c.startsWith("DELETE"))).toEqual(["DELETE /api/2.0/lakeview/dashboards/d1"]);
   });
 
   it("leaves an open issue's build alone", async () => {
