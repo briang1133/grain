@@ -202,6 +202,28 @@ describe("dashboardProblems", () => {
   });
 });
 
+describe("encodings", () => {
+  it("reports a widget that draws a field or query its queries do not have", () => {
+    const doc = sample();
+    const w = doc.pages[0]!.layout[1]!.widget as { spec: Record<string, unknown> };
+    w.spec.encodings = {
+      value: { fieldName: "f0" },
+      extra: [{ fieldName: "total", queryName: "main_query" }],
+    };
+    const v = doc.pages[0]!.layout[2]!.widget as { spec: Record<string, unknown> };
+    v.spec.encodings = { fields: [{ fieldName: "f0", queryName: "other_query" }] };
+    delete (doc.datasets[0] as Record<string, unknown>).catalog;
+    delete (doc.datasets[0] as Record<string, unknown>).schema;
+    expect(dashboardProblems(read(doc))).toEqual([
+      { at: "widget Total Claims on Overview", message: "draws total, which none of its queries returns" },
+      {
+        at: "widget Denial Rate Trend on Overview",
+        message: "draws from the query other_query, which the widget does not have",
+      },
+    ]);
+  });
+});
+
 describe("missingColumns", () => {
   it("checks SQL widgets against the columns their query returned, ignoring case", () => {
     const d = read(sample());
