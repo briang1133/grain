@@ -1,10 +1,11 @@
 // Verify (M2, docs/design Verify): the quality gates in order with their state, the data diff and
-// its effect on reported numbers, a SQL box to check the data yourself, the evidence gate, and the
+// its effect on reported numbers, the dashboards' change lists and dev links (M4), a SQL box to check the data yourself, the evidence gate, and the
 // agent runs behind it all. The gates' panels are the same as on the issue page.
 import { RISK_LABELS, STAGE_LABELS } from "@grain/core/issues";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { api, ApiError, type AgentRun, type Issue } from "../api.ts";
+import DashboardsPanel from "../components/DashboardsPanel.tsx";
 import DiffPanel from "../components/DiffPanel.tsx";
 import EvidencePanel from "../components/EvidencePanel.tsx";
 import IssueTabs from "../components/IssueTabs.tsx";
@@ -146,6 +147,7 @@ export default function Verify() {
       </section>
 
       <DiffPanel issueKey={issue.key} refresh={seen} />
+      <DashboardsPanel issueKey={issue.key} refresh={seen} />
       <SqlBox
         key={firstModel ?? ""}
         issueKey={issue.key}

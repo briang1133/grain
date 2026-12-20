@@ -222,6 +222,30 @@ export interface IssuePullRequest {
   updatedAt: string;
 }
 
+/** A dashboard the TRD specifies: what the issue branch changes in it, and its dev dashboard (M4). */
+export interface DashboardView {
+  name: string;
+  title: string;
+  path: string;
+  onBranch: boolean;
+  onMain: boolean;
+  changes: {
+    change: "added" | "removed" | "changed";
+    what: "page" | "dataset" | "widget" | "filter";
+    key: string;
+    name: string;
+    text: string;
+  }[];
+  unmet: string[];
+  problems: string[];
+  dev: { id: string; name: string; url: string | null } | null;
+}
+
+export interface DashboardsView {
+  dashboards: DashboardView[];
+  warning: string | null;
+}
+
 /** The prod deployment of the issue's merged pull request (decision 69). */
 export interface DeploymentView {
   pullRequest: { number: number; url: string } | null;
@@ -474,6 +498,7 @@ export const api = {
   sql: (key: string, target: "dev" | "prod", statement: string) =>
     send<SqlResult>("POST", `/api/issues/${encodeURIComponent(key)}/sql`, { target, statement }),
   deployment: (key: string) => getJson<DeploymentView>(`/api/issues/${encodeURIComponent(key)}/deployment`),
+  dashboards: (key: string) => getJson<DashboardsView>(`/api/issues/${encodeURIComponent(key)}/dashboards`),
   evidence: (key: string) => getJson<EvidenceView>(`/api/issues/${encodeURIComponent(key)}/evidence`),
   publishEvidence: (key: string) =>
     send<{ pullRequest: IssuePullRequest; opened: boolean; path: string; commit: string | null }>(

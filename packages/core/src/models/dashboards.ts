@@ -3,3 +3,4 @@ export * from "./dashboard.ts";
 export * from "./dashboard-spec.ts";
 export * from "./dashboard-resource.ts";
 export * from "./dashboard-test.ts";
+export * from "./dev-dashboards.ts";
