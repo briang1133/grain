@@ -173,7 +173,7 @@ Grain's agents cannot write to prod, so the analytics repo deploys what you merg
          root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}
    ```
 
-2. Copy `examples/analytics-repo/.github/workflows/deploy-prod.yml` into the analytics repo. On every merge to `main` it runs `databricks bundle deploy -t prod`, then `databricks bundle run grain_models -t prod`, then registers each `metric_views/<name>.yml` as a metric view in the prod schema from exactly that file. Keep its job name, **Deploy to prod**: Grain finds the deploy by that check run on the merge commit, with the GitHub App's Checks read permission from step 4.
+2. Copy `examples/analytics-repo/.github/workflows/deploy-prod.yml` into the analytics repo. On every merge to `main` it runs `databricks bundle deploy -t prod`, then `databricks bundle run grain_models -t prod`, then registers each `metric_views/<name>.yml` as a metric view in the prod schema from exactly that file, then publishes every dashboard the bundle declares (decision 83). If someone edited a prod dashboard in the workspace since the last deploy, the deploy fails rather than lose the edit; it never passes `--force`, so bring the edit into the file on a branch. Keep its job name, **Deploy to prod**: Grain finds the deploy by that check run on the merge commit, with the GitHub App's Checks read permission from step 4.
 3. In the analytics repo's **Settings → Secrets and variables → Actions**, add `DATABRICKS_HOST` and the deploy principal's `DATABRICKS_CLIENT_ID` and `DATABRICKS_CLIENT_SECRET`, as in step 6. Never use the app's service principal here.
 4. Let the deploy principal write to the prod schema, and let people read what it builds. As a user who can grant on the prod schema:
 
@@ -224,6 +224,7 @@ Grain runs on Free Edition with these limits (`docs/findings/m0-workspace-limits
 | **Run on prod** in Verify's SQL box fails with a permission error | The app's service principal cannot read prod: run step 8, with your prod schema if it is not `workspace.dental_claims`. It needs only read access there (decision 65) |
 | **Prod deployment** says no "Deploy to prod" check appeared | The analytics repo has no deploy workflow, or its job is not named **Deploy to prod**: step 11 |
 | **Register metric views** fails with a permission error | The deploy principal lacks CAN USE on the warehouse, CREATE TABLE on the prod schema, or ownership of a metric view someone else created: step 11 |
+| The analytics repo's **Deploy to prod** fails because a dashboard was modified in the workspace | Someone edited the prod dashboard in the editor. Export it into the file on a branch (`databricks bundle generate dashboard --resource <key>`), merge, and the deploy goes through. Never deploy with `--force`: it throws the edit away |
 | The analytics repo's **Deploy to prod** fails with a permission error on the prod schema | Step 11's grants to the deploy principal are missing |
 | A model Grain deployed to prod says you lack SELECT permission | The deploy principal owns it. Run `bundle/scripts/grant-deploy.sh` with a group you belong to as a reader group (step 11) |
 
