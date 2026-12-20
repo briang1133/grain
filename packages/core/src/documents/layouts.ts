@@ -5,11 +5,14 @@
 import { parse, stringify } from "yaml";
 import { parseModelLayout, testedRequirements, type ModelLayout } from "../models/layout.ts";
 import { measuredRequirements, parseMetricViewLayout, type MetricViewLayout } from "../models/metric-view.ts";
+import { parseDashboardSpec, specRequirements, type DashboardSpec } from "../models/dashboard-spec.ts";
 import type { Criterion, Trd, TrdProblem } from "./trd.ts";
 
 export const LAYOUT_INFO = "yaml grain-model";
 /** The info string of a metric view layout block (M3). */
 export const METRIC_VIEW_INFO = "yaml grain-metric-view";
+/** The info string of a dashboard spec block (M4). */
+export const DASHBOARD_INFO = "yaml grain-dashboard";
 
 export interface LayoutBlock {
   layout: ModelLayout | null;
@@ -20,6 +23,7 @@ export interface LayoutBlock {
 
 const OPEN = /^ {0,3}(`{3,}|~{3,})\s*yaml\s+grain-model\s*$/;
 const OPEN_METRIC_VIEW = /^ {0,3}(`{3,}|~{3,})\s*yaml\s+grain-metric-view\s*$/;
+const OPEN_DASHBOARD = /^ {0,3}(`{3,}|~{3,})\s*yaml\s+grain-dashboard\s*$/;
 
 /** The YAML of each block opened by `open`, in order, parsed and validated by `check`. Never throws. */
 function fencedBlocks<T>(
@@ -76,6 +80,25 @@ export function metricViewBlock(layout: MetricViewLayout): string {
   return ["```" + METRIC_VIEW_INFO, stringify(layout, { lineWidth: 0 }).trimEnd(), "```"].join("\n");
 }
 
+export interface DashboardBlock {
+  spec: DashboardSpec | null;
+  index: number;
+  problems: string[];
+}
+
+/** The dashboard spec blocks in a piece of Markdown, in order (M4). Never throws. */
+export function dashboardBlocks(markdown: string): DashboardBlock[] {
+  return fencedBlocks(markdown, OPEN_DASHBOARD, (raw) => {
+    const { spec, problems } = parseDashboardSpec(raw);
+    return { layout: spec, problems };
+  }).map(({ layout, index, problems }) => ({ spec: layout, index, problems }));
+}
+
+/** A dashboard spec as the block the TRD holds. */
+export function dashboardBlock(spec: DashboardSpec): string {
+  return ["```" + DASHBOARD_INFO, stringify(spec, { lineWidth: 0 }).trimEnd(), "```"].join("\n");
+}
+
 /** A layout as the block the TRD holds. */
 export function layoutBlock(layout: ModelLayout): string {
   return ["```" + LAYOUT_INFO, stringify(layout, { lineWidth: 0 }).trimEnd(), "```"].join("\n");
@@ -89,7 +112,8 @@ export function layoutBlock(layout: ModelLayout): string {
 export function checkLayouts(trd: Trd, prdRequirements?: readonly Criterion[]): TrdProblem[] {
   const blocks = layoutBlocks(trd.changes);
   const views = metricViewBlocks(trd.changes);
-  if (blocks.length === 0 && views.length === 0) return [];
+  const dashboards = dashboardBlocks(trd.changes);
+  if (blocks.length === 0 && views.length === 0 && dashboards.length === 0) return [];
   const problems: TrdProblem[] = [];
   const names = new Set<string>();
   const tested = new Set<string>();
@@ -113,6 +137,17 @@ export function checkLayouts(trd: Trd, prdRequirements?: readonly Criterion[]): 
     }
     names.add(v.layout.name);
     for (const id of measuredRequirements(v.layout)) tested.add(id);
+  }
+  // A dashboard's widgets are tested by running their queries in the dev schema (decision 80).
+  const files = new Set<string>();
+  for (const d of dashboards) {
+    for (const p of d.problems)
+      problems.push({ severity: "error", at: "changes", message: `Dashboard spec ${d.index} ${p}` });
+    if (!d.spec) continue;
+    if (files.has(d.spec.name))
+      problems.push({ severity: "error", at: "changes", message: `${d.spec.name} has two dashboard specs.` });
+    files.add(d.spec.name);
+    for (const id of specRequirements(d.spec)) tested.add(id);
   }
   // Relationship tests run in the issue's dev schema: a bare name finds only the models built
   // there, so any other table must be named in full. A test against its own model never passes.
@@ -153,7 +188,7 @@ export function checkLayouts(trd: Trd, prdRequirements?: readonly Criterion[]): 
         problems.push({
           severity: "error",
           at: r.id,
-          message: `${r.id} has no test in any model layout or measure in any metric view layout.`,
+          message: `${r.id} has no test in any model layout, measure in any metric view layout, or widget in any dashboard spec.`,
         });
       }
     }

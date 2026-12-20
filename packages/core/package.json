@@ -10,7 +10,7 @@
     "./documents": "./src/documents/index.ts",
     "./models": "./src/models/layout.ts",
     "./metric-views": "./src/models/metric-view.ts",
-    "./dashboards": "./src/models/dashboard.ts",
+    "./dashboards": "./src/models/dashboards.ts",
     "./environments": "./src/config/environments.ts",
     "./agents/local": "./src/agents/local.ts"
   },

@@ -264,11 +264,15 @@ export function cleanDashboardFile(text: string): string {
 export interface DashboardChange {
   change: "added" | "removed" | "changed";
   what: "page" | "dataset" | "widget" | "filter";
+  /** The page's, widget's or dataset's name in the file, which stays when its title changes. */
+  key: string;
+  /** Its title or label, as a reader sees it. */
   name: string;
   text: string;
 }
 
-const KINDS: Record<string, string> = {
+/** Widget types Grain knows, with how the change list names them. */
+export const WIDGET_KINDS: Record<string, string> = {
   counter: "counter",
   line: "line chart",
   bar: "bar chart",
@@ -285,7 +289,7 @@ const KINDS: Record<string, string> = {
   "filter-text-entry": "text filter",
   "range-slider": "range slider",
 };
-const kind = (type: string) => KINDS[type] ?? type.replace(/[-_]/g, " ");
+const kind = (type: string) => WIDGET_KINDS[type] ?? type.replace(/[-_]/g, " ");
 const quoted = (s: string) => `“${s}”`;
 const list = (xs: string[]) =>
   xs.length <= 1 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
@@ -361,11 +365,18 @@ export function dashboardChanges(main: Dashboard | null, issue: Dashboard): Dash
   for (const p of issue.pages) {
     const old = pagesBefore.get(p.name);
     if (!old)
-      changes.push({ change: "added", what: "page", name: p.label, text: `Added page ${quoted(p.label)}` });
+      changes.push({
+        change: "added",
+        what: "page",
+        key: p.name,
+        name: p.label,
+        text: `Added page ${quoted(p.label)}`,
+      });
     else if (old.label !== p.label)
       changes.push({
         change: "changed",
         what: "page",
+        key: p.name,
         name: p.label,
         text: `Renamed page ${quoted(old.label)} to ${quoted(p.label)}`,
       });
@@ -375,6 +386,7 @@ export function dashboardChanges(main: Dashboard | null, issue: Dashboard): Dash
       changes.push({
         change: "removed",
         what: "page",
+        key: p.name,
         name: p.label,
         text: `Removed page ${quoted(p.label)}`,
       });
@@ -384,7 +396,13 @@ export function dashboardChanges(main: Dashboard | null, issue: Dashboard): Dash
   for (const w of widgetsAfter.values()) {
     const old = widgetsBefore.get(w.name);
     if (!old) {
-      changes.push({ change: "added", what: what(w), name: w.label, text: `Added ${describeWidget(w)}` });
+      changes.push({
+        change: "added",
+        what: what(w),
+        key: w.name,
+        name: w.label,
+        text: `Added ${describeWidget(w)}`,
+      });
       continue;
     }
     const parts = widgetChange(old, w);
@@ -392,13 +410,20 @@ export function dashboardChanges(main: Dashboard | null, issue: Dashboard): Dash
       changes.push({
         change: "changed",
         what: what(w),
+        key: w.name,
         name: w.label,
         text: `Changed ${kind(w.type)} ${quoted(w.label)} ${where(w)}: ${parts.join("; ")}`,
       });
   }
   for (const w of widgetsBefore.values())
     if (!widgetsAfter.has(w.name))
-      changes.push({ change: "removed", what: what(w), name: w.label, text: `Removed ${describeWidget(w)}` });
+      changes.push({
+        change: "removed",
+        what: what(w),
+        key: w.name,
+        name: w.label,
+        text: `Removed ${describeWidget(w)}`,
+      });
 
   const datasetsBefore = new Map(before.datasets.map((d) => [d.name, d]));
   const datasetsAfter = new Map(issue.datasets.map((d) => [d.name, d]));
@@ -409,6 +434,7 @@ export function dashboardChanges(main: Dashboard | null, issue: Dashboard): Dash
       changes.push({
         change: "added",
         what: "dataset",
+        key: d.name,
         name: d.label,
         text: `Added dataset ${quoted(d.label)} (${reads})`,
       });
@@ -419,6 +445,7 @@ export function dashboardChanges(main: Dashboard | null, issue: Dashboard): Dash
       changes.push({
         change: "changed",
         what: "dataset",
+        key: d.name,
         name: d.label,
         text: `Changed dataset ${quoted(d.label)}: ${parts.join("; ")}`,
       });
@@ -428,6 +455,7 @@ export function dashboardChanges(main: Dashboard | null, issue: Dashboard): Dash
       changes.push({
         change: "removed",
         what: "dataset",
+        key: d.name,
         name: d.label,
         text: `Removed dataset ${quoted(d.label)}`,
       });
