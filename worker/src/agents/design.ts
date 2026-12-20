@@ -10,10 +10,12 @@ import {
   parseTrd,
   readTrdDraft,
   renderTrd,
+  type RepoDashboard,
   type RepoMetricView,
   type RepoModel,
   type TrdDraft,
 } from "@grain/core/documents";
+import { parseDashboard } from "@grain/core/dashboards";
 import { layoutFromMetricView } from "@grain/core/metric-views";
 import { issueBranch } from "@grain/core/issues";
 import { agentAuthor, gateApproved, saveDraft } from "@grain/db";
@@ -69,6 +71,23 @@ async function repoMetricViews(ctx: AgentContext, text: string): Promise<RepoMet
   return views;
 }
 
+/** The dashboard files in the repo's dashboards folder on the issue's branch (M4), read. */
+async function repoDashboards(ctx: AgentContext): Promise<RepoDashboard[]> {
+  const branch = ctx.issue.branch ?? issueBranch(ctx.issue.key);
+  const paths = (await ctx.specs.listFiles(ctx.config.paths.dashboards, branch)).filter((p) =>
+    p.endsWith(".lvdash.json"),
+  );
+  const dashboards: RepoDashboard[] = [];
+  for (const path of paths.slice(0, MAX_MODELS)) {
+    const name = path.slice(path.lastIndexOf("/") + 1).replace(/\.lvdash\.json$/, "");
+    if (!/^[a-z][a-z0-9_]*$/.test(name)) continue;
+    const file = await ctx.specs.readFile(path, branch);
+    if (!file) continue;
+    dashboards.push({ name, path, dashboard: parseDashboard(file.content).dashboard });
+  }
+  return dashboards;
+}
+
 export const designAgent: AgentCode = async (ctx) => {
   const { run, issue, db, model, progress, definition } = ctx;
   await progress(`Loaded the ${definition.name} agent's definition from the analytics repo`);
@@ -90,8 +109,9 @@ export const designAgent: AgentCode = async (ctx) => {
   const current = trdDoc.markdown ? parseTrd(trdDoc.markdown).trd : emptyTrd();
   const models = await repoModels(ctx, prdDoc.markdown);
   const metricViews = await repoMetricViews(ctx, `${issue.title}\n${prdDoc.markdown}`);
+  const dashboards = await repoDashboards(ctx);
   await progress(
-    `Read the signed-off PRD (${count(prd.requirements.length, "requirement", "requirements")}), ${trdDoc.source}, ${count(models.length, "model", "models")} and ${count(metricViews.length, "metric view", "metric views")} in the repo`,
+    `Read the signed-off PRD (${count(prd.requirements.length, "requirement", "requirements")}), ${trdDoc.source}, ${count(models.length, "model", "models")}, ${count(metricViews.length, "metric view", "metric views")} and ${count(dashboards.length, "dashboard", "dashboards")} in the repo`,
   );
   // A metric view the PRD names brings its tables, so a change to it can use their columns.
   const tables = await tableFacts(ctx, [
@@ -109,6 +129,7 @@ export const designAgent: AgentCode = async (ctx) => {
     tables,
     models,
     metricViews,
+    dashboards,
     current,
   };
   const prompt = draftTrdPrompt(input, randomBytes(9).toString("hex"));
@@ -160,25 +181,29 @@ export const designAgent: AgentCode = async (ctx) => {
       "Someone changed the TRD while the agent was drafting. Nothing was overwritten; run the agent again.",
     );
   }
-  const names = [...best.layouts, ...best.metricViews].map((l) => l.name).join(", ");
+  const names = [...best.layouts, ...best.metricViews, ...best.dashboards].map((l) => l.name).join(", ");
   const what = [
-    ...(best.layouts.length > 0 || best.metricViews.length === 0
+    ...(best.layouts.length > 0 || (best.metricViews.length === 0 && best.dashboards.length === 0)
       ? [count(best.layouts.length, "model layout", "model layouts")]
       : []),
     ...(best.metricViews.length > 0
       ? [count(best.metricViews.length, "metric view layout", "metric view layouts")]
+      : []),
+    ...(best.dashboards.length > 0
+      ? [count(best.dashboards.length, "dashboard spec", "dashboard specs")]
       : []),
   ].join(" and ");
   await progress(`Saved the TRD draft (version ${saved.draft.version}) with ${what}: ${names}`, {
     draftVersion: saved.draft.version,
     models: best.layouts.map((l) => l.name),
     metricViews: best.metricViews.map((v) => v.name),
+    dashboards: best.dashboards.map((d) => d.name),
   });
   const left = best.problems.length;
   return {
     summary:
       left === 0
-        ? `Drafted the TRD with ${what.replaceAll(" layouts", "s").replaceAll(" layout", "")} (${names}); every requirement has a test or a measure. Review it, then commit and approve the design.`
+        ? `Drafted the TRD with ${what.replaceAll(" layouts", "s").replaceAll(" layout", "").replaceAll(" specs", "s").replaceAll(" spec", "")} (${names}); every requirement has a test, a measure or a widget. Review it, then commit and approve the design.`
         : `Drafted the TRD with ${count(left, "problem", "problems")} to fix before approval: ${best.problems.slice(0, 2).join(" ")}`,
   };
 };
