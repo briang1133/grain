@@ -20,6 +20,7 @@
     "standards": "tsx src/standards.ts",
     "fix": "tsx src/fix.ts",
     "m3": "tsx src/m3.ts",
+    "m4": "tsx src/m4.ts",
     "m4-spike": "tsx src/m4-spike.ts"
   },
   "devDependencies": {

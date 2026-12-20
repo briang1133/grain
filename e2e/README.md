@@ -326,6 +326,57 @@ npm run e2e:m3 -- --after-merge GR-<n>
 
 The report, the TRD, the diff (`diff.json`), the evidence pack and a screenshot of Verify go to `e2e/results/m3-<time>/`. Part 2 writes the view's definition as prod holds it to `e2e/results/m3-after-merge-<time>/prod-view.yml`. Part 1 takes about as long as the evidence check: a build, the measure tests and two views in the data diff.
 
+## M4: dashboards
+
+`src/m4.ts` proves the M4 acceptance criteria (`docs/backlog/M4-dashboards.md`). It runs in two parts, because the agents never merge: a person does.
+
+**Part 1, criterion 3 (the default).** It creates one issue of kind *Dashboard*, titled `E2E payer filter <time>`. The issue asks for a filter by payer on the **Payer Performance** page of the analytics repo's existing `claim_rejection_performance` dashboard (M4 task 1). The test commits and signs off the PRD through the app's API. Then the design agent drafts the TRD's dashboard spec, which is committed and approved through the API. With `--own-trd`, the test writes the spec itself: one multi-select filter titled "Payer" on `payer_name`. Then, from the issue's page, it runs **Build with the agent**, **Run the tests**, **Compare with main** and **Accept and open PR**. It passes when:
+
+- the TRD has a dashboard spec for the file, and the design can be approved;
+- the build agent commits the file on the issue's branch, with no dataset pinned to a catalog or schema;
+- every dataset and widget query passes in the issue's dev schema;
+- there is a dev dashboard for the issue;
+- the change list names the new "Payer" filter, both from the API and on the Verify page, next to a link to the dev dashboard;
+- the pull request holds the dashboard file and `specs/<issue>/evidence.md`, and the evidence lists the dashboard's changes.
+
+**Part 1 with `--new`, criterion 1.** The same flow, for a new dashboard `payer_rejection_overview` over the existing metric view `claims_trend_metrics`: a counter, a line chart and a payer filter. The pull request must also hold the dashboard's prod bundle resource.
+
+**Part 2, criterion 2.** Merge the pull request and let the analytics repo's deploy workflow finish. Its **Publish dashboards** step is decision 83. Then run part 2 with the issue's key. It checks that:
+
+- the pull request is merged;
+- the deploy succeeded on the merge commit;
+- the prod dashboard, found by its bundle resource's display name, has no changes from the file on main once the API's per-dataset catalog and schema are removed. That is the same file the dev dashboard was made from;
+- the prod dashboard is published.
+
+It reads prod as you, through the Databricks CLI, and changes nothing.
+
+**Part 1 writes to the analytics repo and the workspace:**
+
+- the branch `grain/gr-<n>`;
+- the dev schema `workspace.grain_dev_gr_<n>`;
+- the dev dashboard `[GR-<n>] <title>` in `/Shared/grain/dev-dashboards`;
+- one open pull request.
+
+Nothing in prod. **Merging that pull request changes the prod dashboard.** Close it instead if that is not wanted, and criterion 2 stays unproven. Closing the issue removes the dev schema and moves the dev dashboard to the trash. To open the dev dashboard yourself, be in a group listed under `reader_groups` (decision 82).
+
+```bash
+npm run e2e:m4
+```
+
+```bash
+npm run e2e:m4 -- --own-trd
+```
+
+```bash
+npm run e2e:m4 -- --new --own-trd
+```
+
+```bash
+npm run e2e:m4 -- --after-merge GR-<n>
+```
+
+The report, the TRD, the dashboards view (`dashboards.json`), the evidence pack and a screenshot of Verify go to `e2e/results/m4-<time>/`. Part 2 writes the prod dashboard as the workspace stores it to `e2e/results/m4-after-merge-<time>/prod.lvdash.json`.
+
 ## M4 spike S4: dashboards in a dev schema
 
 `src/m4-spike.ts` answers three questions the dashboard docs leave open (`docs/findings/m4-dashboard-docs.md`). It runs as you, through the Databricks CLI, and does not use the app. It creates the schema `<catalog>.grain_m4_spike` with two objects named as in prod that return no rows, a view `fact_claim` and a copy of the metric view `claims_trend_metrics`. Then it creates two dashboards from one file, one on the spike schema and one on prod, publishes both and opens their links. It checks that:
