@@ -49,7 +49,7 @@ describe("the design agent's prompt", () => {
     expect(p.system).toContain("lines that read DATA-n1");
     expect(p.system).toContain("Every requirement (R1, R2, R3, R4, R5)");
     expect(p.system).toContain("never {{ ... }}");
-    expect(p.user.split("\n").filter((l) => l === "DATA-n1")).toHaveLength(8);
+    expect(p.user.split("\n").filter((l) => l === "DATA-n1")).toHaveLength(10);
     expect(p.user).toContain("stg_claims (pipelines/stg_claims.sql)");
   });
 });
@@ -111,8 +111,8 @@ describe("reading the design agent's reply", () => {
         expect.stringMatching(/^Model layout 2: /),
         "mart_payer_adjudication_monthly reads workspace.other.secret_table, which is neither a table the PRD names nor a model.",
         "mart_payer_adjudication_monthly has a test for R9, which is not in the PRD.",
-        "No test or measure proves R1.",
-        "No test or measure proves R5.",
+        "No test, measure or widget proves R1.",
+        "No test, measure or widget proves R5.",
       ]),
     );
   });
@@ -167,7 +167,7 @@ describe("reading the design agent's reply", () => {
     });
     expect(readTrdDraft(reply([]), input())).toMatchObject({
       ok: false,
-      error: "The model's reply has no model layout and no metric view layout.",
+      error: "The model's reply has no model layout, no metric view layout and no dashboard spec.",
     });
   });
 });

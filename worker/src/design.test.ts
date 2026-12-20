@@ -174,7 +174,7 @@ describe("the design agent", () => {
     expect(result).toEqual({
       ok: true,
       message:
-        "Drafted the TRD with 1 model (mart_payer_adjudication_monthly); every requirement has a test or a measure. Review it, then commit and approve the design.",
+        "Drafted the TRD with 1 model (mart_payer_adjudication_monthly); every requirement has a test, a measure or a widget. Review it, then commit and approve the design.",
     });
     expect(prompts[0]!.user).toContain("stg_claims (pipelines/stg_claims.sql)");
     expect(prompts[0]!.user).toContain("workspace.dental_claims.fact_claim");
@@ -216,7 +216,7 @@ describe("the design agent", () => {
     replies = [JSON.stringify({ ...JSON.parse(reply([])), metricViews: [view] })];
     const result = await runAgent(deps(), await start());
     expect(result.message).toBe(
-      "Drafted the TRD with 1 metric view (claims_trend_metrics); every requirement has a test or a measure. Review it, then commit and approve the design.",
+      "Drafted the TRD with 1 metric view (claims_trend_metrics); every requirement has a test, a measure or a widget. Review it, then commit and approve the design.",
     );
     expect(prompts[0]!.user).toContain(
       "claims_trend_metrics (metric_views/claims_trend_metrics.yml)\n- dimensions: claim_month\n- measures: claim_count\nYAML:",
@@ -235,11 +235,11 @@ describe("the design agent", () => {
     };
     replies = [reply([untested]), reply()];
     expect((await runAgent(deps(), await start())).ok).toBe(true);
-    expect(prompts[1]!.user).toContain("- No test or measure proves R2.");
+    expect(prompts[1]!.user).toContain("- No test, measure or widget proves R2.");
 
     replies = [reply([untested]), reply([untested])];
     expect((await runAgent(deps(), await start())).message).toMatch(
-      /^Drafted the TRD with 4 problems to fix before approval: No test or measure proves R2\./,
+      /^Drafted the TRD with 4 problems to fix before approval: No test, measure or widget proves R2\./,
     );
   });
 
