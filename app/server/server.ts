@@ -19,6 +19,7 @@ import { databricksModel } from "./model.ts";
 import { ensureAgentJob, readRunnerSettings, reconcileRuns, workspaceApi } from "./agent-jobs.ts";
 import { registerAgentRoutes, startCleanup, startFollowUp, type RunnerState } from "./agents-api.ts";
 import { registerCatalogRoutes } from "./catalog-api.ts";
+import { registerDashboardRoutes, workspaceUrlFrom } from "./dashboards-api.ts";
 import { registerSqlRoutes } from "./sql-api.ts";
 import { readStarterFiles, registerSetupRoutes } from "./setup-api.ts";
 import { workspaceChecks } from "./setup-checks.ts";
@@ -269,6 +270,21 @@ createApp({
           );
           return { columns, rows };
         },
+      });
+
+      // The issue's dashboards on Verify (M4): the change list from the branch and the dev dashboard.
+      registerDashboardRoutes(app, {
+        db,
+        databaseReady: () => database.state === "ready",
+        config: async () => {
+          const status = await readConfig();
+          return status.state === "valid"
+            ? { ok: true, config: status.config }
+            : { ok: false, reason: status.state.replace("_", " ") };
+        },
+        specRepo: () => specRepo,
+        workspace: sqlWorkspace,
+        workspaceUrl: workspaceUrlFrom(process.env.DATABRICKS_HOST),
       });
 
       // First-run setup (decision 67): the starter .grain/ folder, staged next to the server, or the

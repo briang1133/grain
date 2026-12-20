@@ -16,20 +16,21 @@ import {
   dashboardResource,
   dashboardResourcePath,
   datasetReads,
+  DEV_DASHBOARD_FOLDER,
+  devDashboardName,
   existingDashboardResource,
+  listDashboards,
   parseDashboard,
   warehouseVariable,
   type DashboardSpec,
 } from "@grain/core/dashboards";
 import { createMetricViewStatement, layoutFromMetricView, metricViewPath } from "@grain/core/metric-views";
 import { WorkspaceError } from "../workspace.ts";
+
+export { DEV_DASHBOARD_FOLDER, devDashboardName };
 import type { AgentContext } from "./types.ts";
 
 const ATTEMPTS = 3;
-/** Where dev dashboards live: a shared folder, because a service principal's home is not documented. */
-export const DEV_DASHBOARD_FOLDER = "/Shared/grain/dev-dashboards";
-/** A dev dashboard's name: one per issue and dashboard file. */
-export const devDashboardName = (issueKey: string, title: string) => `[${issueKey}] ${title}`;
 
 export interface DashboardBuild {
   commit: (path: string, content: string, message: string) => Promise<string>;
@@ -55,28 +56,10 @@ async function exists(ctx: AgentContext, full: string): Promise<boolean> {
 }
 
 /** Every dashboard in the workspace, not in the trash, whose display name passes `match`. */
-export async function findDashboards(
+export const findDashboards = (
   ctx: Pick<AgentContext, "workspace">,
   match: (displayName: string) => boolean,
-): Promise<{ id: string; name: string }[]> {
-  const found: { id: string; name: string }[] = [];
-  let token = "";
-  for (let page = 0; page < 50; page++) {
-    const res = await ctx.workspace.call<{
-      dashboards?: { dashboard_id: string; display_name?: string; lifecycle_state?: string }[];
-      next_page_token?: string;
-    }>(
-      "GET",
-      `/api/2.0/lakeview/dashboards?page_size=1000${token ? `&page_token=${encodeURIComponent(token)}` : ""}`,
-    );
-    for (const d of res.dashboards ?? [])
-      if (d.display_name !== undefined && match(d.display_name) && d.lifecycle_state !== "TRASHED")
-        found.push({ id: d.dashboard_id, name: d.display_name });
-    if (!res.next_page_token) break;
-    token = res.next_page_token;
-  }
-  return found;
-}
+) => listDashboards(ctx.workspace, match);
 
 /** Write the file from the spec with the model, until it passes the checks or the tries run out. */
 async function editFile(
