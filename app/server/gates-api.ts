@@ -15,6 +15,7 @@ import {
   getDraft,
   getIssue,
   lastPrdSignOff,
+  listQuestions,
   requiredGates,
   runIds,
   type GateRecord,
@@ -77,6 +78,10 @@ async function assess(deps: DocumentApiDeps, issue: Issue): Promise<Assessment> 
   const signOff = await lastPrdSignOff(deps.db, issue.id);
   const policy = await requiredGates(deps.db, issue);
   const evidence = await evidenceRuns(deps.db, issue.id);
+  // A decision an agent could not make alone stops design approval until a person answers it (M5 task 6).
+  const decisions = (await listQuestions(deps.db, issue.id)).filter(
+    (q) => q.recommendation !== null && q.answer === null && q.settledByRunId === null,
+  );
 
   const blockersFor = (gate: GateType): string[] => {
     if (gate === "prd_signoff") {
@@ -93,6 +98,7 @@ async function assess(deps: DocumentApiDeps, issue: Issue): Promise<Assessment> 
         .filter((p) => p.severity === "error")
         .map((p) => p.message);
       blockers.push(...documentBlockers("TRD", trd, errors));
+      for (const q of decisions) blockers.push(`Answer the ${q.agent} agent's decision: ${q.question}`);
       for (const r of coverage(requirements, parsed, signOff?.requirements ?? null)) {
         if (r.state === "open") blockers.push(`${r.id} is not covered by the TRD.`);
         if (r.state === "decision") blockers.push(`${r.id} has an open decision in the TRD.`);

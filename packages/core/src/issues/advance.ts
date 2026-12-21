@@ -1,7 +1,7 @@
 // What Grain does next on an issue when the policy lets it move work on by itself (M5 task 4,
 // decision 88). Pure: the facts are gathered by the app. Grain stops at every gate the issue's risk
-// score asks a person for, at every failed agent run, at a question an agent asked, and at anything
-// a person is in the middle of; it never merges.
+// score asks a person for, at every failed agent run, at a question or decision an agent asked (M5
+// task 6), and at anything a person is in the middle of; it never merges.
 import type { Stage } from "./index.ts";
 import type { GateType, PolicyGate } from "./transitions.ts";
 
@@ -28,6 +28,8 @@ export interface AdvanceFacts {
   /** The agent running on the issue now, if any. */
   active: string | null;
   openQuestions: number;
+  /** Decisions people made on the design agent's questions that the TRD does not take in yet (M5 task 6). */
+  decisionsToApply?: number;
   /** Whether the latest build, tests and data diff make evidence that can be published. */
   evidence: { ready: true } | { ready: false; reason: string };
   pullRequest: boolean;
@@ -68,6 +70,9 @@ export function nextStep(f: AdvanceFacts): AdvanceStep {
         : { wait: "A person signs off the PRD." };
     case "tech_design": {
       if (f.approved.has("approve_design")) return { do: "move", to: "build" };
+      // A person answered the design agent's decisions: it drafts again so the TRD takes them in.
+      if ((f.decisionsToApply ?? 0) > 0)
+        return failed("design", f.latest.design) ?? { do: "run", agent: "design" };
       if (f.trd.state === "draft") {
         return f.trd.by === "agent:design"
           ? { do: "commit_trd" }

@@ -5,8 +5,10 @@ import { join } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import type { CompletionRequest, ModelProvider } from "@grain/core";
 import {
+  answerQuestion,
   approveGate,
   createIssue,
+  listQuestions,
   getDraft,
   MIGRATIONS,
   requestRun,
@@ -54,8 +56,9 @@ const model: ModelProvider = {
   },
 };
 
-const reply = (models: unknown[] = [LAYOUT]) =>
+const reply = (models: unknown[] = [LAYOUT], extra: Record<string, unknown> = {}) =>
   JSON.stringify({
+    ...extra,
     summary: "One mart. [R1, R2, R3, R4, R5]",
     changes: "Add the mart. [R1]",
     models,
@@ -165,6 +168,38 @@ describe("the design agent", () => {
     // Every model test of both drafts was compiled; none was run for rows.
     expect(statements.every((s) => s.endsWith(") AS grain_check LIMIT 0"))).toBe(true);
     expect(statements.length).toBe(8);
+  });
+
+  it("asks a decision it could not make alone with its recommendation, then applies the answer (M5 task 6)", async () => {
+    await signOff();
+    const decision = {
+      question: "Should voided claims count toward the payer's timeliness?",
+      recommendation: "Leave them out: a void never reaches adjudication.",
+    };
+    replies = [reply([LAYOUT], { questions: [decision, decision] })];
+    const first = await runAgent(deps(), await start());
+    expect(first).toMatchObject({
+      ok: true,
+      message: expect.stringContaining("1 decision waits for a person"),
+    });
+    const [asked] = await listQuestions(client, issueId);
+    expect(asked).toMatchObject({ agent: "design", ...decision, answer: null });
+
+    // Asked again while open, the same decision is not asked twice.
+    replies = [reply([LAYOUT], { questions: [decision] })];
+    await runAgent(deps(), await start());
+    expect(prompts[1]!.user).toContain("Questions you asked that are still open");
+    expect(await listQuestions(client, issueId)).toHaveLength(1);
+
+    await answerQuestion(client, ANA, issueId, asked!.id, "Leave them out.");
+    replies = [reply()];
+    const third = await runAgent(deps(), await start());
+    expect(third).toMatchObject({
+      ok: true,
+      message: expect.stringContaining("Applied 1 decision people made."),
+    });
+    expect(prompts[2]!.user).toContain("Decided: Leave them out.");
+    expect((await listQuestions(client, issueId))[0]!.settledByRunId).not.toBeNull();
   });
 
   it("drafts the TRD from the signed-off PRD with a model layout, reading the repo's models and the tables", async () => {

@@ -104,8 +104,12 @@ export function eventDetail(event: Pick<AuditEvent, "type" | "payload">): string
   if (event.type === "gate.approved" || event.type === "gates.cleared") return str(p.reason) || null;
   if (event.type === "agent.revised_section") return `Instruction: ${str(p.instruction)} (${str(p.model)})`;
   if (event.type === "agent.revise_failed") return `${str(p.error)} Instruction: ${str(p.instruction)}`;
-  if (event.type === "agent.asked" && Array.isArray(p.questions))
-    return (p.questions as unknown[]).map(str).join(" ");
+  if (event.type === "agent.asked" && Array.isArray(p.questions)) {
+    const recs = Array.isArray(p.recommendations) ? (p.recommendations as unknown[]) : [];
+    return (p.questions as unknown[])
+      .map((q, i) => (recs[i] ? `${str(q)} (recommends: ${str(recs[i])})` : str(q)))
+      .join(" ");
+  }
   if (event.type === "question.answered") return str(p.answer);
   if (event.type === "document.committed") return `${str(p.path)} at ${str(p.commit).slice(0, 12)}`;
   if (

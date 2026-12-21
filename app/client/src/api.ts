@@ -90,6 +90,8 @@ export interface AgentQuestion {
   id: number;
   agent: string;
   question: string;
+  /** What the agent recommends, for a decision it could not make alone; null for a clarifying question. */
+  recommendation: string | null;
   answer: string | null;
   answeredBy: string | null;
   answeredAt: string | null;

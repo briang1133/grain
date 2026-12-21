@@ -49,12 +49,30 @@ describe("the design agent's prompt", () => {
     expect(p.system).toContain("lines that read DATA-n1");
     expect(p.system).toContain("Every requirement (R1, R2, R3, R4, R5)");
     expect(p.system).toContain("never {{ ... }}");
-    expect(p.user.split("\n").filter((l) => l === "DATA-n1")).toHaveLength(10);
+    expect(p.user.split("\n").filter((l) => l === "DATA-n1")).toHaveLength(14);
     expect(p.user).toContain("stg_claims (pipelines/stg_claims.sql)");
   });
 });
 
+const q = (n: number) => ({ question: `Decision ${n}?`, recommendation: `Option ${n}.` });
+
 describe("reading the design agent's reply", () => {
+  it("reads the decisions it could not make alone, at most three, and puts made ones in the prompt (M5 task 6)", () => {
+    const read = readTrdDraft(reply([sample()], { questions: [q(1), q(2), q(3), q(4)] }), input());
+    expect(read.ok && read.draft.questions).toEqual([q(1), q(2), q(3)]);
+    const bad = readTrdDraft(reply([sample()], { questions: [{ question: "No recommendation?" }] }), input());
+    expect(bad.ok && bad.draft.questions).toEqual([]);
+    const p = draftTrdPrompt(
+      {
+        ...input(),
+        decisions: { answered: [{ question: "Count voids?", answer: "No." }], open: ["Which month?"] },
+      },
+      "n1",
+    );
+    expect(p.user).toContain("- Count voids?\n  Decided: No.");
+    expect(p.user).toContain("- Which month?");
+  });
+
   it("carries the criteria from the PRD, puts each layout in Proposed changes, and keeps extra sections", () => {
     const read = readTrdDraft(reply(), input());
     expect(read.ok).toBe(true);

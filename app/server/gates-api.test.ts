@@ -2,6 +2,8 @@ import type { AddressInfo } from "node:net";
 import type { PGlite } from "@electric-sql/pglite";
 import type { DiffResult } from "@grain/core";
 import {
+  askQuestions,
+  answerQuestion,
   approveGate,
   recordDiffResults,
   recordTestResults,
@@ -238,6 +240,24 @@ describe("sign-offs and approvals", () => {
       "R2 is stale: The TRD carries an older version of it.",
     );
     expect((await call("POST", "/api/issues/GR-1/gates/prd_signoff/approve", {})).status).toBe(409);
+  });
+
+  it("stops design approval until a person answers an agent's decision (M5 task 6)", async () => {
+    await preparedIssue();
+    await call("POST", "/api/issues/GR-1/gates/prd_signoff/approve", {});
+    const carried = (await call("GET", "/api/issues/GR-1/trd")).body.prdRequirements;
+    await call("PUT", "/api/issues/GR-1/trd", { version: 0, trd: trd(carried) });
+    await call("POST", "/api/issues/GR-1/trd/commit", { version: 1 });
+    const run = await requestRun(client, { issueId: 1, agent: "design", requestedBy: ANA });
+    const [q] = await askQuestions(client, run, [
+      "Clarifying only?",
+      { question: "Count voided claims?", recommendation: "Leave them out." },
+    ]).then((list) => list.slice(1));
+    expect((await gate("approve_design")).blockers).toEqual([
+      "Answer the design agent's decision: Count voided claims?",
+    ]);
+    await answerQuestion(client, ANA, 1, q!.id, "Leave them out.");
+    expect((await gate("approve_design")).blockers).toEqual([]);
   });
 
   it("withdraws a gate with a reason, and refuses one with no reason or nothing to withdraw", async () => {

@@ -60,6 +60,17 @@ export interface TrdDraftInput {
   dashboards?: RepoDashboard[];
   /** The TRD as it stands, so sections nobody asked to change are not lost. */
   current: Trd;
+  /** Decisions the agent asked people to make (M5 task 6): answered ones to apply, open ones not to ask again. */
+  decisions?: { answered: { question: string; answer: string }[]; open: string[] };
+}
+
+/** At most this many decisions asked in one draft. */
+export const MAX_DESIGN_QUESTIONS = 3;
+
+/** A decision the design agent could not make alone, with the option it recommends. */
+export interface DesignQuestion {
+  question: string;
+  recommendation: string;
 }
 
 const LAYOUT_SHAPE = `{"name": "mart_x" (lowercase, digits, underscores), "description": string, "layer": "staging" | "intermediate" | "mart", "materialization": "materialized_view", "grain": "one row per ...", "schedule": string, "owner": string, "sensitivity": "public" | "internal" | "confidential" | "restricted", "tags": [string], "sources": ["catalog.schema.table" or another model's name], "keys": {"primary": [column names], "requirement": "R1"}, "columns": [{"name": string, "type": "STRING" | "BIGINT" | "INT" | "DOUBLE" | "DATE" | "TIMESTAMP" | "BOOLEAN" | "DECIMAL(p,s)", "description": string, "definition": "how it is computed, in words or SQL", "requirements": ["R1"], "tests": [{"type": ${COLUMN_TESTS.map((t) => `"${t}"`).join(" | ")}, "requirement": "R1", plus "values": [..] for accepted_values, "min"/"max" for range, "to": "table", "column": "col" for relationship}]}], "tests": [{"name": string, "requirement": "R1", "description": string, "sql": "a query returning the rows that break it, or \\"\\""}]}`;
@@ -119,7 +130,14 @@ export function draftTrdPrompt(input: TrdDraftInput, nonce: string): CompletionR
     )
     .join("\n\n");
   const dashboards = (input.dashboards ?? []).map(dashboardLines).join("\n\n");
-  const marker = fenceMarker([input.title, prd, tables, models, views, dashboards], nonce);
+  const decisionsMade = (input.decisions?.answered ?? [])
+    .map((d) => `- ${d.question}\n  Decided: ${d.answer}`)
+    .join("\n");
+  const decisionsOpen = (input.decisions?.open ?? []).map((q) => `- ${q}`).join("\n");
+  const marker = fenceMarker(
+    [input.title, prd, tables, models, views, dashboards, decisionsMade, decisionsOpen],
+    nonce,
+  );
   const block = (label: string, text: string) =>
     [`${label}:`, marker, text.trim() || "(none)", marker].join("\n");
   const ids = input.prd.requirements.map((r) => r.id).join(", ");
@@ -140,12 +158,13 @@ export function draftTrdPrompt(input: TrdDraftInput, nonce: string): CompletionR
       `- Give one model layout per new or changed model. Every requirement (${ids}) must be proved by at least one test in the model layouts, at least one measure in the metric view layouts, or at least one widget in the dashboard specs, and every test names exactly one requirement. The primary key's uniqueness is tested automatically under keys.requirement.`,
       "- In a metric view layout, every table is fully qualified (catalog.schema.table) and is one the material lists. Refer to the fact table's columns as source.column and a join's columns as name.column. Each measure is one aggregate expression and lists the requirements it serves; Grain tests each measure against a plain SQL calculation over the source. compare_by names the dimensions the comparison with prod groups by. Never write $$. When changing an existing metric view, keep its name and the dimensions and measures the PRD does not change.",
       "- Use only table names, column names and values that appear in the material. Sources outside the repo are fully qualified (catalog.schema.table); another model is named bare. Never write placeholders such as <name>. If something cannot be decided from the material, say so in openDecisions with your recommendation.",
+      `- When a choice changes what the numbers mean or who sees them and neither the PRD nor the material settles it, do not decide it alone: ask it in questions, at most ${MAX_DESIGN_QUESTIONS}, each with the option you recommend and why in one or two sentences, and design for your recommendation meanwhile. Never ask again a question the material lists as open. Apply every decision the material lists as made and record it in openDecisions as decided.`,
       "- Model tests are queries that return the rows that break them, and no rows when the check holds, naming the model bare. To compare two numbers, write SELECT expected, actual FROM (SELECT (<query>) AS expected, (<query>) AS actual) WHERE expected <> actual; never list both numbers with UNION ALL, which always returns rows. Round money to cents before comparing. Write the SQL when you can do it with real names only; otherwise leave sql empty and describe the check.",
       "- A relationship test checks a column against another table's key, never against a column of the same model. Column types must match what the definition produces: percentile, median and avg return DOUBLE; count returns BIGINT; sum of a DOUBLE is DOUBLE.",
       "- In the prose sections, tag each line with the requirements it serves, such as [R1] or [R2, R3]. Plain Markdown; no headings.",
       "- The team does not use dbt or Jinja: write plain SQL and never {{ ... }}. Each model is one file, pipelines/<model>.sql, and its tests are in tests/models/<model>.sql; Grain builds the model in the issue's own dev schema and runs the tests there. Databricks tables have no indexes. Omit a field rather than set it to null.",
       "Reply with one JSON object and nothing else, with exactly these keys:",
-      '{"summary": string, "changes": string (prose about each file to add or change, without the layouts), "models": [layout], "metricViews": [metric view layout], "dashboards": [dashboard spec], "verification": string, "maintenance": string, "openDecisions": string, "tasks": string}',
+      '{"summary": string, "changes": string (prose about each file to add or change, without the layouts), "models": [layout], "metricViews": [metric view layout], "dashboards": [dashboard spec], "verification": string, "maintenance": string, "openDecisions": string, "tasks": string, "questions": [{"question": string, "recommendation": string}]}',
       `where each layout is ${LAYOUT_SHAPE}`,
       `each metric view layout is ${METRIC_VIEW_SHAPE}`,
       `and each dashboard spec is ${DASHBOARD_SHAPE}. Any of the three lists may be empty, but not all of them.`,
@@ -162,12 +181,20 @@ export function draftTrdPrompt(input: TrdDraftInput, nonce: string): CompletionR
       block("Metric views already in the repository", views),
       "",
       block("Dashboards already in the repository", dashboards),
+      "",
+      block("Decisions people made on questions you asked", decisionsMade),
+      "",
+      block("Questions you asked that are still open", decisionsOpen),
     ].join("\n"),
     maxTokens: 12_000,
   };
 }
 
 const prose = z.string().max(30_000);
+const designQuestion = z.strictObject({
+  question: z.string().trim().min(1).max(1000),
+  recommendation: z.string().trim().min(1).max(2000),
+});
 const replySchema = z.strictObject({
   summary: prose,
   changes: prose,
@@ -178,6 +205,7 @@ const replySchema = z.strictObject({
   maintenance: prose,
   openDecisions: prose,
   tasks: prose,
+  questions: z.array(z.unknown()).max(10).default([]),
 });
 
 /**
@@ -272,6 +300,8 @@ export interface TrdDraft {
   layouts: ModelLayout[];
   metricViews: MetricViewLayout[];
   dashboards: DashboardSpec[];
+  /** Decisions the agent could not make alone, for a person to answer (M5 task 6). */
+  questions: DesignQuestion[];
   /** What does not fit: the agent tries again with these, and a person sees them in the TRD. */
   problems: string[];
 }
@@ -399,6 +429,13 @@ export function readTrdDraft(
       layouts,
       metricViews: views,
       dashboards: specs,
+      // A malformed question is dropped rather than costing the draft.
+      questions: r.questions
+        .flatMap((q) => {
+          const ok = designQuestion.safeParse(q);
+          return ok.success ? [ok.data] : [];
+        })
+        .slice(0, MAX_DESIGN_QUESTIONS),
       problems,
     },
   };

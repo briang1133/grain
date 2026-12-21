@@ -16,7 +16,7 @@ Runs as the Grain app's service principal in the agent job. Asks the workspace's
 
 ## Output
 
-A TRD draft saved in Grain under the name `agent:design`, with each model's layout as a `yaml grain-model` block and each metric view's as a `yaml grain-metric-view` block under Proposed changes, and a progress step for each part on the issue's Activity tab. Problems it could not fix are listed on the TRD tab.
+A TRD draft saved in Grain under the name `agent:design`, with each model's layout as a `yaml grain-model` block and each metric view's as a `yaml grain-metric-view` block under Proposed changes, and a progress step for each part on the issue's Activity tab. Problems it could not fix are listed on the TRD tab. A decision it could not make alone is asked on the TRD tab with the option it recommends; design approval waits for the answer, and its next run applies it.
 
 ## Handoff
 
@@ -25,5 +25,5 @@ An engineer reviews the TRD, edits it, commits it and approves the design. The b
 ## Who does what
 
 - AI does: drafts the TRD and the model and metric view layouts.
-- Human does: reviews, edits and commits the TRD; settles the open decisions.
+- Human does: reviews, edits and commits the TRD; answers the decisions the agent asks and settles the open decisions.
 - Human decides: approves the design.

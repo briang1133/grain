@@ -54,9 +54,22 @@ describe("agent questions", () => {
         payload: {
           agent: "requirements",
           questions: ["Median or average?", "Which month: service or adjudication?"],
+          recommendations: [null, null],
         },
       },
     ]);
+  });
+
+  it("keeps the recommendation of a decision the agent could not make alone (M5 task 6)", async () => {
+    const run = await requestRun(client, { issueId, agent: "design", requestedBy: ANA });
+    const [q] = await askQuestions(client, run, [
+      { question: "Count voided claims?", recommendation: " Leave them out. " },
+    ]);
+    expect(q).toMatchObject({ question: "Count voided claims?", recommendation: "Leave them out." });
+    expect((await events("agent.asked"))[0]!.payload).toMatchObject({ recommendations: ["Leave them out."] });
+    await expect(
+      askQuestions(client, run, [{ question: "Too long?", recommendation: "x".repeat(2001) }]),
+    ).rejects.toThrow("recommendation is longer");
   });
 
   it("lets a person answer and change an answer until a run settles it", async () => {

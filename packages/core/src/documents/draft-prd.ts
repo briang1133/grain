@@ -211,7 +211,7 @@ export function readPrdDraft(
   };
 }
 
-const normaliseQuestion = (q: string) =>
+export const normaliseQuestion = (q: string) =>
   q
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, " ")
