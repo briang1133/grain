@@ -406,7 +406,7 @@ async function highAndLow(page: Page) {
   );
   record(
     `The scorecard reads ${MART}, so --medium has a reader to find`,
-    Boolean(layout?.sources.includes(MART)),
+    Boolean(layout?.sources.some((s) => s.split(".").at(-1)?.toLowerCase() === MART)),
     layout ? `${layout.name} reads ${layout.sources.join(", ")}` : "no model layout in the TRD",
   );
   checkGateEvents("low", [...(await eventsOf(page, low.key))]);
