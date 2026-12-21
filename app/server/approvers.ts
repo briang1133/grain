@@ -23,9 +23,15 @@ export function scimGroups(api: Api): (user: string) => Promise<string[]> {
   return async (user) => {
     // The filter is SCIM syntax; an email never holds a quote or a backslash, so refuse one that does.
     if (/["\\]/.test(user)) throw new Error("A user name with a quote or backslash cannot be looked up.");
-    const query = new URLSearchParams({ filter: `userName eq "${user}"`, attributes: "groups" });
+    // `attributes` replaces the default set (RFC 7644, 3.4.2.5), so ask for userName too: a reply
+    // with groups alone has nothing to match the person by.
+    const query = new URLSearchParams({ filter: `userName eq "${user}"`, attributes: "userName,groups" });
     const res = await api<ScimUsers>("GET", `/api/2.0/preview/scim/v2/Users?${query.toString()}`);
-    const found = (res.Resources ?? []).find((r) => r.userName?.toLowerCase() === user.toLowerCase());
+    const people = res.Resources ?? [];
+    // The filter already picked the person; a reply without userName is trusted when it holds one.
+    const found =
+      people.find((r) => r.userName?.toLowerCase() === user.toLowerCase()) ??
+      (people.length === 1 && people[0]!.userName === undefined ? people[0] : undefined);
     return (found?.groups ?? []).map((g) => g.display ?? "").filter((name) => name !== "");
   };
 }

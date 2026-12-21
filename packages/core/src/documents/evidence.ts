@@ -269,7 +269,7 @@ export function renderEvidence(input: EvidenceInput): string {
     "",
     "## Not in this pack yet",
     "",
-    "Cost and run time, the standards review and the sensitive data scan are later Verify gates (M2 and M5).",
+    "Cost and run time, the standards review and the sensitive data scan are separate Verify gates; see them on the issue's Verify tab.",
     "",
   );
   return lines.join("\n");
