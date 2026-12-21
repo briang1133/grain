@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { api, ApiError, type Epic, type Issue as IssueData } from "../api.ts";
 import IssueFields, { type IssueDraft } from "../components/IssueFields.tsx";
+import RiskPanel from "../components/RiskPanel.tsx";
 import IssueTabs from "../components/IssueTabs.tsx";
 import AgentsPanel from "../components/AgentsPanel.tsx";
 import TestsPanel from "../components/TestsPanel.tsx";
@@ -132,6 +133,14 @@ export default function Issue() {
       </div>
 
       <IssueTabs issueKey={issue.key} />
+      <RiskPanel
+        issueKey={issue.key}
+        refresh={gatesChanged}
+        onScored={() => {
+          void api.issue(issue.key).then(setIssue);
+          setGatesChanged((n) => n + 1);
+        }}
+      />
       <StageControls issue={issue} onMoved={setIssue} refresh={gatesChanged} />
       <div className="panel gates-panel">
         <GatesPanel issueKey={issue.key} onChange={() => setGatesChanged((n) => n + 1)} showHistory />

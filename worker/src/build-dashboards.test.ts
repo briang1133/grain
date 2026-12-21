@@ -282,7 +282,7 @@ describe("the build agent on a dashboard", () => {
     expect(result).toEqual({
       ok: true,
       message:
-        "Built 1 dashboard (claim_rejection) in workspace.grain_dev_gr_1 from files committed to grain/gr-1.",
+        "Built 1 dashboard (claim_rejection) in workspace.grain_dev_gr_1 from files committed to grain/gr-1. Risk is still high.",
     });
     // The first reply draws a field its query lacks; the second prompt says so.
     expect(prompts[1]!.user).toContain(

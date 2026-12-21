@@ -5,7 +5,7 @@ import { createEngineRegistry } from "@grain/core";
 import { lakeflowEngine, runStatement, warehouseId } from "@grain/engine-lakeflow";
 import { githubFileSource, githubPullRequests, githubSpecRepo, InstallationTokens } from "@grain/github";
 import { configStatus, readAnalyticsRepoSettings } from "./config-status.ts";
-import { getTheme, isTheme, MIGRATIONS, setTheme, type SqlClient } from "@grain/db";
+import { getTheme, isTheme, MIGRATIONS, setTheme, type DocType, type Issue, type SqlClient } from "@grain/db";
 import { migrateDatabase } from "./database-startup.ts";
 import { buildHello, type DatabaseStatus, type LakebaseCheck } from "./hello.ts";
 import { BodyError, requestJson, signedInUser } from "./identity.ts";
@@ -20,6 +20,7 @@ import { ensureAgentJob, readRunnerSettings, reconcileRuns, workspaceApi } from 
 import { registerAgentRoutes, startCleanup, startFollowUp, type RunnerState } from "./agents-api.ts";
 import { registerCatalogRoutes } from "./catalog-api.ts";
 import { registerDashboardRoutes, workspaceUrlFrom } from "./dashboards-api.ts";
+import { registerRiskRoutes, scoreLater, type RiskApiDeps } from "./risk-api.ts";
 import { registerSqlRoutes } from "./sql-api.ts";
 import { readStarterFiles, registerSetupRoutes } from "./setup-api.ts";
 import { workspaceChecks } from "./setup-checks.ts";
@@ -205,12 +206,29 @@ createApp({
 
       const specRepo =
         analyticsRepo.ok && tokens ? githubSpecRepo(tokens, analyticsRepo.settings.repo) : null;
+      const riskDeps: RiskApiDeps = {
+        db,
+        databaseReady: () => database.state === "ready",
+        config: async () => {
+          const status = await readConfig();
+          return status.state === "valid"
+            ? { ok: true, config: status.config }
+            : { ok: false, reason: status.state.replace("_", " ") };
+        },
+        specRepo: () => specRepo,
+        engines,
+      };
+      registerRiskRoutes(app, riskDeps);
       const documentDeps = {
         db,
         databaseReady: () => database.state === "ready",
         specsDir,
         specRepo: () => specRepo,
         model: () => model,
+        // Committing the TRD changes what the issue changes, so its risk is scored again (M5 task 3).
+        onCommitted: (issue: Issue, doc: DocType, user: string) => {
+          if (doc === "trd") scoreLater(riskDeps, issue, "trd_committed", user);
+        },
       };
       registerDocumentRoutes(app, documentDeps);
       registerGateRoutes(app, documentDeps);

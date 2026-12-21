@@ -7,7 +7,7 @@
 // with one statement; no model writes anything for it.
 import { randomBytes } from "node:crypto";
 import type { EngineContext, ModelLayout } from "@grain/core";
-import { devSchemaFor, prodLocation } from "@grain/core";
+import { assessRisk, devSchemaFor, prodLocation } from "@grain/core";
 import {
   buildQueryPrompt,
   checkColumns,
@@ -26,7 +26,7 @@ import {
   metricViewYaml,
   type MetricViewLayout,
 } from "@grain/core/metric-views";
-import { gateApproved } from "@grain/db";
+import { gateApproved, recordRiskScore } from "@grain/db";
 import { QUERY_END, QUERY_START, runStatement, warehouseId } from "@grain/engine-lakeflow";
 import { WorkspaceError } from "../workspace.ts";
 import { buildDashboards, grantReaders } from "./dashboards.ts";
@@ -355,7 +355,40 @@ export const buildAgent: AgentCode = async (ctx) => {
         ]
       : []),
   ].join(" and ");
+  const risk = await scoreAfterBuild(ctx, branch, trdDoc.markdown);
   return {
-    summary: `Built ${what} in ${dev.catalog}.${dev.schema} from files committed to ${branch}.${built.resources}`,
+    summary: `Built ${what} in ${dev.catalog}.${dev.schema} from files committed to ${branch}.${built.resources}${risk}`,
   };
 };
+
+/**
+ * Score the issue's risk again now that its files are on the branch (M5 task 3). A failure to score
+ * leaves the tier as it was and is said in the summary; it never fails the build.
+ */
+async function scoreAfterBuild(ctx: AgentContext, branch: string, trdMarkdown: string): Promise<string> {
+  try {
+    const result = await assessRisk({
+      repo: ctx.specs,
+      config: ctx.config,
+      engine: ctx.engine,
+      branch,
+      trdMarkdown,
+    });
+    const score = await recordRiskScore(ctx.db, {
+      issueId: ctx.issue.id,
+      tier: result.tier,
+      gates: result.gates,
+      reasons: result.reasons,
+      facts: { ...result.facts, policyProblems: result.policy.problems },
+      policy: { path: result.policy.path, sha: result.policy.sha, state: result.policy.state },
+      trigger: "built",
+      actorType: "agent",
+      scoredBy: ctx.run.agent,
+    });
+    return score.previousTier === score.tier
+      ? ` Risk is still ${score.tier}.`
+      : ` Risk is now ${score.tier} (was ${score.previousTier ?? "high"}).`;
+  } catch (err) {
+    return ` Risk could not be scored again: ${(err as Error).message.split("\n")[0]}`;
+  }
+}

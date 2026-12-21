@@ -53,6 +53,8 @@ export interface DocumentApiDeps {
   specRepo: () => SpecRepo | null;
   /** The model that revises sections, or null when none is configured. */
   model: () => ModelProvider | null;
+  /** Called after a document is committed, for example to score the issue's risk from its TRD. */
+  onCommitted?: (issue: Issue, doc: DocType, user: string) => void;
 }
 
 /** The agent's name in the audit log. */
@@ -396,6 +398,7 @@ export function registerDocumentRoutes(app: Application, deps: DocumentApiDeps):
           branchCreated: created,
         });
         const fresh = (await getIssue(deps.db, issue.id)) ?? issue;
+        deps.onCommitted?.(fresh, kind.type, user);
         res.json({ ...(await kind.view(deps, fresh, saved)), commitUrl: written.commitUrl });
       }),
     );
