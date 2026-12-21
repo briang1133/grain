@@ -20,6 +20,7 @@ import {
   type GateRecord,
   type Issue,
 } from "@grain/db";
+import { checkApprovers, type ApproverCheck, type GateApprovers } from "./approvers.ts";
 import { requirementsOf, resolve, type DocumentApiDeps, type Source } from "./documents-api.ts";
 import { BodyError, requestJson, signedInUser } from "./identity.ts";
 
@@ -28,6 +29,8 @@ export interface GateView {
   label: string;
   /** Whether policy requires a person to give this gate for the issue's risk tier. */
   required: boolean;
+  /** The groups the policy lets give this gate, or null when anyone signed in may (M5 task 5). */
+  approvers: readonly string[] | null;
   state: "approved" | "cleared" | "none";
   /** The newest decision on this gate. */
   current: GateRecord | null;
@@ -115,6 +118,7 @@ async function assess(deps: DocumentApiDeps, issue: Issue): Promise<Assessment> 
       gate,
       label: GATE_LABELS[gate],
       required: gate === "prd_signoff" || policy.includes(gate),
+      approvers: null,
       state: current ? current.decision : "none",
       current,
       blockers: given && again.length === 0 && !stale ? [] : blockersFor(gate),
@@ -166,7 +170,24 @@ const reasonOf = (body: unknown, required: boolean): string | null => {
   return reason.trim();
 };
 
-export function registerGateRoutes(app: Application, deps: DocumentApiDeps): void {
+/** Whether a gate can be given now, or given again. */
+const givable = (view: GateView) =>
+  view.state !== "approved" || view.changedSince.length > 0 || view.stale !== null;
+
+/** The views as one person sees them: who may give each gate, and why they may not. */
+function forPerson(views: GateView[], check: (gate: GateType) => ApproverCheck): GateView[] {
+  return views.map((view) => {
+    const { groups, refusal } = check(view.gate);
+    const blockers = refusal && givable(view) ? [refusal, ...view.blockers] : view.blockers;
+    return { ...view, approvers: groups, blockers };
+  });
+}
+
+/**
+ * Sign-off and approval routes. With `approvers`, a gate the policy names approver groups for may be
+ * given only by their members (decision 89); withdrawing a gate stays open to anyone signed in.
+ */
+export function registerGateRoutes(app: Application, deps: DocumentApiDeps, approvers?: GateApprovers): void {
   const route =
     (handler: (req: Request, res: Response, user: string, issue: Issue) => Promise<void>) =>
     (req: Request, res: Response, next: NextFunction): void => {
@@ -195,8 +216,12 @@ export function registerGateRoutes(app: Application, deps: DocumentApiDeps): voi
 
   app.get(
     "/api/issues/:key/gates",
-    route(async (_req, res, _user, issue) => {
-      res.json({ gates: (await assess(deps, issue)).views, history: await gateHistory(deps.db, issue.id) });
+    route(async (_req, res, user, issue) => {
+      const check = await checkApprovers(approvers, user);
+      res.json({
+        gates: forPerson((await assess(deps, issue)).views, check),
+        history: await gateHistory(deps.db, issue.id),
+      });
     }),
   );
 
@@ -219,6 +244,12 @@ export function registerGateRoutes(app: Application, deps: DocumentApiDeps): voi
         res.status(409).json({ error: `${view.label} is already given.` });
         return;
       }
+      const check = await checkApprovers(approvers, user);
+      const who = check(gate);
+      if (who.refusal) {
+        res.status(403).json({ error: who.refusal, approvers: who.groups });
+        return;
+      }
       if (view.blockers.length > 0) {
         res.status(422).json({ error: `${view.label} cannot be given yet.`, blockers: view.blockers });
         return;
@@ -230,8 +261,13 @@ export function registerGateRoutes(app: Application, deps: DocumentApiDeps): voi
           : evidence?.ok
             ? { runs: runIds(evidence.runs), required: view.required }
             : { ...committed(trd), required: view.required };
-      await approveGate(deps.db, issue.id, gate, user, reason, snapshot, again);
-      res.json({ gates: (await assess(deps, issue)).views, history: await gateHistory(deps.db, issue.id) });
+      // The approver group the person gave it as, so the audit log shows why they could.
+      const record = who.via ? { ...snapshot, approverGroup: who.via } : snapshot;
+      await approveGate(deps.db, issue.id, gate, user, reason, record, again);
+      res.json({
+        gates: forPerson((await assess(deps, issue)).views, check),
+        history: await gateHistory(deps.db, issue.id),
+      });
     }),
   );
 
@@ -254,7 +290,10 @@ export function registerGateRoutes(app: Application, deps: DocumentApiDeps): voi
           .json({ error: `${GATE_LABELS[gate]} is not given, so there is nothing to withdraw.` });
         return;
       }
-      res.json({ gates: (await assess(deps, issue)).views, history: await gateHistory(deps.db, issue.id) });
+      res.json({
+        gates: forPerson((await assess(deps, issue)).views, await checkApprovers(approvers, user)),
+        history: await gateHistory(deps.db, issue.id),
+      });
     }),
   );
 }
