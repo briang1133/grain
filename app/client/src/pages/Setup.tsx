@@ -1,5 +1,12 @@
 import { useEffect, useState } from "react";
-import { api, type ConfigStatus, type Hello, type Me } from "../api.ts";
+import {
+  api,
+  type ConfigStatus,
+  type Hello,
+  type Me,
+  type PolicyGateName,
+  type PolicyStatus,
+} from "../api.ts";
 import StarterForm from "../components/StarterForm.tsx";
 
 type Row = { label: string; ok: boolean; detail: string };
@@ -64,6 +71,11 @@ export default function Setup() {
           : "From .grain/grain.yml",
     },
     {
+      label: "Risk policy",
+      ok: config?.state === "valid" && config.policy.ok,
+      detail: config?.state === "valid" ? policyDetail(config.policy) : "From .grain/policy.yml",
+    },
+    {
       label: "Engine",
       ok: Boolean(hello),
       detail: hello ? hello.engines.join(", ") : "Checking…",
@@ -94,4 +106,26 @@ export default function Setup() {
       {config?.state === "not_found" && <StarterForm repo={config.repo} />}
     </main>
   );
+}
+
+const GATE_WORDS: Record<PolicyGateName, string> = {
+  approve_design: "design approval",
+  accept_evidence: "evidence acceptance",
+  approve_pull_request: "pull request approval",
+};
+
+/** One line on the policy: the gates each tier asks for, or why every issue is treated as high risk. */
+function policyDetail(policy: PolicyStatus): string {
+  if (!policy.ok) {
+    const why =
+      policy.reason === "not_found"
+        ? "not found"
+        : policy.issues.map((i) => (i.path ? `${i.path} ${i.message}` : i.message)).join("; ");
+    return `.grain/policy.yml ${policy.reason === "not_found" ? "is" : "has problems:"} ${why}. Until it is fixed, every issue is treated as high risk and needs every gate.`;
+  }
+  const tiers = (["high", "medium", "low"] as const).map((tier) => {
+    const gates = policy.policy.gates[tier];
+    return `${tier}: ${gates.length > 0 ? gates.map((g) => GATE_WORDS[g]).join(", ") : "no gates"}`;
+  });
+  return `.grain/policy.yml is valid. ${tiers.join("; ")}.`;
 }

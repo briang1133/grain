@@ -17,6 +17,19 @@ export interface Hello {
   database: { state: "pending" | "ready" | "failed"; version?: number; error?: string };
 }
 
+export type PolicyGateName = "approve_design" | "accept_evidence" | "approve_pull_request";
+
+/** `.grain/policy.yml` as the app read it. */
+export type PolicyStatus =
+  | {
+      ok: true;
+      policy: {
+        gates: Record<"high" | "medium" | "low", PolicyGateName[]>;
+        approvers: Partial<Record<PolicyGateName | "prd_signoff", string[]>>;
+      };
+    }
+  | { ok: false; reason: "not_found" | "invalid"; issues: { path: string; message: string }[] };
+
 export type ConfigStatus =
   | { state: "not_configured"; missing: string[] }
   | {
@@ -33,6 +46,7 @@ export type ConfigStatus =
           };
         };
       };
+      policy: PolicyStatus;
     }
   | { state: "not_found" | "invalid"; repo: string; issues: { path: string; message: string }[] }
   | { state: "unreachable"; repo: string; error: string };

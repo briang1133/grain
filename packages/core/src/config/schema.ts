@@ -40,7 +40,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * A group, as Unity Catalog and the Permissions API name it. Grain grants access to groups only,
  * never to individual users or service principals (decision 82).
  */
-const groupName = z
+export const groupName = z
   .string()
   .refine(
     (v) => !v.includes("@"),

@@ -24,6 +24,15 @@ const sourceReturning = (text: string | null | Error) => (): ConfigSource => ({
   },
 });
 
+const sourceWith = (files: Record<string, string>) => (): ConfigSource => ({
+  label: "acme/analytics",
+  readFile: async (path) => files[path] ?? null,
+});
+
+const policyYaml = `tiers: { high: { any: [{ adds_sensitive_columns: true }] }, medium: { any: [{ changes_layer: [mart] }] }, low: { default: true } }
+gates: { high: [approve_design], medium: [], low: [] }
+`;
+
 describe("readAnalyticsRepoSettings", () => {
   it("lists every missing setting by its environment variable", () => {
     expect(readAnalyticsRepoSettings({ GRAIN_ANALYTICS_REPO: "acme/analytics" })).toEqual({
@@ -46,6 +55,24 @@ describe("configStatus", () => {
       repo: "acme/analytics",
       config: { engine: "lakeflow" },
     });
+  });
+
+  it("reads the policy with the config, and says when it is missing or invalid", async () => {
+    const files = { ".grain/grain.yml": validYaml, ".grain/policy.yml": policyYaml };
+    expect(await configStatus(settings, sourceWith(files), ["lakeflow"])).toMatchObject({
+      state: "valid",
+      policy: { ok: true, policy: { gates: { high: ["approve_design"] } } },
+    });
+    expect(
+      await configStatus(settings, sourceWith({ ".grain/grain.yml": validYaml }), ["lakeflow"]),
+    ).toMatchObject({ state: "valid", policy: { ok: false, reason: "not_found" } });
+    expect(
+      await configStatus(
+        settings,
+        sourceWith({ ".grain/grain.yml": validYaml, ".grain/policy.yml": "tiers: {}\n" }),
+        ["lakeflow"],
+      ),
+    ).toMatchObject({ state: "valid", policy: { ok: false, reason: "invalid" } });
   });
 
   it("reports a missing file", async () => {

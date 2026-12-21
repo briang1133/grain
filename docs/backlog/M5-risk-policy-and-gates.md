@@ -4,11 +4,13 @@ Goal: the risk tier is computed from the change, and the gates a person must pas
 
 ## Tasks
 
-- [ ] Policy schema for `.grain/policy.yml` and a validator. See `examples/analytics-repo/.grain/policy.yml`.
+- [x] Policy schema for `.grain/policy.yml` and a validator. See `examples/analytics-repo/.grain/policy.yml`.
+  - Done: `packages/core/src/config/policy.ts`, documented in `docs/config.md`, shown on Setup (decision 84). A missing or invalid policy treats every issue as high risk.
 - [ ] Risk scorer: inputs are the layer of each changed asset, downstream model and dashboard counts, governed metrics affected, sensitive columns added or exposed. Lineage comes from Unity Catalog, with a fallback that parses the repo.
 - [ ] Recompute the tier when the TRD changes and again after build; show the reasons on the issue in plain language.
 - [ ] Gate engine: required gates by tier (design approval, evidence acceptance, pull request approval). Low-risk issues proceed without stopping.
 - [ ] Preselected approvers: each gate can be limited to named approvers (set in `.grain/policy.yml`, and optionally per issue), and only they can give it. In M1 any signed-in person may give any gate (decision 38).
+  - Changed: approvers are groups, never named people (decision 82). `approvers:` in the policy maps each gate to groups (decision 84); a per-issue choice also names groups.
 - [ ] "Decision the agent could not make alone": agents can raise a question with a recommendation; the issue stops until a person answers.
 - [ ] Sensitive data scan as a Verify gate.
 - [ ] "Who will see different numbers" panel in Verify, from lineage.
