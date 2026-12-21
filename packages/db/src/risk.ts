@@ -122,3 +122,29 @@ export async function requiredGates(
   );
   return rows[0]?.gates ?? DEFAULT_POLICY_GATES[issue.riskTier];
 }
+
+/**
+ * The policy version behind each issue's latest score (M5 task 9), for the board: one query for
+ * every issue. An issue never scored is left out.
+ */
+export async function latestPolicyVersions(
+  client: SqlClient,
+): Promise<Map<number, PolicyVersion & { at: string }>> {
+  const { rows } = await client.query<{
+    issue_id: string | number;
+    policy: PolicyVersion;
+    created_at: Date | string;
+  }>(
+    `select distinct on (issue_id) issue_id, policy, created_at
+     from grain.risk_score order by issue_id, id desc`,
+  );
+  return new Map(
+    rows.map((r) => [
+      Number(r.issue_id),
+      {
+        ...r.policy,
+        at: (r.created_at instanceof Date ? r.created_at : new Date(r.created_at)).toISOString(),
+      },
+    ]),
+  );
+}
