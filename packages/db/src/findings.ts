@@ -3,7 +3,8 @@
 // agent applies them later, one at a time, and records what it did with each (`finding_fix`). Verify
 // reads the newest successful run's findings.
 import type { AssetKind } from "@grain/core";
-import { evidenceRuns } from "./evidence.ts";
+import { latestRun } from "./agent-runs.ts";
+import { evidenceRuns, type EvidenceRuns } from "./evidence.ts";
 import type { SqlClient } from "./runner.ts";
 
 export const FINDING_GATES = [
@@ -183,6 +184,35 @@ export async function latestFindings(
 export async function standardsGateRefusal(client: SqlClient, issueId: number): Promise<string | null> {
   const ready = await evidenceRuns(client, issueId, "the standards are checked");
   return ready.ok ? null : ready.reason;
+}
+
+/** The agent that scans for sensitive data (M5 task 7, decision 91). */
+export const SENSITIVE_AGENT = "sensitive-data";
+
+/**
+ * Why the sensitive data scan does not let the evidence through yet, or null when it does: its newest
+ * run must come after the latest build and have found nothing.
+ */
+export async function sensitiveScanRefusal(client: SqlClient, issueId: number): Promise<string | null> {
+  const build = await latestRun(client, issueId, "build");
+  const scan = await latestFindings(client, issueId, SENSITIVE_AGENT, "sensitive_data");
+  if (!scan || (build && scan.agentRunId < build.id))
+    return "Scan for sensitive data: the evidence is written once the scan has run on the latest build.";
+  const n = scan.findings.length;
+  if (n === 0) return null;
+  const columns = [...new Set(scan.findings.map((f) => `${f.assetName}.${f.quote.split(/\s/)[0]}`))];
+  return `The sensitive data scan found ${n === 1 ? "a column that looks" : `${n} columns that look`} like personal data (${columns.slice(0, 3).join(", ")}${columns.length > 3 ? ", …" : ""}). Mark the model confidential or restricted, or leave the column out, then build and scan again.`;
+}
+
+/** The runs the evidence comes from once the sensitive data scan lets them through, or why not yet. */
+export async function evidenceReady(
+  client: SqlClient,
+  issueId: number,
+): Promise<{ ok: true; runs: EvidenceRuns } | { ok: false; reason: string }> {
+  const ready = await evidenceRuns(client, issueId);
+  if (!ready.ok) return ready;
+  const refusal = await sensitiveScanRefusal(client, issueId);
+  return refusal ? { ok: false, reason: refusal } : ready;
 }
 
 export interface OpenFinding extends StoredFinding {

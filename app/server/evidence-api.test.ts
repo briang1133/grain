@@ -4,6 +4,7 @@ import {
   approveGate,
   createIssue,
   recordDiffResults,
+  recordFindings,
   recordTestResults,
   requestRun,
   runFinished,
@@ -129,8 +130,23 @@ const finished = async (agent: string) => {
       ],
       outcome: {},
     });
+  if (agent === "sensitive-data")
+    await recordFindings(client, {
+      agentRunId: run.id,
+      issueId: 1,
+      agent,
+      gate: "sensitive_data",
+      findings: [],
+      outcome: {},
+    });
   await runFinished(client, run.id, agent, { ok: true, summary: `${agent} done` });
   return run.id;
+};
+/** The data diff, then a clean sensitive data scan (M5 task 7). */
+const diffed = async () => {
+  const id = await finished("data-diff");
+  await finished("sensitive-data");
+  return id;
 };
 const accept = async (runs: { build: number; test: number; diff: number }) =>
   approveGate(client, 1, "accept_evidence", ANA, "", { runs, required: true }, true);
@@ -146,7 +162,7 @@ describe("the evidence pack", () => {
     const runs = {
       build: await finished("build"),
       test: await finished("test"),
-      diff: await finished("data-diff"),
+      diff: await diffed(),
     };
     const view = (await call("GET", "/api/issues/GR-1/evidence")).body;
     expect(view).toMatchObject({ blocked: null, runs, acceptance: { required: true, accepted: false } });
@@ -162,7 +178,7 @@ describe("the evidence pack", () => {
     const runs = {
       build: await finished("build"),
       test: await finished("test"),
-      diff: await finished("data-diff"),
+      diff: await diffed(),
     };
     await accept(runs);
     const published = await call("POST", "/api/issues/GR-1/evidence/publish");
@@ -197,7 +213,7 @@ describe("the evidence pack", () => {
     expect(reviewsStarted).toEqual([[1, ANA]]);
 
     // New runs need a new acceptance, then update the file and the description.
-    const later = { ...runs, test: await finished("test"), diff: await finished("data-diff") };
+    const later = { ...runs, test: await finished("test"), diff: await diffed() };
     expect((await call("POST", "/api/issues/GR-1/evidence/publish")).status).toBe(409);
     await accept(later);
     expect((await call("POST", "/api/issues/GR-1/evidence/publish")).status).toBe(200);

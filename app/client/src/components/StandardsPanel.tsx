@@ -2,7 +2,7 @@
 // a rule in the team's skills, by file and line, with the line it quotes and how to fix it, and what
 // the fix agent did with it (decision 62). Shown once the standards agent has succeeded. An open
 // finding waits on a person, so it is marked orange, with words; a fixed one is green, with its commit.
-// The Verify page will show the same findings among its gates.
+// The sensitive data scan (M5 task 7) leaves findings of the same shape and shows in the same panel.
 import { useEffect, useState } from "react";
 import { api, ApiError, type FindingView, type StandardsView } from "../api.ts";
 
@@ -39,21 +39,43 @@ function Finding({ finding }: { finding: FindingView }) {
   );
 }
 
-export default function StandardsPanel({ issueKey, refresh }: { issueKey: string; refresh?: unknown }) {
+const TEXT = {
+  standards: {
+    heading: "Standards",
+    clean: "Meets every rule",
+    load: "Loading the standards check failed.",
+    again: "check the standards again",
+  },
+  sensitive: {
+    heading: "Sensitive data",
+    clean: "Nothing undeclared",
+    load: "Loading the sensitive data scan failed.",
+    again: "scan again",
+  },
+} as const;
+
+export default function StandardsPanel({
+  issueKey,
+  refresh,
+  gate = "standards",
+}: {
+  issueKey: string;
+  refresh?: unknown;
+  /** Which gate's findings: the standards check, or the sensitive data scan. */
+  gate?: keyof typeof TEXT;
+}) {
   const [view, setView] = useState<StandardsView | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const text = TEXT[gate];
 
   useEffect(() => {
-    api
-      .standards(issueKey)
+    (gate === "sensitive" ? api.sensitiveData(issueKey) : api.standards(issueKey))
       .then((v) => {
         setView(v);
         setError(null);
       })
-      .catch((err: unknown) =>
-        setError(err instanceof ApiError ? err.message : "Loading the standards check failed."),
-      );
-  }, [issueKey, refresh]);
+      .catch((err: unknown) => setError(err instanceof ApiError ? err.message : text.load));
+  }, [issueKey, refresh, gate, text.load]);
 
   if (error)
     return (
@@ -72,27 +94,37 @@ export default function StandardsPanel({ issueKey, refresh }: { issueKey: string
 
   const status =
     findings.length === 0
-      ? "Meets every rule"
+      ? text.clean
       : open > 0
         ? `${plural(open, "finding", "findings")} to fix`
-        : `${applied} fixed${skipped > 0 ? `, ${skipped} skipped` : ""}: check again`;
+        : `${applied} fixed${skipped > 0 ? `, ${skipped} skipped` : ""}: ${text.again}`;
 
   return (
-    <section className="panel standards-panel" aria-labelledby="standards-heading">
+    <section className="panel standards-panel" aria-labelledby={`${gate}-heading`}>
       <div className="row gate-head">
-        <h2 id="standards-heading" style={{ fontSize: 15, margin: 0 }}>
-          Standards
+        <h2 id={`${gate}-heading`} style={{ fontSize: 15, margin: 0 }}>
+          {text.heading}
         </h2>
         <span className={findings.length === 0 ? "ok-text" : "human-text"}>{status}</span>
       </div>
-      <p className="muted small">
-        Checked {new Date(at).toLocaleString()} against the rules in the analytics repo's{" "}
-        <span className="mono">.grain/skills/</span>, on its default branch.
-        {open > 0 &&
-          " Fix them with the fix agent, or on the issue's branch, then check the standards again."}
-        {applied > 0 &&
-          " The fix agent changed the code: run the tests again, compare with main, then check the standards again."}
-      </p>
+      {gate === "sensitive" ? (
+        <p className="muted small">
+          Scanned {new Date(at).toLocaleString()}: each changed model's column names, and the first 10,000
+          rows the build made in the issue's dev schema. A model marked confidential or restricted has
+          declared what it holds.
+          {open > 0 &&
+            " Mark the model confidential or restricted, or leave the column out, with the fix agent or on the issue's branch; then build and scan again. The evidence waits until a build scans clean."}
+        </p>
+      ) : (
+        <p className="muted small">
+          Checked {new Date(at).toLocaleString()} against the rules in the analytics repo's{" "}
+          <span className="mono">.grain/skills/</span>, on its default branch.
+          {open > 0 &&
+            " Fix them with the fix agent, or on the issue's branch, then check the standards again."}
+          {applied > 0 &&
+            " The fix agent changed the code: run the tests again, compare with main, then check the standards again."}
+        </p>
+      )}
       {files.length > 0 && (
         <ul className="test-requirements">
           {files.map((path) => {

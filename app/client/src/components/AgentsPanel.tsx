@@ -99,6 +99,14 @@ export default function AgentsPanel({
   // The fix agent works once a check has left findings open (decision 62).
   const [standardsBlocked, setStandardsBlocked] = useState<string | null | undefined>(undefined);
   const [fixBlocked, setFixBlocked] = useState<string | null | undefined>(undefined);
+  // The sensitive data scan also comes after the data diff (M5 task 7).
+  const [scanBlocked, setScanBlocked] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    api
+      .sensitiveData(issueKey)
+      .then((v) => setScanBlocked(v.blocked))
+      .catch(() => setScanBlocked(undefined));
+  }, [issueKey, refresh, lastFinished]);
   useEffect(() => {
     api
       .standards(issueKey)
@@ -163,6 +171,15 @@ export default function AgentsPanel({
           disabled={busy !== null || active || runner?.state !== "ready" || standardsBlocked !== null}
         >
           {busy === "standards" ? "Starting…" : "Check the standards"}
+        </button>
+        <button
+          type="button"
+          className="button agent"
+          title="Looks for personal data in each changed model not marked confidential or restricted: column names, and the rows the build made."
+          onClick={() => void start("sensitive-data")}
+          disabled={busy !== null || active || runner?.state !== "ready" || scanBlocked !== null}
+        >
+          {busy === "sensitive-data" ? "Starting…" : "Scan for sensitive data"}
         </button>
         <button
           type="button"

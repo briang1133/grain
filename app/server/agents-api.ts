@@ -18,6 +18,8 @@ import {
   latestTestRun,
   testsGateRefusal,
   standardsGateRefusal,
+  evidenceRuns,
+  SENSITIVE_AGENT,
   fixGateRefusal,
   listQuestions,
   listRuns,
@@ -65,6 +67,13 @@ async function preconditions(db: SqlClient, agent: string, issueId: number): Pro
       return "Approve the design first: the data diff compares what was built from an approved design.";
     }
     return testsGateRefusal(db, issueId);
+  }
+  if (agent === SENSITIVE_AGENT) {
+    if (!(await gateApproved(db, issueId, "approve_design"))) {
+      return "Approve the design first: the scan checks what was built from an approved design.";
+    }
+    const ready = await evidenceRuns(db, issueId, "the sensitive data is scanned");
+    return ready.ok ? null : ready.reason;
   }
   if (agent === "standards") {
     if (!(await gateApproved(db, issueId, "approve_design"))) {
@@ -249,6 +258,20 @@ export function registerAgentRoutes(app: Application, deps: AgentApiDeps): void 
       const [run, blocked, fixBlocked] = await Promise.all([
         latestFindings(deps.db, issueId, "standards", "standards"),
         preconditions(deps.db, "standards", issueId),
+        preconditions(deps.db, "fix", issueId),
+      ]);
+      res.json({ blocked, fixBlocked, run });
+    }),
+  );
+
+  // The newest sensitive data scan (M5 task 7) with what the fix agent did with each finding, why a new
+  // scan cannot start, and why the fix agent cannot (each null when it can).
+  app.get(
+    "/api/issues/:key/sensitive-data",
+    route(async (_req, res, _user, issueId) => {
+      const [run, blocked, fixBlocked] = await Promise.all([
+        latestFindings(deps.db, issueId, SENSITIVE_AGENT, "sensitive_data"),
+        preconditions(deps.db, SENSITIVE_AGENT, issueId),
         preconditions(deps.db, "fix", issueId),
       ]);
       res.json({ blocked, fixBlocked, run });

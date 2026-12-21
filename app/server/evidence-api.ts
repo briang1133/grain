@@ -11,7 +11,7 @@ import { evidenceDescription, renderEvidence, specPath, type EvidenceInput } fro
 import { issueBranch, parseIssueKey } from "@grain/core/issues";
 import {
   acceptsRuns,
-  evidenceRuns,
+  evidenceReady,
   GRAIN,
   gateHistory,
   getIssue,
@@ -132,7 +132,7 @@ export function registerEvidenceRoutes(app: Application, deps: EvidenceApiDeps):
   app.get(
     "/api/issues/:key/evidence",
     route(async (_req, res, _user, issue) => {
-      const ready = await evidenceRuns(deps.db, issue.id);
+      const ready = await evidenceReady(deps.db, issue.id);
       const runs = ready.ok ? ready.runs : null;
       res.json({
         blocked: ready.ok ? null : ready.reason,
@@ -179,7 +179,7 @@ export async function publishEvidence(
   issue: Issue,
   user: string,
 ): Promise<PublishResult> {
-  const ready = await evidenceRuns(deps.db, issue.id);
+  const ready = await evidenceReady(deps.db, issue.id);
   if (!ready.ok) return { ok: false, status: 409, error: ready.reason };
   const { required, accepted } = await acceptance(deps.db, issue, ready.runs);
   if (required && !accepted) {

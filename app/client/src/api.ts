@@ -582,6 +582,9 @@ export const api = {
   diff: (key: string) => getJson<DiffView>(`/api/issues/${encodeURIComponent(key)}/diff`),
   tests: (key: string) => getJson<TestsView>(`/api/issues/${encodeURIComponent(key)}/tests`),
   standards: (key: string) => getJson<StandardsView>(`/api/issues/${encodeURIComponent(key)}/standards`),
+  /** The newest sensitive data scan (M5 task 7), in the same shape as the standards check. */
+  sensitiveData: (key: string) =>
+    getJson<StandardsView>(`/api/issues/${encodeURIComponent(key)}/sensitive-data`),
   questions: async (key: string) =>
     (await getJson<{ questions: AgentQuestion[] }>(`/api/issues/${encodeURIComponent(key)}/questions`))
       .questions,

@@ -6,6 +6,7 @@ import {
   answerQuestion,
   approveGate,
   recordDiffResults,
+  recordFindings,
   recordTestResults,
   requestRun,
   runFinished,
@@ -323,12 +324,27 @@ describe("sign-offs and approvals", () => {
           results: [{ asset, status: "new" } as DiffResult],
           outcome: {},
         });
+      if (agent === "sensitive-data")
+        await recordFindings(client, {
+          agentRunId: run.id,
+          issueId: 1,
+          agent,
+          gate: "sensitive_data",
+          findings: [],
+          outcome: {},
+        });
       await runFinished(client, run.id, agent, { ok: true, summary: "Done" });
       return run.id;
     };
+    /** The data diff, then a clean sensitive data scan (M5 task 7). */
+    const diffed = async () => {
+      const id = await finished("data-diff");
+      await finished("sensitive-data");
+      return id;
+    };
     const build = await finished("build");
     const test = await finished("test");
-    const diff = await finished("data-diff");
+    const diff = await diffed();
     const accepted = await call("POST", "/api/issues/GR-1/gates/accept_evidence/approve", {
       reason: "Looks right",
     });
@@ -340,7 +356,7 @@ describe("sign-offs and approvals", () => {
     expect((await call("POST", "/api/issues/GR-1/gates/accept_evidence/approve", {})).status).toBe(409);
 
     await finished("test");
-    await finished("data-diff");
+    await diffed();
     const evidence = (await gates()).find((g) => g.gate === "accept_evidence")!;
     expect(evidence.stale).toBe(
       "The build, tests or data diff ran again after the evidence was accepted. Accept it again.",

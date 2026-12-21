@@ -19,7 +19,7 @@ import {
 import {
   activeRuns,
   approvedGates,
-  evidenceRuns,
+  evidenceReady,
   gateHistory,
   getDraft,
   getIssue,
@@ -63,7 +63,7 @@ export async function advanceFacts(db: SqlClient, issue: Issue): Promise<Advance
     const run = await latestRun(db, issue.id, agent);
     if (run) latest[agent] = { status: run.status, requestedAt: run.requestedAt };
   }
-  const evidence = await evidenceRuns(db, issue.id);
+  const evidence = await evidenceReady(db, issue.id);
   const approved = await approvedGates(db, issue.id);
   const questions = (await listQuestions(db, issue.id)).filter((q) => q.settledByRunId === null);
   return {

@@ -11,7 +11,7 @@ export interface RunFact {
   requestedAt: string;
 }
 
-export const ADVANCE_AGENTS = ["design", "build", "test", "data-diff"] as const;
+export const ADVANCE_AGENTS = ["design", "build", "test", "data-diff", "sensitive-data"] as const;
 export type AdvanceAgent = (typeof ADVANCE_AGENTS)[number];
 
 export interface AdvanceFacts {
@@ -105,6 +105,12 @@ export function nextStep(f: AdvanceFacts): AdvanceStep {
       if (!diff || !after(diff.requestedAt, test.requestedAt)) return { do: "run", agent: "data-diff" };
       const diffStopped = failed("data-diff", diff);
       if (diffStopped) return diffStopped;
+      // The sensitive data scan comes after the data diff (M5 task 7); its findings stop Grain through
+      // the evidence, which waits until a build scans clean.
+      const scan = f.latest["sensitive-data"];
+      if (!scan || !after(scan.requestedAt, diff.requestedAt)) return { do: "run", agent: "sensitive-data" };
+      const scanStopped = failed("sensitive-data", scan);
+      if (scanStopped) return scanStopped;
       if (!f.evidence.ready) return { wait: f.evidence.reason };
       if (needs("accept_evidence") && !f.approved.has("accept_evidence")) {
         return { wait: "Evidence acceptance: the risk tier asks a person to accept the evidence." };
