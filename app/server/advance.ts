@@ -64,9 +64,11 @@ export async function advanceFacts(db: SqlClient, issue: Issue): Promise<Advance
     if (run) latest[agent] = { status: run.status, requestedAt: run.requestedAt };
   }
   const evidence = await evidenceRuns(db, issue.id);
+  const approved = await approvedGates(db, issue.id);
+  const questions = (await listQuestions(db, issue.id)).filter((q) => q.settledByRunId === null);
   return {
     stage: issue.stage,
-    approved: await approvedGates(db, issue.id),
+    approved,
     designApprovedAt: design?.decision === "approved" ? design.at : null,
     required: score?.gates ?? null,
     scoredAt: score?.at ?? null,
@@ -77,7 +79,11 @@ export async function advanceFacts(db: SqlClient, issue: Issue): Promise<Advance
         : { state: "draft", by: draft.updatedBy },
     latest,
     active: (await activeRuns(db)).get(issue.id)?.agent ?? null,
-    openQuestions: (await listQuestions(db, issue.id)).filter((q) => q.answer === null).length,
+    // The requirements agent's questions matter until the PRD is signed off; a decision always does.
+    openQuestions: questions.filter(
+      (q) => q.answer === null && (q.recommendation !== null || !approved.has("prd_signoff")),
+    ).length,
+    decisionsToApply: questions.filter((q) => q.answer !== null && q.agent === "design").length,
     evidence: evidence.ok ? { ready: true } : { ready: false, reason: evidence.reason },
     pullRequest: (await issuePullRequest(db, issue.id)) !== null,
   };

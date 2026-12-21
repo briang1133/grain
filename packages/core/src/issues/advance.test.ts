@@ -30,6 +30,20 @@ describe("nextStep", () => {
     expect(nextStep(facts({ stage: "requirements" }))).toEqual({ do: "move", to: "tech_design" });
   });
 
+  it("has the design agent draft again once a person answers its decisions (M5 task 6)", () => {
+    expect(nextStep(facts({ decisionsToApply: 1, latest: { design: ok(3) } }))).toEqual({
+      do: "run",
+      agent: "design",
+    });
+    expect(
+      nextStep(facts({ decisionsToApply: 1, latest: { design: { status: "failed", requestedAt: T(6) } } })),
+    ).toEqual({ wait: "The design agent's last run did not succeed; a person decides what happens next." });
+    expect(nextStep(facts({ decisionsToApply: 1 }, ["prd_signoff", "approve_design"]))).toEqual({
+      do: "move",
+      to: "build",
+    });
+  });
+
   it("drafts, commits and scores the TRD before anything else in tech design", () => {
     expect(nextStep(facts({ trd: { state: "none" }, required: null, scoredAt: null }))).toEqual({
       do: "run",

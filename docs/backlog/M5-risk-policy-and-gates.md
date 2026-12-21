@@ -15,7 +15,8 @@ Goal: the risk tier is computed from the change, and the gates a person must pas
 - [x] Preselected approvers: each gate can be limited to named approvers (set in `.grain/policy.yml`, and optionally per issue), and only they can give it. In M1 any signed-in person may give any gate (decision 38).
   - Changed: approvers are groups, never named people (decision 82). `approvers:` in the policy maps each gate to groups (decision 84); a per-issue choice also names groups.
   - Done without the per-issue choice (decision 89): the policy, changed through a pull request, is the one place approvers are set. Membership is read from SCIM and Grain refuses the gate when it cannot read it; open question 29 is what the dev workspace must confirm.
-- [ ] "Decision the agent could not make alone": agents can raise a question with a recommendation; the issue stops until a person answers.
+- [x] "Decision the agent could not make alone": agents can raise a question with a recommendation; the issue stops until a person answers.
+  - Done for the design agent (decision 90): its decisions carry a recommendation, block design approval until answered, and its next run applies the answers.
 - [ ] Sensitive data scan as a Verify gate.
 - [ ] "Who will see different numbers" panel in Verify, from lineage.
 - [ ] Policy changes go through a pull request like any other file; the board shows which policy version scored each issue.

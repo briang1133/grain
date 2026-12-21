@@ -6,6 +6,8 @@ import { randomBytes } from "node:crypto";
 import {
   draftTrdPrompt,
   emptyTrd,
+  MAX_DESIGN_QUESTIONS,
+  normaliseQuestion,
   parsePrd,
   parseTrd,
   readTrdDraft,
@@ -18,7 +20,14 @@ import {
 import { parseDashboard } from "@grain/core/dashboards";
 import { layoutFromMetricView } from "@grain/core/metric-views";
 import { issueBranch } from "@grain/core/issues";
-import { agentAuthor, gateApproved, saveDraft } from "@grain/db";
+import {
+  agentAuthor,
+  askQuestions,
+  gateApproved,
+  listQuestions,
+  saveDraft,
+  settleQuestions,
+} from "@grain/db";
 import { parseModel } from "@grain/engine-lakeflow";
 import { compileLayoutTests, currentDocument, tableFacts } from "./shared.ts";
 import type { AgentCode, AgentContext } from "./types.ts";
@@ -121,6 +130,15 @@ export const designAgent: AgentCode = async (ctx) => {
     ...metricViews.flatMap((v) => (v.yaml ? [v.yaml] : [])),
   ]);
 
+  // Decisions the agent asked people to make (M5 task 6): answers to apply, open ones not to ask again.
+  const mine = (await listQuestions(db, issue.id)).filter(
+    (q) => q.agent === run.agent && q.settledByRunId === null,
+  );
+  const answered = mine.filter((q) => q.answer !== null);
+  const open = mine.filter((q) => q.answer === null);
+  if (answered.length > 0)
+    await progress(`Read ${count(answered.length, "decision", "decisions")} people made`);
+
   const input = {
     issueKey: issue.key,
     title: issue.title,
@@ -131,6 +149,10 @@ export const designAgent: AgentCode = async (ctx) => {
     metricViews,
     dashboards,
     current,
+    decisions: {
+      answered: answered.map((q) => ({ question: q.question, answer: q.answer! })),
+      open: open.map((q) => q.question),
+    },
   };
   const prompt = draftTrdPrompt(input, randomBytes(9).toString("hex"));
   let best: TrdDraft | null = null;
@@ -199,11 +221,38 @@ export const designAgent: AgentCode = async (ctx) => {
     metricViews: best.metricViews.map((v) => v.name),
     dashboards: best.dashboards.map((d) => d.name),
   });
+  const settled = await settleQuestions(
+    db,
+    run.id,
+    answered.map((q) => q.id),
+  );
+  const seen = new Set(open.map((q) => normaliseQuestion(q.question)));
+  const fresh = best.questions
+    .filter((q) => {
+      const key = normaliseQuestion(q.question);
+      if (!key || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .slice(0, Math.max(0, MAX_DESIGN_QUESTIONS - open.length));
+  const asked = await askQuestions(db, run, fresh);
+  if (asked.length > 0)
+    await progress(`Asked ${count(asked.length, "decision", "decisions")} it could not make alone`, {
+      questions: asked.map((q) => q.id),
+    });
+
   const left = best.problems.length;
+  const decided = settled > 0 ? ` Applied ${count(settled, "decision", "decisions")} people made.` : "";
+  const waiting =
+    open.length + asked.length > 0
+      ? ` ${count(open.length + asked.length, "decision waits", "decisions wait")} for a person on the TRD tab.`
+      : "";
   return {
     summary:
-      left === 0
+      (left === 0
         ? `Drafted the TRD with ${what.replaceAll(" layouts", "s").replaceAll(" layout", "").replaceAll(" specs", "s").replaceAll(" spec", "")} (${names}); every requirement has a test, a measure or a widget. Review it, then commit and approve the design.`
-        : `Drafted the TRD with ${count(left, "problem", "problems")} to fix before approval: ${best.problems.slice(0, 2).join(" ")}`,
+        : `Drafted the TRD with ${count(left, "problem", "problems")} to fix before approval: ${best.problems.slice(0, 2).join(" ")}`) +
+      decided +
+      waiting,
   };
 };

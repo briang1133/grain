@@ -15,6 +15,7 @@ import { migration0013 } from "./0013_finding.ts";
 import { migration0014 } from "./0014_finding_fix.ts";
 import { migration0015 } from "./0015_deployment.ts";
 import { migration0016 } from "./0016_risk_score.ts";
+import { migration0017 } from "./0017_question_recommendation.ts";
 
 /** Every migration, in order. Append new ones; never edit or reorder applied ones. */
 export const MIGRATIONS: Migration[] = [
@@ -34,4 +35,5 @@ export const MIGRATIONS: Migration[] = [
   migration0014,
   migration0015,
   migration0016,
+  migration0017,
 ];

@@ -8,6 +8,8 @@ export interface AgentQuestion {
   agentRunId: number;
   agent: string;
   question: string;
+  /** What the agent recommends, for a decision it could not make alone (M5 task 6); null for a clarifying question. */
+  recommendation: string | null;
   answer: string | null;
   answeredBy: string | null;
   answeredAt: string | null;
@@ -21,6 +23,7 @@ interface QuestionRow {
   agent_run_id: string | number;
   agent: string;
   question: string;
+  recommendation: string | null;
   answer: string | null;
   answered_by: string | null;
   answered_at: Date | string | null;
@@ -37,6 +40,7 @@ const toQuestion = (r: QuestionRow): AgentQuestion => ({
   agentRunId: Number(r.agent_run_id),
   agent: r.agent,
   question: r.question,
+  recommendation: r.recommendation,
   answer: r.answer,
   answeredBy: r.answered_by,
   answeredAt: iso(r.answered_at),
@@ -46,28 +50,43 @@ const toQuestion = (r: QuestionRow): AgentQuestion => ({
 
 export const MAX_QUESTION = 1000;
 export const MAX_ANSWER = 4000;
+export const MAX_RECOMMENDATION = 2000;
 
-/** An agent asks questions during a run. One audit event lists them all. */
+/** A question to ask: a clarifying question, or a decision with what the agent recommends. */
+export type QuestionToAsk = string | { question: string; recommendation?: string | null };
+
+/** An agent asks questions during a run. One audit event lists them all, with any recommendations. */
 export async function askQuestions(
   client: SqlClient,
   run: { id: number; issueId: number; agent: string },
-  questions: string[],
+  questions: QuestionToAsk[],
 ): Promise<AgentQuestion[]> {
-  const texts = questions.map((q) => q.trim()).filter(Boolean);
-  if (texts.length === 0) return [];
-  for (const t of texts)
-    if (t.length > MAX_QUESTION) throw new Error(`A question is longer than ${MAX_QUESTION} characters.`);
+  const asks = questions
+    .map((q) => (typeof q === "string" ? { question: q, recommendation: null } : q))
+    .map((q) => ({ question: q.question.trim(), recommendation: q.recommendation?.trim() || null }))
+    .filter((q) => q.question !== "");
+  if (asks.length === 0) return [];
+  for (const q of asks) {
+    if (q.question.length > MAX_QUESTION)
+      throw new Error(`A question is longer than ${MAX_QUESTION} characters.`);
+    if (q.recommendation && q.recommendation.length > MAX_RECOMMENDATION)
+      throw new Error(`A recommendation is longer than ${MAX_RECOMMENDATION} characters.`);
+  }
+  const texts = asks.map((q) => q.question);
+  const recommendations = asks.map((q) => q.recommendation);
   const { rows } = await client.query<QuestionRow>(
     `with q as (
-       insert into grain.agent_question (issue_id, agent_run_id, agent, question)
-       select $1, $2, $3, unnest($4::text[])
+       insert into grain.agent_question (issue_id, agent_run_id, agent, question, recommendation)
+       select $1, $2, $3, t.question, t.recommendation
+       from unnest($4::text[], $5::text[]) as t (question, recommendation)
        returning *
      ), ev as (
        insert into grain.event (issue_id, agent_run_id, actor_type, actor, type, payload)
-       select $1, $2, 'agent', $3, 'agent.asked', jsonb_build_object('questions', to_jsonb($4::text[]), 'agent', $3)
+       select $1, $2, 'agent', $3, 'agent.asked',
+              jsonb_build_object('questions', to_jsonb($4::text[]), 'recommendations', to_jsonb($5::text[]), 'agent', $3)
      )
      select * from q order by id`,
-    [run.issueId, run.id, run.agent, texts],
+    [run.issueId, run.id, run.agent, texts, recommendations],
   );
   return rows.map(toQuestion);
 }
