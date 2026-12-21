@@ -12,6 +12,7 @@ import { issueBranch, parseIssueKey } from "@grain/core/issues";
 import {
   acceptsRuns,
   evidenceRuns,
+  GRAIN,
   gateHistory,
   getIssue,
   issuePullRequest,
@@ -22,6 +23,7 @@ import {
   requiredGates,
   runIds,
   type EvidenceRuns,
+  type IssuePullRequest,
   type Issue,
   type SqlClient,
 } from "@grain/db";
@@ -146,71 +148,101 @@ export function registerEvidenceRoutes(app: Application, deps: EvidenceApiDeps):
   app.post(
     "/api/issues/:key/evidence/publish",
     route(async (_req, res, user, issue) => {
-      const ready = await evidenceRuns(deps.db, issue.id);
-      if (!ready.ok) {
-        res.status(409).json({ error: ready.reason });
+      const result = await publishEvidence(deps, issue, user);
+      if (!result.ok) {
+        res.status(result.status).json({ error: result.error });
         return;
       }
-      const { required, accepted } = await acceptance(deps.db, issue, ready.runs);
-      if (required && !accepted) {
-        res.status(409).json({
-          error:
-            "Accept the evidence first: this issue's risk tier asks a person to accept it, for the latest build, tests and data diff.",
-        });
-        return;
-      }
-      const repo = deps.specRepo();
-      const pulls = deps.pullRequests();
-      if (!repo || !pulls) {
-        res.status(503).json({ error: "The analytics repo is not configured for the app. Setup shows why." });
-        return;
-      }
-
-      const branch = issue.branch ?? issueBranch(issue.key);
-      const path = specPath(await deps.specsDir(), issue.key, "evidence");
-      const markdown = renderEvidence(await evidenceFor(deps.db, issue, ready.runs));
-      let commit: string | null = null;
-      for (let attempt = 0; attempt < 2 && commit === null; attempt++) {
-        const current = await repo.readFile(path, branch);
-        if (current?.content === markdown) break;
-        const written = await repo.writeFile({
-          path,
-          branch,
-          content: markdown,
-          message: `${issue.key}: evidence for runs ${ready.runs.build.id}, ${ready.runs.test.id} and ${ready.runs.diff.id}`,
-          author: gitPerson(user),
-          sha: current?.sha ?? null,
-        });
-        if (written.state === "committed") commit = written.commitSha;
-      }
-      const previous = await issuePullRequest(deps.db, issue.id);
-      const evidenceCommit = commit ?? previous?.evidenceCommit ?? "unchanged";
-
-      const body = evidenceDescription(markdown, path);
-      const open = await pulls.findOpen(branch);
-      const pr = open
-        ? await pulls.update(open.number, { body })
-        : await pulls.open({
-            head: branch,
-            base: await deps.defaultBranch(),
-            title: `${issue.key}: ${issue.title}`,
-            body,
-          });
-      const recorded = await recordPublishedEvidence(deps.db, {
-        issueId: issue.id,
-        by: user,
-        pullRequest: { number: pr.number, url: pr.url, head: pr.head, base: pr.base },
-        opened: !open,
-        evidenceCommit,
-        runs: runIds(ready.runs),
+      res.status(result.opened ? 201 : 200).json({
+        pullRequest: result.pullRequest,
+        opened: result.opened,
+        path: result.path,
+        commit: result.commit,
       });
-      if (!open && deps.onPublished) {
-        await deps.onPublished(issue.id, user).then(
-          (refusal) => refusal && console.log(`[grain] reviewer not started for ${issue.key}: ${refusal}`),
-          (err: unknown) => console.error(`[grain] starting the reviewer for ${issue.key} failed:`, err),
-        );
-      }
-      res.status(open ? 200 : 201).json({ pullRequest: recorded, opened: !open, path, commit });
     }),
   );
+}
+
+/** Grain's name on commits it makes as itself (decision 88). */
+export const GRAIN_PERSON = { name: "Grain", email: "grain@grain.invalid" };
+
+export type PublishResult =
+  | { ok: true; pullRequest: IssuePullRequest; opened: boolean; path: string; commit: string | null }
+  | { ok: false; status: number; error: string };
+
+/**
+ * Commit the evidence to the issue's branch and open or update its pull request (decision 57), as a
+ * person or as Grain itself when the policy asks no person to accept the evidence (decision 88).
+ */
+export async function publishEvidence(
+  deps: EvidenceApiDeps,
+  issue: Issue,
+  user: string,
+): Promise<PublishResult> {
+  const ready = await evidenceRuns(deps.db, issue.id);
+  if (!ready.ok) return { ok: false, status: 409, error: ready.reason };
+  const { required, accepted } = await acceptance(deps.db, issue, ready.runs);
+  if (required && !accepted) {
+    return {
+      ok: false,
+      status: 409,
+      error:
+        "Accept the evidence first: this issue's risk tier asks a person to accept it, for the latest build, tests and data diff.",
+    };
+  }
+  const repo = deps.specRepo();
+  const pulls = deps.pullRequests();
+  if (!repo || !pulls) {
+    return {
+      ok: false,
+      status: 503,
+      error: "The analytics repo is not configured for the app. Setup shows why.",
+    };
+  }
+
+  const branch = issue.branch ?? issueBranch(issue.key);
+  const path = specPath(await deps.specsDir(), issue.key, "evidence");
+  const markdown = renderEvidence(await evidenceFor(deps.db, issue, ready.runs));
+  let commit: string | null = null;
+  for (let attempt = 0; attempt < 2 && commit === null; attempt++) {
+    const current = await repo.readFile(path, branch);
+    if (current?.content === markdown) break;
+    const written = await repo.writeFile({
+      path,
+      branch,
+      content: markdown,
+      message: `${issue.key}: evidence for runs ${ready.runs.build.id}, ${ready.runs.test.id} and ${ready.runs.diff.id}`,
+      author: user === GRAIN ? GRAIN_PERSON : gitPerson(user),
+      sha: current?.sha ?? null,
+    });
+    if (written.state === "committed") commit = written.commitSha;
+  }
+  const previous = await issuePullRequest(deps.db, issue.id);
+  const evidenceCommit = commit ?? previous?.evidenceCommit ?? "unchanged";
+
+  const body = evidenceDescription(markdown, path);
+  const open = await pulls.findOpen(branch);
+  const pr = open
+    ? await pulls.update(open.number, { body })
+    : await pulls.open({
+        head: branch,
+        base: await deps.defaultBranch(),
+        title: `${issue.key}: ${issue.title}`,
+        body,
+      });
+  const recorded = await recordPublishedEvidence(deps.db, {
+    issueId: issue.id,
+    by: user,
+    pullRequest: { number: pr.number, url: pr.url, head: pr.head, base: pr.base },
+    opened: !open,
+    evidenceCommit,
+    runs: runIds(ready.runs),
+  });
+  if (!open && deps.onPublished) {
+    await deps.onPublished(issue.id, user).then(
+      (refusal) => refusal && console.log(`[grain] reviewer not started for ${issue.key}: ${refusal}`),
+      (err: unknown) => console.error(`[grain] starting the reviewer for ${issue.key} failed:`, err),
+    );
+  }
+  return { ok: true, pullRequest: recorded, opened: !open, path, commit };
 }

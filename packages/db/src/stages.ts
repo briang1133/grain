@@ -11,6 +11,7 @@ import {
   type StageMove,
 } from "@grain/core/issues";
 import { getIssue, InputError, type Issue } from "./issues.ts";
+import { actorTypeOf, checkActor } from "./actors.ts";
 import { requiredGates } from "./risk.ts";
 import type { SqlClient } from "./runner.ts";
 
@@ -51,7 +52,7 @@ export async function moveIssue(
   version: number,
   to: Stage,
 ): Promise<MoveResult> {
-  if (!/^[^\s@]+@[^\s@]+$/.test(actor)) throw new Error("A signed-in workspace identity is required.");
+  checkActor(actor);
   const issue = await getIssue(client, id);
   if (!issue) return { state: "not_found" };
   if (issue.version !== version) return { state: "conflict", issue };
@@ -77,16 +78,16 @@ export async function moveIssue(
        returning id
      ), g as (
        insert into grain.gate (issue_id, gate_type, decision, actor_type, decided_by, reason)
-       select i.id, gate_type, 'cleared', 'user', $3, 'Sent back to ' || $4::text
+       select i.id, gate_type, 'cleared', $7, $3, 'Sent back to ' || $4::text
        from i, unnest($6::text[]) as gate_type
      ), ev as (
        insert into grain.event (issue_id, actor_type, actor, type, payload)
-       select i.id, 'user', $3, 'issue.stage_changed',
+       select i.id, $7, $3, 'issue.stage_changed',
               jsonb_build_object('from', $5::text, 'to', $4::text, 'cleared_gates', to_jsonb($6::text[]))
        from i
      )
      select id from i`,
-    [id, version, actor, to, issue.stage, cleared],
+    [id, version, actor, to, issue.stage, cleared, actorTypeOf(actor)],
   );
   const latest = await getIssue(client, id);
   if (!latest) return { state: "not_found" };

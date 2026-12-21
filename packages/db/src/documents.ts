@@ -1,6 +1,7 @@
 // Spec document drafts (issues #16 and #18). A draft is the Markdown a person is working on; Git
 // holds what was committed. Committing records which draft version reached Git and the blob it
 // became, which the next commit must replace.
+import { actorTypeOf, checkActor as checkPersonOrGrain } from "./actors.ts";
 import type { SqlClient } from "./runner.ts";
 
 export type DocType = "prd" | "trd";
@@ -133,7 +134,7 @@ export async function recordCommit(
   docType: DocType,
   commit: CommitRecord,
 ): Promise<Draft> {
-  checkPerson(actor);
+  checkPersonOrGrain(actor);
   const { rows } = await client.query<DraftRow>(
     `with d as (
        update grain.document_draft
@@ -145,7 +146,7 @@ export async function recordCommit(
        update grain.issue set branch = $7 where id = $1 and branch is distinct from $7 returning id
      ), ev as (
        insert into grain.event (issue_id, actor_type, actor, type, payload)
-       select $1, 'user', $6, 'document.committed',
+       select $1, $10, $6, 'document.committed',
               jsonb_build_object('doc', $2::text, 'path', $8::text, 'branch', $7::text, 'commit', $5::text,
                                  'draft_version', $3::int, 'branch_created', $9::boolean)
        from d
@@ -161,6 +162,7 @@ export async function recordCommit(
       commit.branch,
       commit.path,
       commit.branchCreated,
+      actorTypeOf(actor),
     ],
   );
   if (!rows[0]) throw new Error("The draft to record a commit for does not exist.");

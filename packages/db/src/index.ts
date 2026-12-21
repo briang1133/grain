@@ -14,3 +14,4 @@ export * from "./evidence.ts";
 export * from "./findings.ts";
 export * from "./deployments.ts";
 export * from "./risk.ts";
+export * from "./actors.ts";

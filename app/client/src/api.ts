@@ -288,6 +288,21 @@ export interface RiskScoreView {
   at: string;
 }
 
+/** What Grain does next on an issue when the policy lets it move work on by itself (decision 88). */
+export type AdvanceStep =
+  | { do: "move"; to: Stage }
+  | { do: "run"; agent: string }
+  | { do: "commit_trd" }
+  | { do: "score" }
+  | { do: "give_design" }
+  | { do: "publish" }
+  | { wait: string };
+
+export interface AdvanceView {
+  on: boolean;
+  step: AdvanceStep;
+}
+
 export interface RiskView {
   tier: "low" | "medium" | "high";
   score: RiskScoreView | null;
@@ -544,6 +559,7 @@ export const api = {
   catalog: () => getJson<Catalog>("/api/catalog"),
   sql: (key: string, target: "dev" | "prod", statement: string) =>
     send<SqlResult>("POST", `/api/issues/${encodeURIComponent(key)}/sql`, { target, statement }),
+  advance: (key: string) => getJson<AdvanceView>(`/api/issues/${encodeURIComponent(key)}/advance`),
   risk: (key: string) => getJson<RiskView>(`/api/issues/${encodeURIComponent(key)}/risk`),
   scoreRisk: (key: string) => send<RiskView>("POST", `/api/issues/${encodeURIComponent(key)}/risk`),
   deployment: (key: string) => getJson<DeploymentView>(`/api/issues/${encodeURIComponent(key)}/deployment`),

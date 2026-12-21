@@ -72,6 +72,7 @@ The deployed app reads three settings, set as GitHub Actions variables on the Gr
 The policy decides an issue's risk tier and the human gates that tier requires. Grain reads it from the analytics repo's default branch, so a change to it goes through a pull request like any other file. `examples/analytics-repo/.grain/policy.yml` is a complete example with every condition explained.
 
 ```yaml
+auto_advance: true     # optional, default false; see below
 tiers:                 # checked from high to low; the first tier whose conditions hold wins
   high:
     any:
@@ -108,3 +109,8 @@ Conditions:
 | `adds_sensitive_columns: true` | The change adds or exposes a column marked sensitive |
 
 The same rules as `grain.yml` apply: unknown fields are errors, and the file is plain YAML under 64 KB. Grain also refuses a policy with no default tier or more than one, a gate named twice for a tier, an approver that is not a group's name, and `can_merge: true`. Setup shows whether the policy is valid and what each tier asks for. **When the file is missing or invalid, Grain treats every issue as high risk and asks for every gate**, so a broken policy never lets work through with fewer checks.
+
+### Moving work on by itself: `auto_advance`
+
+With `auto_advance: true`, Grain takes every step on an open issue that its risk score does not ask a person for (decision 88). After a person signs off the PRD, Grain moves the issue to Tech design, runs the design agent, commits the TRD it drafts, and scores the risk. If the tier asks for design approval, it stops there for a person. Otherwise it approves the design itself, after the same checks a person's approval has, then builds, tests, runs the data diff, and publishes the evidence as the pull request, unless the tier asks a person to accept the evidence first. It stops at a failed agent run, at a question an agent asked, and at a TRD a person is editing. It never merges: the pull request waits for whatever the repository's branch protection asks. Each step is in the audit log with the actor `grain`, and the issue's Risk panel says what Grain does next or what it is waiting for. Without `auto_advance`, people start each agent from the issue's Agents panel, as before.
+

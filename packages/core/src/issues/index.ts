@@ -59,3 +59,4 @@ export * from "./transitions.ts";
 /** The issue's branch in the analytics repo: specs are committed here, and later the build. */
 export const issueBranch = (key: string): string => `grain/${key.toLowerCase()}`;
 export * from "./events.ts";
+export * from "./advance.ts";
