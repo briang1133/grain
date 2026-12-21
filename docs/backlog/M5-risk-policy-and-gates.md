@@ -30,3 +30,13 @@ Goal: the risk tier is computed from the change, and the gates a person must pas
 2. A low-risk change goes from signed-off PRD to merged pull request with no human action after sign-off, other than what branch protection requires.
 3. Changing a threshold in `policy.yml` changes the tier of a matching issue on the next recompute.
 4. Every gate decision appears in the audit log with who, when and what was shown to them.
+
+## End-to-end check
+
+`e2e/src/m5.ts` proves the criteria against the dev workspace in three parts, because people merge and the agents never do. It needs the analytics repo's `.grain/policy.yml` to set `auto_advance: true` and to limit `approve_design` to `analytics-reviewers`, and `.grain/agents/sensitive-data.md` on main (synthetic-claims-analytics#19).
+
+1. `npm run e2e:m5`: a confidential model scores high and stops at design approval, and the gates view shows whether Grain read your groups (open question 29). A payer scorecard scores low and goes from the PRD sign-off to an open pull request with no person acting. Merge that pull request (criterion 2).
+2. `npm run e2e:m5 -- --medium`: a change to `mart_payer_adjudication_monthly`, which the scorecard now reads, scores medium, and Grain approves its design itself.
+3. Raise the medium tier's `downstream_models_at_least` from 1 to 2 by pull request and merge it, then `npm run e2e:m5 -- --rescore GR-n`: the medium issue's next score is low, with the new policy version (criterion 3).
+
+Each part checks that every gate decision is in the audit log with who, when and what was approved (criterion 4).

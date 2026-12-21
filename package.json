@@ -37,7 +37,8 @@
     "e2e:fix": "npm run fix -w e2e",
     "e2e:m3": "npm run m3 -w e2e --",
     "e2e:m4": "npm run m4 -w e2e --",
-    "e2e:m4-spike": "npm run m4-spike -w e2e --"
+    "e2e:m4-spike": "npm run m4-spike -w e2e --",
+    "e2e:m5": "npm run m5 -w e2e --"
   },
   "devDependencies": {
     "@types/node": "22.20.5",
