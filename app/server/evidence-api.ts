@@ -4,7 +4,7 @@
 // the GitHub App, opens the pull request into the default branch with the evidence as its
 // description, or updates the description of the one already open. Grain never merges.
 import type { Application, NextFunction, Request, Response } from "express";
-import { DEFAULT_POLICY_GATES, describeDiff, gitPerson, publicName } from "@grain/core";
+import { describeDiff, gitPerson, publicName } from "@grain/core";
 import { describeDashboardDiff } from "@grain/core/dashboards";
 import { describeMetricViewDiff } from "@grain/core/metric-views";
 import { evidenceDescription, renderEvidence, specPath, type EvidenceInput } from "@grain/core/documents";
@@ -19,6 +19,7 @@ import {
   latestDiffRun,
   latestTestRun,
   recordPublishedEvidence,
+  requiredGates,
   runIds,
   type EvidenceRuns,
   type Issue,
@@ -93,7 +94,7 @@ async function evidenceFor(db: SqlClient, issue: Issue, runs: EvidenceRuns): Pro
 
 /** Whether the issue's tier asks for the evidence to be accepted, and whether it is, for these runs. */
 async function acceptance(db: SqlClient, issue: Issue, runs: EvidenceRuns | null) {
-  const required = DEFAULT_POLICY_GATES[issue.riskTier].includes("accept_evidence");
+  const required = (await requiredGates(db, issue)).includes("accept_evidence");
   const current = (await gateHistory(db, issue.id)).find((h) => h.gate === "accept_evidence");
   return { required, accepted: runs !== null && acceptsRuns(current, runIds(runs)) };
 }

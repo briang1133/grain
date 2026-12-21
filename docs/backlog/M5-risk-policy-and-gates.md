@@ -11,6 +11,7 @@ Goal: the risk tier is computed from the change, and the gates a person must pas
 - [x] Recompute the tier when the TRD changes and again after build; show the reasons on the issue in plain language.
   - Done: Grain scores when the TRD is committed, at the end of each build, and when a person presses **Score again** on the issue's Risk panel; every score is kept in `grain.risk_score` and written to the audit log as `risk.scored` (decision 86).
 - [ ] Gate engine: required gates by tier (design approval, evidence acceptance, pull request approval). Low-risk issues proceed without stopping.
+  - In progress: every gate check (stage moves, the gates panel, evidence acceptance) now uses the gates stored with the issue's latest score, and every gate before the first score (decision 87). Still to come: low-risk issues going on without stopping.
 - [ ] Preselected approvers: each gate can be limited to named approvers (set in `.grain/policy.yml`, and optionally per issue), and only they can give it. In M1 any signed-in person may give any gate (decision 38).
   - Changed: approvers are groups, never named people (decision 82). `approvers:` in the policy maps each gate to groups (decision 84); a per-issue choice also names groups.
 - [ ] "Decision the agent could not make alone": agents can raise a question with a recommendation; the issue stops until a person answers.

@@ -3,14 +3,7 @@
 // (#20) read these records.
 import type { Application, NextFunction, Request, Response } from "express";
 import { changedRequirements, checkPrd, checkTrd, coverage, parsePrd, parseTrd } from "@grain/core/documents";
-import {
-  DEFAULT_POLICY_GATES,
-  GATE_LABELS,
-  GATE_TYPES,
-  isGateType,
-  parseIssueKey,
-  type GateType,
-} from "@grain/core/issues";
+import { GATE_LABELS, GATE_TYPES, isGateType, parseIssueKey, type GateType } from "@grain/core/issues";
 import {
   approveGate,
   approvedGates,
@@ -21,6 +14,7 @@ import {
   getDraft,
   getIssue,
   lastPrdSignOff,
+  requiredGates,
   runIds,
   type GateRecord,
   type Issue,
@@ -77,7 +71,7 @@ async function assess(deps: DocumentApiDeps, issue: Issue): Promise<Assessment> 
   const history = await gateHistory(deps.db, issue.id);
   const requirements = requirementsOf(prd.markdown);
   const signOff = await lastPrdSignOff(deps.db, issue.id);
-  const policy = DEFAULT_POLICY_GATES[issue.riskTier];
+  const policy = await requiredGates(deps.db, issue);
   const evidence = await evidenceRuns(deps.db, issue.id);
 
   const blockersFor = (gate: GateType): string[] => {

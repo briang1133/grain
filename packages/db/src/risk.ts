@@ -1,5 +1,5 @@
 // Risk scores (M5 task 3). grain.risk_score is append-only: an issue's tier is its newest score.
-import type { PolicyGate, RiskTier } from "@grain/core";
+import { DEFAULT_POLICY_GATES, type PolicyGate, type RiskTier } from "@grain/core";
 import type { SqlClient } from "./runner.ts";
 
 export type RiskTrigger = "trd_committed" | "built" | "asked";
@@ -107,3 +107,18 @@ const fromRow = (r: Row) => ({
   scoredBy: r.scored_by,
   at: (r.created_at instanceof Date ? r.created_at : new Date(r.created_at)).toISOString(),
 });
+
+/**
+ * The gates a person must give on this issue after PRD sign-off: those the policy asked for when
+ * the issue was last scored. An issue never scored is high risk and needs every gate (decision 84).
+ */
+export async function requiredGates(
+  client: SqlClient,
+  issue: { id: number; riskTier: RiskTier },
+): Promise<readonly PolicyGate[]> {
+  const { rows } = await client.query<{ gates: PolicyGate[] }>(
+    "select gates from grain.risk_score where issue_id = $1 order by id desc limit 1",
+    [issue.id],
+  );
+  return rows[0]?.gates ?? DEFAULT_POLICY_GATES[issue.riskTier];
+}

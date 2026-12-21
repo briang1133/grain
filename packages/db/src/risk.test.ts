@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { listEvents } from "./events.ts";
 import { createIssue, getIssue } from "./issues.ts";
 import { MIGRATIONS } from "./migrations/index.ts";
-import { latestRiskScore, recordRiskScore, type RiskScoreInput } from "./risk.ts";
+import { latestRiskScore, recordRiskScore, requiredGates, type RiskScoreInput } from "./risk.ts";
+import { stageMoves } from "./stages.ts";
 import { runMigrations, type SqlClient } from "./runner.ts";
 
 let client: SqlClient;
@@ -68,5 +69,24 @@ describe("risk scores", () => {
       expect.objectContaining({ tier: "medium", previous: "high", trigger: "trd_committed" }),
     );
     expect(scored).toContainEqual(expect.objectContaining({ tier: "low", previous: "medium", gates: [] }));
+  });
+
+  it("asks for the gates of the latest score, or every gate before the first", async () => {
+    const issue = (await getIssue(client, issueId))!;
+    expect(await requiredGates(client, issue)).toEqual([
+      "approve_design",
+      "accept_evidence",
+      "approve_pull_request",
+    ]);
+    await recordRiskScore(client, score("low"));
+    expect(await requiredGates(client, (await getIssue(client, issueId))!)).toEqual([]);
+  });
+
+  it("lets a low-risk issue start build without an approved design, and stops a high-risk one", async () => {
+    const inDesign = { ...(await getIssue(client, issueId))!, stage: "tech_design" as const };
+    const toBuild = async () => (await stageMoves(client, inDesign)).find((m) => m.to === "build")!.check;
+    expect((await toBuild()).allowed).toBe(false);
+    await recordRiskScore(client, score("low"));
+    expect(await toBuild()).toEqual({ allowed: true });
   });
 });
