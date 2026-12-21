@@ -21,7 +21,8 @@
     "fix": "tsx src/fix.ts",
     "m3": "tsx src/m3.ts",
     "m4": "tsx src/m4.ts",
-    "m4-spike": "tsx src/m4-spike.ts"
+    "m4-spike": "tsx src/m4-spike.ts",
+    "m5": "tsx src/m5.ts"
   },
   "devDependencies": {
     "playwright": "1.63.0",
