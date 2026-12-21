@@ -11,6 +11,7 @@ import {
   type StageMove,
 } from "@grain/core/issues";
 import { getIssue, InputError, type Issue } from "./issues.ts";
+import { requiredGates } from "./risk.ts";
 import type { SqlClient } from "./runner.ts";
 
 /** Gates whose newest decision is "approved". */
@@ -33,6 +34,7 @@ export async function stageMoves(client: SqlClient, issue: Issue): Promise<Stage
     stage: issue.stage,
     riskTier: issue.riskTier,
     approvedGates: await approvedGates(client, issue.id),
+    policyGates: await requiredGates(client, issue),
   });
 }
 
@@ -55,7 +57,12 @@ export async function moveIssue(
   if (issue.version !== version) return { state: "conflict", issue };
   const approved = await approvedGates(client, id);
   const check = checkTransition(
-    { stage: issue.stage, riskTier: issue.riskTier, approvedGates: approved },
+    {
+      stage: issue.stage,
+      riskTier: issue.riskTier,
+      approvedGates: approved,
+      policyGates: await requiredGates(client, issue),
+    },
     to,
   );
   if (!check.allowed) return { state: "blocked", issue, reasons: check.reasons };
