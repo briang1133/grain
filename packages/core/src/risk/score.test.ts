@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { parsePolicy, type Policy } from "../config/policy.ts";
 import type { EngineContext } from "../engine.ts";
-import { dashboardNode, downstreamOf, metricViewNode, repoLineage, type LineageNode } from "./lineage.ts";
+import {
+  dashboardNode,
+  downstreamOf,
+  metricViewNode,
+  readersOf,
+  repoLineage,
+  type LineageNode,
+} from "./lineage.ts";
 import { riskFacts, scoreRisk, type ChangedAsset } from "./score.ts";
 
 const POLICY_TEXT = `
@@ -102,6 +109,17 @@ describe("lineage", () => {
       "payer_overview",
     ]);
     expect(downstreamOf(LINEAGE, ["payer_overview"])).toEqual([]);
+  });
+
+  it("gives each reader a shortest chain from the change (M5 task 8)", () => {
+    expect(
+      readersOf(LINEAGE, ["stg_claims"]).map((r) => `${r.kind} ${r.name} via ${r.via.join(" > ")}`),
+    ).toEqual([
+      "model int_claims via stg_claims",
+      "model claims_by_payer via stg_claims > int_claims",
+      "metric_view claims_metrics via stg_claims > int_claims > claims_by_payer",
+      "dashboard payer_overview via stg_claims > int_claims > claims_by_payer",
+    ]);
   });
 });
 

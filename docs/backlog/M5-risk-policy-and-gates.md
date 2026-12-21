@@ -19,7 +19,8 @@ Goal: the risk tier is computed from the change, and the gates a person must pas
   - Done for the design agent (decision 90): its decisions carry a recommendation, block design approval until answered, and its next run applies the answers.
 - [x] Sensitive data scan as a Verify gate.
   - Done as the `sensitive-data` agent (decision 91): column names and the dev schema's first rows, findings for the fix agent, and the evidence waits for a clean scan of the latest build.
-- [ ] "Who will see different numbers" panel in Verify, from lineage.
+- [x] "Who will see different numbers" panel in Verify, from lineage.
+  - Done from the repo lineage the risk score keeps, with the latest data diff (decision 92). Readers outside the repo wait on Unity Catalog lineage (open question 28).
 - [ ] Policy changes go through a pull request like any other file; the board shows which policy version scored each issue.
 
 ## Acceptance criteria

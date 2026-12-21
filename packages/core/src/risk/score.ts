@@ -3,7 +3,7 @@
 import type { AssetKind } from "../engine.ts";
 import type { RiskTier } from "../issues/index.ts";
 import type { Policy, PolicyCondition, PolicyLayer } from "../config/policy.ts";
-import { downstreamOf, type LineageNode } from "./lineage.ts";
+import { downstreamOf, readersOf, type LineageNode, type Reader } from "./lineage.ts";
 
 /** An asset the TRD changes. Models carry their layer and sensitivity from the layout. */
 export interface ChangedAsset {
@@ -22,6 +22,8 @@ export interface RiskFacts {
   governedMetrics: string[];
   /** Changed models marked confidential or restricted: their columns are sensitive. */
   sensitiveModels: string[];
+  /** Every reader of what it changes, with the chain it reads through (M5 task 8). */
+  readers?: Reader[];
 }
 
 const SENSITIVE = new Set(["confidential", "restricted"]);
@@ -43,6 +45,10 @@ export function riskFacts(changed: readonly ChangedAsset[], lineage: readonly Li
       ]),
     ],
     sensitiveModels: changed.filter((c) => c.sensitivity && SENSITIVE.has(c.sensitivity)).map((c) => c.name),
+    readers: readersOf(
+      lineage,
+      changed.map((c) => c.name),
+    ),
   };
 }
 
