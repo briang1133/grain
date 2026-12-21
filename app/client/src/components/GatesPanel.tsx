@@ -65,6 +65,7 @@ function GateRow({
         </span>
         <span className="muted small">
           {view.required ? "Required by policy" : "Not required at this risk tier"}
+          {view.approvers && ` · Given by ${view.approvers.join(" or ")}`}
         </span>
       </div>
       {view.current && (

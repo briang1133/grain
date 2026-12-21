@@ -14,6 +14,7 @@ import { emptyPrd, type Prd } from "@grain/core/documents";
 import express from "express";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { registerDocumentRoutes } from "./documents-api.ts";
+import type { ApproverGroups, GateApprovers } from "./approvers.ts";
 import { registerGateRoutes } from "./gates-api.ts";
 import { registerIssueRoutes } from "./issues-api.ts";
 import { memoryDatabase, memoryRepo } from "./testing.ts";
@@ -24,12 +25,27 @@ let close: () => void;
 let db: PGlite;
 let git: ReturnType<typeof memoryRepo>;
 let client: SqlClient;
+// The policy's approver groups and the signed-in person's groups; a thrown lookup is an Error.
+let approverGroups: ApproverGroups | Error = {};
+let myGroups: string[] | Error = [];
+const approvers: GateApprovers = {
+  groups: async () => {
+    if (approverGroups instanceof Error) throw approverGroups;
+    return approverGroups;
+  },
+  groupsOf: async () => {
+    if (myGroups instanceof Error) throw myGroups;
+    return myGroups;
+  },
+};
 
 beforeEach(async () => {
   const mem = await memoryDatabase();
   db = mem.db;
   client = mem.client;
   git = memoryRepo();
+  approverGroups = {};
+  myGroups = [];
   const deps = {
     db: mem.client,
     databaseReady: () => true,
@@ -41,7 +57,7 @@ beforeEach(async () => {
   app.use(express.json({ limit: "1mb" }));
   registerIssueRoutes(app, { db: mem.client, databaseReady: () => true, analyticsRepo: "acme/analytics" });
   registerDocumentRoutes(app, deps);
-  registerGateRoutes(app, deps);
+  registerGateRoutes(app, deps, approvers);
   const server = app.listen(0);
   await new Promise((resolve) => server.once("listening", resolve));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -91,6 +107,7 @@ type Gates = {
   gate: string;
   state: string;
   required: boolean;
+  approvers: string[] | null;
   blockers: string[];
   current: { decidedBy: string } | null;
   stale: string | null;
@@ -310,5 +327,46 @@ describe("sign-offs and approvals", () => {
     );
     expect((await call("POST", "/api/issues/GR-1/gates/accept_evidence/approve", {})).status).toBe(200);
     expect((await gates()).find((g) => g.gate === "accept_evidence")!.stale).toBeNull();
+  });
+});
+
+describe("approver groups (M5 task 5)", () => {
+  it("lets only members of the policy's approver groups give a gate, and records the group", async () => {
+    await preparedIssue();
+    approverGroups = { prd_signoff: ["analytics-leads", "finance-owners"] };
+    myGroups = ["analytics-reviewers"];
+    expect(await gate("prd_signoff")).toMatchObject({
+      approvers: ["analytics-leads", "finance-owners"],
+      blockers: ["Only members of analytics-leads or finance-owners may give this gate."],
+    });
+    const refused = await call("POST", "/api/issues/GR-1/gates/prd_signoff/approve", {});
+    expect(refused).toMatchObject({
+      status: 403,
+      body: { error: "Only members of analytics-leads or finance-owners may give this gate." },
+    });
+
+    myGroups = ["Finance-Owners"];
+    expect((await gate("prd_signoff")).blockers).toEqual([]);
+    expect((await call("POST", "/api/issues/GR-1/gates/prd_signoff/approve", {})).status).toBe(200);
+    const { rows } = await db.query<{ snapshot: { approverGroup: string } }>(
+      "select snapshot from grain.gate where gate_type = 'prd_signoff'",
+    );
+    expect(rows[0]!.snapshot.approverGroup).toBe("finance-owners");
+    // Gates the policy names no groups for stay open to anyone signed in.
+    expect((await gate("approve_design")).approvers).toBeNull();
+  });
+
+  it("refuses a restricted gate when the groups or the policy cannot be read", async () => {
+    await preparedIssue();
+    approverGroups = { prd_signoff: ["analytics-leads"] };
+    myGroups = new Error("SCIM said no");
+    const refused = await call("POST", "/api/issues/GR-1/gates/prd_signoff/approve", {});
+    expect(refused.status).toBe(403);
+    expect(refused.body.error).toContain("could not look up your groups");
+
+    approverGroups = new Error("policy unreadable");
+    expect((await call("POST", "/api/issues/GR-1/gates/prd_signoff/approve", {})).body.error).toContain(
+      "The risk policy cannot be read",
+    );
   });
 });

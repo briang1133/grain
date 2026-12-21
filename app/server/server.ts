@@ -22,6 +22,7 @@ import { registerDocumentRoutes } from "./documents-api.ts";
 import { registerDeploymentRoutes } from "./deployment-api.ts";
 import { registerEvidenceRoutes, type EvidenceApiDeps } from "./evidence-api.ts";
 import { registerEventRoutes } from "./events-api.ts";
+import { cachedGroups, scimGroups, type ApproverGroups, type GateApprovers } from "./approvers.ts";
 import { registerGateRoutes } from "./gates-api.ts";
 import { registerIssueRoutes } from "./issues-api.ts";
 import { databricksModel } from "./model.ts";
@@ -241,7 +242,25 @@ createApp({
         },
       };
       registerDocumentRoutes(app, documentDeps);
-      registerGateRoutes(app, documentDeps);
+      // Who may give each gate: the policy's approver groups and each person's groups (M5 task 5).
+      let approverPolicy: { groups: ApproverGroups; at: number } | null = null;
+      const gateApproverDeps: GateApprovers = {
+        groups: async () => {
+          if (approverPolicy && Date.now() - approverPolicy.at < 60_000) return approverPolicy.groups;
+          const status = await readConfig();
+          let groups: ApproverGroups;
+          if (status.state === "not_configured") groups = {};
+          else if (status.state !== "valid")
+            throw new Error(`The Grain config is ${status.state.replace("_", " ")}.`);
+          else if (status.policy.ok) groups = status.policy.policy.approvers;
+          else if (status.policy.reason === "not_found") groups = {};
+          else throw new Error("The risk policy is invalid.");
+          approverPolicy = { groups, at: Date.now() };
+          return groups;
+        },
+        groupsOf: cachedGroups(scimGroups(workspace)),
+      };
+      registerGateRoutes(app, documentDeps, gateApproverDeps);
       registerEventRoutes(app, documentDeps);
 
       const pullRequests =

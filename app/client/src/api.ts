@@ -422,6 +422,8 @@ export interface GateView {
   gate: "prd_signoff" | "approve_design" | "accept_evidence" | "approve_pull_request";
   label: string;
   required: boolean;
+  /** The groups the policy lets give this gate, or null when anyone signed in may. */
+  approvers: string[] | null;
   state: "approved" | "cleared" | "none";
   current: GateRecord | null;
   blockers: string[];
