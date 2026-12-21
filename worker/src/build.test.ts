@@ -191,7 +191,7 @@ describe("the build agent", () => {
     expect(result).toEqual({
       ok: true,
       message:
-        "Built 1 model (mart_payer_adjudication_monthly) in workspace.grain_dev_gr_1 from files committed to grain/gr-1. Listed them in resources/grain_models.pipeline.yml for the prod deploy.",
+        "Built 1 model (mart_payer_adjudication_monthly) in workspace.grain_dev_gr_1 from files committed to grain/gr-1. Listed them in resources/grain_models.pipeline.yml for the prod deploy. Risk is still high.",
     });
     expect(statements[0]).toBe(`SELECT * FROM (\n${QUERY}\n) AS grain_check LIMIT 0`);
     expect(commits.map((c) => [c.path, c.branch, c.author])).toEqual([
@@ -261,7 +261,7 @@ describe("the build agent", () => {
     expect(result).toEqual({
       ok: true,
       message:
-        "Built 1 metric view (claims_trend_metrics) in workspace.grain_dev_gr_1 from files committed to grain/gr-1.",
+        "Built 1 metric view (claims_trend_metrics) in workspace.grain_dev_gr_1 from files committed to grain/gr-1. Risk is still high.",
     });
     expect(commits.map((c) => c.path)).toEqual(["metric_views/claims_trend_metrics.yml"]);
     expect(commits[0]!.content).toContain('comment: "[R1] Claims."');

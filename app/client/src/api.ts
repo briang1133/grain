@@ -274,6 +274,25 @@ export interface DashboardsView {
   warning: string | null;
 }
 
+/** An issue's risk score (M5): the tier, why, and the gates the policy asked for at that tier. */
+export interface RiskScoreView {
+  id: number;
+  tier: "low" | "medium" | "high";
+  previousTier: "low" | "medium" | "high" | null;
+  gates: PolicyGateName[];
+  reasons: string[];
+  policy: { path: string; sha: string | null; state: "valid" | "not_found" | "invalid" };
+  trigger: "trd_committed" | "built" | "asked";
+  actorType: "user" | "agent" | "system";
+  scoredBy: string;
+  at: string;
+}
+
+export interface RiskView {
+  tier: "low" | "medium" | "high";
+  score: RiskScoreView | null;
+}
+
 /** The prod deployment of the issue's merged pull request (decision 69). */
 export interface DeploymentView {
   pullRequest: { number: number; url: string } | null;
@@ -525,6 +544,8 @@ export const api = {
   catalog: () => getJson<Catalog>("/api/catalog"),
   sql: (key: string, target: "dev" | "prod", statement: string) =>
     send<SqlResult>("POST", `/api/issues/${encodeURIComponent(key)}/sql`, { target, statement }),
+  risk: (key: string) => getJson<RiskView>(`/api/issues/${encodeURIComponent(key)}/risk`),
+  scoreRisk: (key: string) => send<RiskView>("POST", `/api/issues/${encodeURIComponent(key)}/risk`),
   deployment: (key: string) => getJson<DeploymentView>(`/api/issues/${encodeURIComponent(key)}/deployment`),
   dashboards: (key: string) => getJson<DashboardsView>(`/api/issues/${encodeURIComponent(key)}/dashboards`),
   pullDashboard: (key: string, name: string) =>

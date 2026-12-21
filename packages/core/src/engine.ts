@@ -167,6 +167,11 @@ export interface Engine {
   /** Columns, keys, upstream and downstream assets, from the repo's files. */
   describe(ctx: EngineContext, asset: AssetRef): Promise<AssetDescription>;
   /**
+   * Every model in the repo and the tables and models it reads, by bare lowercase name, from the
+   * repo's files (M5 risk scoring). Reads nothing in the warehouse.
+   */
+  lineage(ctx: EngineContext): Promise<{ asset: AssetRef; reads: string[] }[]>;
+  /**
    * Remove what `build` made for a dev target: its pipeline, its uploaded sources and its schema with
    * every table in it (decisions 42 and 64). Only ever given a per-issue dev schema. Something already
    * gone is not an error, so it can run again. Says what it removed.
