@@ -1,25 +1,44 @@
-# Example only. Risk tiers and the human gates each tier requires.
+# Risk tiers and the human gates each tier requires. Grain reads this file from the analytics
+# repo's default branch, so a change to it goes through a pull request like any other file.
+#
+# Tiers are checked from high to low; an issue takes the first tier whose conditions it meets,
+# and the tier marked default when it meets none. Conditions:
+#   changes_layer: [source, staging, intermediate, mart]  - a changed model's layer (source: base tables)
+#   changes_kind: [model, metric_view, dashboard]          - what kind of asset changed
+#   downstream_models_at_least: N                          - models that read the changed assets
+#   downstream_dashboards_at_least: N                      - dashboards that read them
+#   affects_governed_metric: true                          - a metric view, or anything that feeds one
+#   adds_sensitive_columns: true                           - adds or exposes a sensitive column
 tiers:
   high:
     any:
-      - changes_layer: [core]
+      - changes_layer: [source]
       - downstream_models_at_least: 10
       - downstream_dashboards_at_least: 1
       - affects_governed_metric: true
       - adds_sensitive_columns: true
   medium:
     any:
-      - changes_layer: [prep, source]
+      - changes_layer: [mart]
       - downstream_models_at_least: 1
   low:
     default: true
 
+# approve_design, accept_evidence, approve_pull_request. PRD sign-off is always required.
 gates:
   high: [approve_design, accept_evidence, approve_pull_request]
   medium: [approve_pull_request]
   low: []
 
+# Optional: groups whose members may give each gate (groups only, never people one by one).
+# A gate left out may be given by anyone signed in to Grain.
+# approvers:
+#   approve_design: [analytics-leads]
+#   approve_pull_request: [analytics-reviewers]
+
+# What agents may touch, written down for people. Grants on the app's service principal enforce
+# it; Grain refuses a policy that says agents may merge.
 agent_permissions:
-  write_catalogs: [dev]
-  read_catalogs: [dev, prod]
+  write: per_issue_dev_schemas_only
+  read_catalogs: [workspace]
   can_merge: false

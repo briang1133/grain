@@ -66,3 +66,45 @@ Errors name the field, for example `analytical.warehouse: Invalid input: expecte
 ## Where Grain finds the analytics repo
 
 The deployed app reads three settings, set as GitHub Actions variables on the Grain repo and written into the app at deploy time: `GRAIN_ANALYTICS_REPO` (`owner/name`), `GRAIN_GITHUB_APP_CLIENT_ID` and `GRAIN_GITHUB_APP_INSTALLATION_ID`. The GitHub App's private key comes from the secret scope through the app's secret resource. `GET /api/config` on the app reports whether the file is present and valid.
+
+## The risk policy: `.grain/policy.yml`
+
+The policy decides an issue's risk tier and the human gates that tier requires. Grain reads it from the analytics repo's default branch, so a change to it goes through a pull request like any other file. `examples/analytics-repo/.grain/policy.yml` is a complete example with every condition explained.
+
+```yaml
+tiers:                 # checked from high to low; the first tier whose conditions hold wins
+  high:
+    any:
+      - changes_layer: [source]
+      - downstream_dashboards_at_least: 1
+      - affects_governed_metric: true
+      - adds_sensitive_columns: true
+  medium:
+    any:
+      - downstream_models_at_least: 1
+  low:
+    default: true      # exactly one tier is the default, used when no other matches
+gates:                 # PRD sign-off is always required
+  high: [approve_design, accept_evidence, approve_pull_request]
+  medium: [approve_pull_request]
+  low: []
+approvers:             # optional; groups only (decision 82)
+  approve_design: [analytics-leads]
+agent_permissions:     # optional; written down for people, enforced with grants
+  write: per_issue_dev_schemas_only
+  read_catalogs: [workspace]
+  can_merge: false
+```
+
+Conditions:
+
+| Condition | Holds when |
+|---|---|
+| `changes_layer: [...]` | A changed model is in one of these layers: `source` (the base tables the repo reads but does not build), `staging`, `intermediate`, `mart` |
+| `changes_kind: [...]` | A changed asset is a `model`, `metric_view` or `dashboard` |
+| `downstream_models_at_least: N` | At least N models read the changed assets |
+| `downstream_dashboards_at_least: N` | At least N dashboards read them |
+| `affects_governed_metric: true` | The change touches a metric view, or anything a metric view reads |
+| `adds_sensitive_columns: true` | The change adds or exposes a column marked sensitive |
+
+The same rules as `grain.yml` apply: unknown fields are errors, and the file is plain YAML under 64 KB. Grain also refuses a policy with no default tier or more than one, a gate named twice for a tier, an approver that is not a group's name, and `can_merge: true`. Setup shows whether the policy is valid and what each tier asks for. **When the file is missing or invalid, Grain treats every issue as high risk and asks for every gate**, so a broken policy never lets work through with fewer checks.

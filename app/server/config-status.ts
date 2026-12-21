@@ -1,5 +1,12 @@
 // /api/config: is the analytics repo's .grain/grain.yml present and valid?
-import { loadGrainConfig, type ConfigIssue, type ConfigSource, type GrainConfig } from "@grain/core";
+import {
+  loadGrainConfig,
+  loadPolicy,
+  type ConfigIssue,
+  type ConfigSource,
+  type GrainConfig,
+  type PolicyResult,
+} from "@grain/core";
 
 /** Settings the deploy writes into the app's environment (see scripts/stage-app.mjs). */
 export const ANALYTICS_ENV = {
@@ -34,7 +41,13 @@ export function readAnalyticsRepoSettings(env: Record<string, string | undefined
 
 export type ConfigStatus =
   | { state: "not_configured"; missing: string[] }
-  | { state: "valid"; repo: string; config: GrainConfig }
+  | {
+      state: "valid";
+      repo: string;
+      config: GrainConfig;
+      /** `.grain/policy.yml`. Missing or invalid, Grain treats every issue as high risk. */
+      policy: PolicyResult;
+    }
   | { state: "not_found" | "invalid"; repo: string; issues: ConfigIssue[] }
   | { state: "unreachable"; repo: string; error: string };
 
@@ -46,8 +59,12 @@ export async function configStatus(
   if (!settings.ok) return { state: "not_configured", missing: settings.missing };
   const { repo } = settings.settings;
   try {
-    const result = await loadGrainConfig(source(settings.settings), { knownEngines });
-    if (result.ok) return { state: "valid", repo, config: result.config };
+    const files = source(settings.settings);
+    const result = await loadGrainConfig(files, { knownEngines });
+    if (result.ok) {
+      const policy = await loadPolicy(files, result.config.policy);
+      return { state: "valid", repo, config: result.config, policy };
+    }
     return { state: result.reason, repo, issues: result.issues };
   } catch (err) {
     return { state: "unreachable", repo, error: (err as Error).message };
