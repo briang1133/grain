@@ -85,12 +85,14 @@ describe("nextStep", () => {
     expect(build({ latest: { build: ok(11) } })).toEqual({ do: "move", to: "verify" });
   });
 
-  it("tests, diffs, then publishes unless the tier asks a person to accept the evidence", () => {
+  it("tests, diffs, scans for sensitive data, then publishes unless the tier asks a person to accept the evidence", () => {
     const verify = (over: Partial<AdvanceFacts>) =>
       nextStep(facts({ stage: "verify", ...over }, ["prd_signoff", "approve_design"]));
     expect(verify({ latest: { build: ok(11) } })).toEqual({ do: "run", agent: "test" });
     expect(verify({ latest: { build: ok(11), test: ok(12) } })).toEqual({ do: "run", agent: "data-diff" });
-    const ran = { build: ok(11), test: ok(12), "data-diff": ok(13) };
+    const diffed = { build: ok(11), test: ok(12), "data-diff": ok(13) };
+    expect(verify({ latest: diffed })).toEqual({ do: "run", agent: "sensitive-data" });
+    const ran = { ...diffed, "sensitive-data": ok(14) };
     expect(verify({ latest: ran, evidence: { ready: false, reason: "2 tests failed." } })).toEqual({
       wait: "2 tests failed.",
     });

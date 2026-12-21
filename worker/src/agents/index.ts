@@ -8,6 +8,7 @@ import { reviewerAgent } from "./reviewer.ts";
 import { fixAgent } from "./fix.ts";
 import { guardrailsAgent } from "./guardrails.ts";
 import { requirementsAgent } from "./requirements.ts";
+import { sensitiveDataAgent } from "./sensitive-data.ts";
 import { smokeAgent } from "./smoke.ts";
 import { standardsAgent } from "./standards.ts";
 import { testAgent } from "./test.ts";
@@ -23,6 +24,7 @@ export const AGENTS: ReadonlyMap<string, AgentCode> = new Map([
   ["data-diff", dataDiffAgent],
   ["guardrails", guardrailsAgent],
   ["standards", standardsAgent],
+  ["sensitive-data", sensitiveDataAgent],
   ["fix", fixAgent],
   ["reviewer", reviewerAgent],
   ["cleanup", cleanupAgent],

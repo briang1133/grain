@@ -41,13 +41,14 @@ export default function Verify() {
   const seen = `${finished}|${changes}`;
 
   const load = useCallback(async () => {
-    const [tests, diff, standards, evidence] = await Promise.all([
+    const [tests, diff, standards, sensitive, evidence] = await Promise.all([
       api.tests(key),
       api.diff(key),
       api.standards(key),
+      api.sensitiveData(key),
       api.evidence(key),
     ]);
-    setGates(verifyGates({ tests, diff, standards, evidence }));
+    setGates(verifyGates({ tests, diff, standards, sensitive, evidence }));
     // A table to query: a model or metric view, never a dashboard, which has no table of its own.
     setFirstModel(
       diff.run?.results[0]?.asset.name ??
@@ -161,6 +162,7 @@ export default function Verify() {
       />
       <TestsPanel issueKey={issue.key} refresh={seen} />
       <StandardsPanel issueKey={issue.key} refresh={seen} />
+      <StandardsPanel issueKey={issue.key} refresh={seen} gate="sensitive" />
       <EvidencePanel issueKey={issue.key} refresh={seen} onChange={() => setChanges((n) => n + 1)} />
 
       <section className="panel run-details">

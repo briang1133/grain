@@ -10,7 +10,7 @@ import {
   approvedGates,
   acceptsRuns,
   clearGates,
-  evidenceRuns,
+  evidenceReady,
   gateHistory,
   getDraft,
   getIssue,
@@ -77,7 +77,7 @@ async function assess(deps: DocumentApiDeps, issue: Issue): Promise<Assessment> 
   const requirements = requirementsOf(prd.markdown);
   const signOff = await lastPrdSignOff(deps.db, issue.id);
   const policy = await requiredGates(deps.db, issue);
-  const evidence = await evidenceRuns(deps.db, issue.id);
+  const evidence = await evidenceReady(deps.db, issue.id);
   // A decision an agent could not make alone stops design approval until a person answers it (M5 task 6).
   const decisions = (await listQuestions(deps.db, issue.id)).filter(
     (q) => q.recommendation !== null && q.answer === null && q.settledByRunId === null,
@@ -152,7 +152,7 @@ export async function giveGateAsGrain(
   if (view.required)
     return [`${view.label} is for a person to give: the policy requires it at this risk tier.`];
   if (view.blockers.length > 0) return view.blockers;
-  const evidence = gate === "accept_evidence" ? await evidenceRuns(deps.db, issue.id) : null;
+  const evidence = gate === "accept_evidence" ? await evidenceReady(deps.db, issue.id) : null;
   const snapshot = evidence?.ok
     ? { runs: runIds(evidence.runs), required: false }
     : { ...committed(trd), required: false };
@@ -260,7 +260,7 @@ export function registerGateRoutes(app: Application, deps: DocumentApiDeps, appr
         res.status(422).json({ error: `${view.label} cannot be given yet.`, blockers: view.blockers });
         return;
       }
-      const evidence = gate === "accept_evidence" ? await evidenceRuns(deps.db, issue.id) : null;
+      const evidence = gate === "accept_evidence" ? await evidenceReady(deps.db, issue.id) : null;
       const snapshot =
         gate === "prd_signoff"
           ? { ...committed(prd), requirements: requirementsOf(prd.markdown), required: view.required }

@@ -95,6 +95,20 @@ function standardsGate(standards: StandardsView): Omit<VerifyGate, "n" | "name">
   };
 }
 
+function sensitiveGate(scan: StandardsView): Omit<VerifyGate, "n" | "name"> {
+  if (!scan.run) return { state: "not_run", detail: "The sensitive data scan has not run yet." };
+  const findings = scan.run.findings;
+  const open = findings.filter((f) => !f.handled).length;
+  if (!findings.length)
+    return { state: "passed", detail: "No column looks like personal data that is not declared." };
+  if (open)
+    return {
+      state: "failed",
+      detail: `${plural(open, "column")} look${open === 1 ? "s" : ""} like personal data in a model not marked sensitive.`,
+    };
+  return { state: "review", detail: "The fix agent handled the findings: build and scan again." };
+}
+
 function evidenceGate(evidence: EvidenceView): Omit<VerifyGate, "n" | "name"> {
   if (evidence.pullRequest) {
     return {
@@ -115,12 +129,15 @@ export function verifyGates(views: {
   tests: TestsView;
   diff: DiffView;
   standards: StandardsView;
+  /** The sensitive data scan (M5 task 7); left out by callers that do not load it. */
+  sensitive?: StandardsView;
   evidence: EvidenceView;
 }): VerifyGate[] {
   return [
     { name: "Tests", ...testsGate(views.tests) },
     { name: "Data diff", ...diffGate(views.diff) },
     { name: "Standards", ...standardsGate(views.standards) },
+    ...(views.sensitive ? [{ name: "Sensitive data", ...sensitiveGate(views.sensitive) }] : []),
     { name: "Evidence", ...evidenceGate(views.evidence) },
   ].map((g, i) => ({ n: i + 1, ...g }));
 }

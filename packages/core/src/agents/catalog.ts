@@ -13,6 +13,7 @@ const UPSTREAM_AGENTS: readonly { name: string; stage: AgentStage }[] = [
   { name: "test", stage: "Verify" },
   { name: "data-diff", stage: "Verify" },
   { name: "standards", stage: "Verify" },
+  { name: "sensitive-data", stage: "Verify" },
   { name: "fix", stage: "Verify" },
   { name: "reviewer", stage: "Review and ship" },
   { name: "cleanup", stage: "Housekeeping" },

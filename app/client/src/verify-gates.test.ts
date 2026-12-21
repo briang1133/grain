@@ -87,6 +87,27 @@ describe("verifyGates", () => {
     expect(gates[3]!.detail).toBe("Run the tests first.");
   });
 
+  it("adds the sensitive data scan after the standards when it is loaded (M5 task 7)", () => {
+    const scan = (...findings: FindingView[]): StandardsView => ({
+      ...standards(...findings),
+      run: { ...standards(...findings).run!, gate: "sensitive_data" },
+    });
+    const at = (sensitive: StandardsView) =>
+      verifyGates({
+        tests: noTests,
+        diff: noDiff,
+        standards: noStandards,
+        sensitive,
+        evidence: noEvidence,
+      })[3]!;
+    expect(at({ ...scan(), run: null })).toMatchObject({ n: 4, name: "Sensitive data", state: "not_run" });
+    expect(at(scan())).toMatchObject({ state: "passed" });
+    expect(at(scan(finding(null), finding(null)))).toMatchObject({
+      state: "failed",
+      detail: "2 columns look like personal data in a model not marked sensitive.",
+    });
+  });
+
   it("passes clean gates and asks a person to look at changed numbers", () => {
     const gates = verifyGates({
       tests: tests(true),
