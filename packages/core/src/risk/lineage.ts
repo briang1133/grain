@@ -72,6 +72,45 @@ export function downstreamOf(nodes: readonly LineageNode[], names: readonly stri
   return [...found.values()].toSorted((a, b) => a.name.localeCompare(b.name));
 }
 
+/** Something that reads a changed asset, and the chain it reads it through (M5 task 8). */
+export interface Reader {
+  kind: LineageNode["kind"];
+  name: string;
+  /** From the changed asset to what this reads directly: ["mart_x"] or ["mart_x", "x_metrics"]. */
+  via: string[];
+}
+
+/**
+ * Everything that reads the named assets, as `downstreamOf` finds it, with one shortest chain
+ * from a changed asset to each reader, so a person sees how a change reaches a dashboard.
+ */
+export function readersOf(nodes: readonly LineageNode[], names: readonly string[]): Reader[] {
+  const changed = names.map(bareName);
+  const below = downstreamOf(nodes, changed);
+  const chain = new Map<string, string[]>(changed.map((n) => [n, [n]]));
+  const readers = new Map<string, Reader>();
+  // Level by level: a pass sees only the chains known before it, so each chain is a shortest one.
+  for (let progress = true; progress; ) {
+    progress = false;
+    const known = new Map(chain);
+    for (const node of below) {
+      const key = `${node.kind}:${node.name}`;
+      if (readers.has(key)) continue;
+      const from = node.reads
+        .map((r) => known.get(r))
+        .filter((c) => c !== undefined)
+        .toSorted((a, b) => a.length - b.length)[0];
+      if (!from) continue;
+      readers.set(key, { kind: node.kind, name: node.name, via: from });
+      if (!chain.has(node.name)) chain.set(node.name, [...from, node.name]);
+      progress = true;
+    }
+  }
+  return [...readers.values()].toSorted(
+    (a, b) => a.via.length - b.via.length || a.name.localeCompare(b.name),
+  );
+}
+
 /**
  * The repo's lineage: every model the engine finds and what it reads, every metric view YAML in
  * `metricViews` and every `.lvdash.json` in `dashboards` (folders from `paths` in grain.yml).

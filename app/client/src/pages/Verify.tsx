@@ -10,6 +10,7 @@ import DiffPanel from "../components/DiffPanel.tsx";
 import EvidencePanel from "../components/EvidencePanel.tsx";
 import IssueTabs from "../components/IssueTabs.tsx";
 import SqlBox from "../components/SqlBox.tsx";
+import ImpactPanel from "../components/ImpactPanel.tsx";
 import StandardsPanel from "../components/StandardsPanel.tsx";
 import TestsPanel from "../components/TestsPanel.tsx";
 import { verifyGates, type GateState, type VerifyGate } from "../verify-gates.ts";
@@ -154,6 +155,7 @@ export default function Verify() {
       </section>
 
       <DiffPanel issueKey={issue.key} refresh={seen} />
+      <ImpactPanel issueKey={issue.key} refresh={seen} />
       <DashboardsPanel issueKey={issue.key} refresh={seen} onChange={() => setChanges((n) => n + 1)} />
       <SqlBox
         key={firstModel ?? ""}

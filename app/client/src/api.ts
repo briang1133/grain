@@ -285,6 +285,8 @@ export interface RiskScoreView {
   reasons: string[];
   policy: { path: string; sha: string | null; state: "valid" | "not_found" | "invalid" };
   trigger: "trd_committed" | "built" | "asked";
+  /** The facts the tier came from; `readers` arrived with M5 task 8. */
+  facts?: { readers?: { kind: "model" | "metric_view" | "dashboard"; name: string; via: string[] }[] };
   actorType: "user" | "agent" | "system";
   scoredBy: string;
   at: string;
