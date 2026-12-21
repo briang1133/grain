@@ -1,6 +1,7 @@
 // Reading and clearing human gates (issues #20 and #21). grain.gate is append-only: a gate's
 // state is its newest row, and every decision is kept.
 import { isGateType, type Criterion, type GateType } from "@grain/core";
+import { actorTypeOf, checkActor } from "./actors.ts";
 import type { SqlClient } from "./runner.ts";
 
 export interface SignOff {
@@ -115,22 +116,22 @@ export async function approveGate(
   again = false,
 ): Promise<GateRecord | null> {
   if (!isGateType(gate)) throw new Error("Unknown gate type.");
-  if (!/^[^\s@]+@[^\s@]+$/.test(actor)) throw new Error("A signed-in workspace identity is required.");
+  checkActor(actor);
   const { rows } = await client.query<{ id: string }>(
     `with current as (
        select decision from grain.gate where issue_id = $1 and gate_type = $2 order by id desc limit 1
      ), g as (
        insert into grain.gate (issue_id, gate_type, decision, actor_type, decided_by, reason, snapshot)
-       select $1, $2, 'approved', 'user', $3, $4, $5::jsonb
+       select $1, $2, 'approved', $7, $3, $4, $5::jsonb
        where $6 or coalesce((select decision from current), 'none') <> 'approved'
        returning id
      ), ev as (
        insert into grain.event (issue_id, actor_type, actor, type, payload)
-       select $1, 'user', $3, 'gate.approved', jsonb_build_object('gate', $2::text, 'reason', $4::text) || ($5::jsonb - 'requirements')
+       select $1, $7, $3, 'gate.approved', jsonb_build_object('gate', $2::text, 'reason', $4::text) || ($5::jsonb - 'requirements')
        from g
      )
      select id from g`,
-    [issueId, gate, actor, reason, JSON.stringify(snapshot), again],
+    [issueId, gate, actor, reason, JSON.stringify(snapshot), again, actorTypeOf(actor)],
   );
   if (rows.length === 0) return null;
   return (await gateHistory(client, issueId))[0]!;

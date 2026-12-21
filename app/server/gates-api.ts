@@ -6,6 +6,7 @@ import { changedRequirements, checkPrd, checkTrd, coverage, parsePrd, parseTrd }
 import { GATE_LABELS, GATE_TYPES, isGateType, parseIssueKey, type GateType } from "@grain/core/issues";
 import {
   approveGate,
+  GRAIN,
   approvedGates,
   acceptsRuns,
   clearGates,
@@ -122,6 +123,31 @@ async function assess(deps: DocumentApiDeps, issue: Issue): Promise<Assessment> 
     };
   });
   return { views, prd, trd };
+}
+
+/**
+ * Give a gate as Grain itself when the policy does not ask a person for it (M5 task 4, decision 88),
+ * with the same checks as a person's approval. Returns why it was not given; empty when it was given
+ * or already is.
+ */
+export async function giveGateAsGrain(
+  deps: DocumentApiDeps,
+  issue: Issue,
+  gate: Exclude<GateType, "prd_signoff">,
+  reason: string,
+): Promise<string[]> {
+  const { views, trd } = await assess(deps, issue);
+  const view = views.find((v) => v.gate === gate)!;
+  if (view.state === "approved" && view.stale === null) return [];
+  if (view.required)
+    return [`${view.label} is for a person to give: the policy requires it at this risk tier.`];
+  if (view.blockers.length > 0) return view.blockers;
+  const evidence = gate === "accept_evidence" ? await evidenceRuns(deps.db, issue.id) : null;
+  const snapshot = evidence?.ok
+    ? { runs: runIds(evidence.runs), required: false }
+    : { ...committed(trd), required: false };
+  await approveGate(deps.db, issue.id, gate, GRAIN, reason, snapshot, view.state === "approved");
+  return [];
 }
 
 const gateParam = (req: Request, res: Response): GateType | null => {

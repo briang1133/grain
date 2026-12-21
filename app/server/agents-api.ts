@@ -105,7 +105,7 @@ export async function startFollowUp(
   deps: AgentApiDeps,
   issueId: number,
   user: string,
-  agent: "cleanup" | "reviewer",
+  agent: string,
 ): Promise<string | null> {
   const runner = deps.runner();
   if (runner.state !== "ready") return "The agent runner is not ready.";

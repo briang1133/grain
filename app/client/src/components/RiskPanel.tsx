@@ -1,8 +1,27 @@
 // The issue's risk tier and why (M5 task 3). Grain scores it when the TRD is committed and after
 // each build; a person can score it again, for example after the policy changed.
 import { useEffect, useState } from "react";
-import { GATE_LABELS, RISK_LABELS } from "@grain/core/issues";
-import { api, ApiError, type RiskView } from "../api.ts";
+import { GATE_LABELS, RISK_LABELS, STAGE_LABELS } from "@grain/core/issues";
+import { api, ApiError, type AdvanceStep, type AdvanceView, type RiskView } from "../api.ts";
+
+/** Grain's next step on the issue, in words. */
+export function stepText(step: AdvanceStep): string {
+  if ("wait" in step) return `Waiting: ${step.wait}`;
+  switch (step.do) {
+    case "move":
+      return `Next, Grain moves it to ${STAGE_LABELS[step.to]}.`;
+    case "run":
+      return `Next, Grain starts the ${step.agent} agent.`;
+    case "commit_trd":
+      return "Next, Grain commits the TRD the design agent drafted.";
+    case "score":
+      return "Next, Grain scores the risk from the committed TRD.";
+    case "give_design":
+      return "Next, Grain approves the design: the policy does not ask a person to at this tier.";
+    case "publish":
+      return "Next, Grain publishes the evidence and opens the pull request.";
+  }
+}
 
 const TRIGGER: Record<string, string> = {
   trd_committed: "when the TRD was committed",
@@ -22,6 +41,14 @@ export default function RiskPanel({
   const [view, setView] = useState<RiskView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [advance, setAdvance] = useState<AdvanceView | null>(null);
+
+  useEffect(() => {
+    api
+      .advance(issueKey)
+      .then(setAdvance)
+      .catch(() => setAdvance(null));
+  }, [issueKey, refresh, view]);
 
   useEffect(() => {
     api
@@ -90,6 +117,12 @@ export default function RiskPanel({
               ` The policy was ${score.policy.state === "not_found" ? "missing" : "invalid"}, so every gate applies.`}
           </p>
         </>
+      )}
+      {advance?.on && (
+        <p className="small">
+          Grain moves this issue on by itself and stops at each gate the tier asks a person for.{" "}
+          {stepText(advance.step)}
+        </p>
       )}
       {error && (
         <p role="alert" className="error">

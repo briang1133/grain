@@ -2,6 +2,7 @@
 // app's service principal in that job, reports start, progress and the result. Each step changes
 // grain.agent_run and writes its audit event in one statement.
 import { AGENT_NAME } from "@grain/core";
+import { actorTypeOf } from "./actors.ts";
 import type { SqlClient } from "./runner.ts";
 
 export const RUN_STATUSES = ["requested", "queued", "running", "succeeded", "failed", "cancelled"] as const;
@@ -102,10 +103,10 @@ export async function requestRun(
        insert into grain.agent_run (issue_id, agent, requested_by) values ($1, $2, $3) returning *
      ), ev as (
        insert into grain.event (issue_id, agent_run_id, actor_type, actor, type, payload)
-       select r.issue_id, r.id, 'user', $3, 'agent.run_requested', jsonb_build_object('agent', r.agent) from r
+       select r.issue_id, r.id, $4, $3, 'agent.run_requested', jsonb_build_object('agent', r.agent) from r
      )
      select * from r`,
-    [input.issueId, input.agent, input.requestedBy],
+    [input.issueId, input.agent, input.requestedBy, actorTypeOf(input.requestedBy)],
   );
   return toRun(rows[0]!);
 }

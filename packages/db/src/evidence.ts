@@ -4,6 +4,7 @@
 import { latestRun, type AgentRun } from "./agent-runs.ts";
 import { latestDiffRun } from "./data-diffs.ts";
 import type { GateRecord } from "./gates.ts";
+import { actorTypeOf } from "./actors.ts";
 import type { SqlClient } from "./runner.ts";
 import { testsGateRefusal } from "./test-results.ts";
 
@@ -109,7 +110,7 @@ export async function recordPublishedEvidence(
        returning *
      ), ev as (
        insert into grain.event (issue_id, actor_type, actor, type, payload)
-       values ($1, 'user', $6, 'evidence.published', $8::jsonb)
+       values ($1, $9, $6, 'evidence.published', $8::jsonb)
      )
      select * from pr`,
     [
@@ -127,6 +128,7 @@ export async function recordPublishedEvidence(
         commit: input.evidenceCommit,
         runs: input.runs,
       }),
+      actorTypeOf(input.by),
     ],
   );
   return toPullRequest(rows[0]!);

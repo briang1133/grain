@@ -9,6 +9,12 @@
 #   downstream_dashboards_at_least: N                      - dashboards that read them
 #   affects_governed_metric: true                          - a metric view, or anything that feeds one
 #   adds_sensitive_columns: true                           - adds or exposes a sensitive column
+# Let Grain move issues on by itself between the gates a person must give: after PRD sign-off it
+# runs the design agent, commits its TRD, scores the risk, approves the design when this policy does
+# not ask a person to, builds, tests, compares with main and opens the pull request. It stops at every
+# gate listed under gates for the issue's tier, at a failed run and at an agent's question. It never merges.
+auto_advance: true
+
 tiers:
   high:
     any:

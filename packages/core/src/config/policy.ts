@@ -50,6 +50,12 @@ export const policySchema = z
       medium: z.array(policyGate).max(3),
       low: z.array(policyGate).max(3),
     }),
+    /**
+     * Whether Grain moves issues on by itself between the gates a person must give: it runs the next
+     * agent, commits the drafted TRD, gives the gates the policy does not ask a person for and opens
+     * the pull request (decision 88). Off unless the policy turns it on.
+     */
+    auto_advance: z.boolean().default(false),
     /** Groups whose members may give a gate. A gate left out may be given by anyone signed in. */
     approvers: z.partialRecord(z.enum(GATE_TYPES), z.array(groupName).min(1).max(20)).default({}),
     /**

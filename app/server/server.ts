@@ -5,13 +5,22 @@ import { createEngineRegistry } from "@grain/core";
 import { lakeflowEngine, runStatement, warehouseId } from "@grain/engine-lakeflow";
 import { githubFileSource, githubPullRequests, githubSpecRepo, InstallationTokens } from "@grain/github";
 import { configStatus, readAnalyticsRepoSettings } from "./config-status.ts";
-import { getTheme, isTheme, MIGRATIONS, setTheme, type DocType, type Issue, type SqlClient } from "@grain/db";
+import {
+  getTheme,
+  isTheme,
+  MIGRATIONS,
+  setTheme,
+  type DocType,
+  GRAIN,
+  type Issue,
+  type SqlClient,
+} from "@grain/db";
 import { migrateDatabase } from "./database-startup.ts";
 import { buildHello, type DatabaseStatus, type LakebaseCheck } from "./hello.ts";
 import { BodyError, requestJson, signedInUser } from "./identity.ts";
 import { registerDocumentRoutes } from "./documents-api.ts";
 import { registerDeploymentRoutes } from "./deployment-api.ts";
-import { registerEvidenceRoutes } from "./evidence-api.ts";
+import { registerEvidenceRoutes, type EvidenceApiDeps } from "./evidence-api.ts";
 import { registerEventRoutes } from "./events-api.ts";
 import { registerGateRoutes } from "./gates-api.ts";
 import { registerIssueRoutes } from "./issues-api.ts";
@@ -20,6 +29,7 @@ import { ensureAgentJob, readRunnerSettings, reconcileRuns, workspaceApi } from 
 import { registerAgentRoutes, startCleanup, startFollowUp, type RunnerState } from "./agents-api.ts";
 import { registerCatalogRoutes } from "./catalog-api.ts";
 import { registerDashboardRoutes, workspaceUrlFrom } from "./dashboards-api.ts";
+import { advanceIssues, registerAdvanceRoutes, type AdvanceDeps } from "./advance.ts";
 import { registerRiskRoutes, scoreLater, type RiskApiDeps } from "./risk-api.ts";
 import { registerSqlRoutes } from "./sql-api.ts";
 import { readStarterFiles, registerSetupRoutes } from "./setup-api.ts";
@@ -236,7 +246,7 @@ createApp({
 
       const pullRequests =
         analyticsRepo.ok && tokens ? githubPullRequests(tokens, analyticsRepo.settings.repo) : null;
-      registerEvidenceRoutes(app, {
+      const evidenceDeps: EvidenceApiDeps = {
         db,
         databaseReady: () => database.state === "ready",
         specsDir,
@@ -247,7 +257,35 @@ createApp({
           const status = await readConfig();
           return status.state === "valid" ? status.config.git.default_branch : "main";
         },
-      });
+      };
+      registerEvidenceRoutes(app, evidenceDeps);
+
+      // Grain moving issues on by itself when the policy says so (M5 task 4, decision 88).
+      const advanceDeps: AdvanceDeps = {
+        db,
+        settings: async () => {
+          const status = await readConfig();
+          if (status.state !== "valid") return null;
+          return {
+            config: status.config,
+            autoAdvance: status.policy.ok && status.policy.policy.auto_advance,
+          };
+        },
+        specRepo: () => specRepo,
+        startAgent: (issueId, agent) => startFollowUp(agentDeps, issueId, GRAIN, agent),
+        documents: documentDeps,
+        evidence: evidenceDeps,
+        risk: riskDeps,
+      };
+      registerAdvanceRoutes(app, advanceDeps);
+      let advancing = false;
+      setInterval(() => {
+        if (advancing || runner.state !== "ready" || database.state !== "ready") return;
+        advancing = true;
+        advanceIssues(advanceDeps)
+          .catch((err: unknown) => console.error("[grain] moving issues on failed:", err))
+          .finally(() => (advancing = false));
+      }, 30_000).unref();
 
       // The prod deployment after a merge (decision 69): read from GitHub, never done by Grain.
       registerDeploymentRoutes(app, {
