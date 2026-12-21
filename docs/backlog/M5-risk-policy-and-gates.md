@@ -7,6 +7,7 @@ Goal: the risk tier is computed from the change, and the gates a person must pas
 - [x] Policy schema for `.grain/policy.yml` and a validator. See `examples/analytics-repo/.grain/policy.yml`.
   - Done: `packages/core/src/config/policy.ts`, documented in `docs/config.md`, shown on Setup (decision 84). A missing or invalid policy treats every issue as high risk.
 - [ ] Risk scorer: inputs are the layer of each changed asset, downstream model and dashboard counts, governed metrics affected, sensitive columns added or exposed. Lineage comes from Unity Catalog, with a fallback that parses the repo.
+  - In progress: the scorer and the repo's lineage are in `packages/core/src/risk/` (decision 85). Unity Catalog lineage and storing the score on the issue are still to come.
 - [ ] Recompute the tier when the TRD changes and again after build; show the reasons on the issue in plain language.
 - [ ] Gate engine: required gates by tier (design approval, evidence acceptance, pull request approval). Low-risk issues proceed without stopping.
 - [ ] Preselected approvers: each gate can be limited to named approvers (set in `.grain/policy.yml`, and optionally per issue), and only they can give it. In M1 any signed-in person may give any gate (decision 38).

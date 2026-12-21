@@ -261,3 +261,18 @@ describe("deployResources", () => {
     expect(relativePath("models", "models/a.sql")).toBe("a.sql");
   });
 });
+
+describe("lineage", () => {
+  it("lists every model in the pipelines folder with what it reads", async () => {
+    const ctx = repo({
+      "pipelines/a.sql": "CREATE OR REFRESH MATERIALIZED VIEW stg_a AS SELECT * FROM raw_a",
+      "pipelines/b.sql":
+        "CREATE OR REFRESH MATERIALIZED VIEW mart_b AS WITH x AS (SELECT * FROM stg_a) SELECT * FROM x JOIN dim_c USING (id)",
+      "pipelines/notes.md": "not a model",
+    });
+    expect(await lakeflowEngine.lineage(ctx)).toEqual([
+      { asset: { kind: "model", name: "stg_a", path: "pipelines/a.sql" }, reads: ["raw_a"] },
+      { asset: { kind: "model", name: "mart_b", path: "pipelines/b.sql" }, reads: ["dim_c", "stg_a"] },
+    ]);
+  });
+});

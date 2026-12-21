@@ -128,3 +128,15 @@ export async function describeModel(ctx: EngineContext, asset: AssetRef): Promis
     downstream,
   };
 }
+
+/** Every model in the pipelines folder and what it reads (M5 risk scoring). */
+export async function modelLineage(ctx: EngineContext): Promise<{ asset: AssetRef; reads: string[] }[]> {
+  const found: { asset: AssetRef; reads: string[] }[] = [];
+  for (const path of await ctx.files.listFiles(ctx.paths.pipelines)) {
+    if (!path.endsWith(".sql")) continue;
+    const text = await ctx.files.readFile(path);
+    const parsed = text === null ? null : parseModel(text);
+    if (parsed) found.push({ asset: { kind: "model", name: parsed.name, path }, reads: parsed.reads });
+  }
+  return found;
+}
