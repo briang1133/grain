@@ -21,7 +21,8 @@ Goal: the risk tier is computed from the change, and the gates a person must pas
   - Done as the `sensitive-data` agent (decision 91): column names and the dev schema's first rows, findings for the fix agent, and the evidence waits for a clean scan of the latest build.
 - [x] "Who will see different numbers" panel in Verify, from lineage.
   - Done from the repo lineage the risk score keeps, with the latest data diff (decision 92). Readers outside the repo wait on Unity Catalog lineage (open question 28).
-- [ ] Policy changes go through a pull request like any other file; the board shows which policy version scored each issue.
+- [x] Policy changes go through a pull request like any other file; the board shows which policy version scored each issue.
+  - Done (decision 93): Grain reads the policy from the default branch only, so a change counts once merged; each board card shows the policy blob its latest score used.
 
 ## Acceptance criteria
 

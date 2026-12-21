@@ -9,6 +9,7 @@ import {
   InputError,
   listEpics,
   activeRuns,
+  latestPolicyVersions,
   listIssues,
   moveIssue,
   parseIssueChanges,
@@ -76,11 +77,20 @@ export function registerIssueRoutes(app: Application, deps: IssueApiDeps): void 
     "/api/issues",
     route(async (_req, res) => {
       // An issue with an active agent run shows the agent at work on the board (blue).
-      const [issues, active] = await Promise.all([listIssues(deps.db), activeRuns(deps.db)]);
+      // Each card also names the policy version its risk was scored with (M5 task 9).
+      const [issues, active, policies] = await Promise.all([
+        listIssues(deps.db),
+        activeRuns(deps.db),
+        latestPolicyVersions(deps.db),
+      ]);
       res.json({
         issues: issues.map((issue) => {
           const run = active.get(issue.id);
-          return { ...issue, agentActivity: run ? agentActivity(run.agent, run.status, run.summary) : null };
+          return {
+            ...issue,
+            agentActivity: run ? agentActivity(run.agent, run.status, run.summary) : null,
+            riskPolicy: policies.get(issue.id) ?? null,
+          };
         }),
       });
     }),

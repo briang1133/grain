@@ -16,6 +16,24 @@ import { Link, useSearchParams } from "react-router";
 import { api, type Epic, type Issue } from "../api.ts";
 import { useMe } from "../useMe.ts";
 
+/** Which policy version scored the issue (M5 task 9): the policy is read from the default branch only. */
+function PolicyVersion({ policy }: { policy: Issue["riskPolicy"] }) {
+  if (policy === undefined) return null;
+  if (policy === null) return <div className="muted small">Risk not scored yet</div>;
+  const when = new Date(policy.at).toLocaleDateString();
+  if (policy.state !== "valid" || !policy.sha)
+    return (
+      <div className="human-text small" title={`Scored ${when}`}>
+        Scored without a valid policy
+      </div>
+    );
+  return (
+    <div className="muted small" title={`Scored ${when} with ${policy.path} at blob ${policy.sha}`}>
+      Policy <span className="mono">{policy.sha.slice(0, 7)}</span>
+    </div>
+  );
+}
+
 export default function Board() {
   const me = useMe();
   const [issues, setIssues] = useState<Issue[] | null>(null);
@@ -158,6 +176,7 @@ export default function Board() {
                               {RISK_LABELS[issue.riskTier]}
                             </span>
                           </div>
+                          <PolicyVersion policy={issue.riskPolicy} />
                           <div className="card-title">{issue.title}</div>
                           {issue.epicTitle && <div className="muted small">Epic: {issue.epicTitle}</div>}
                           <div className={`holder ${holder.type}`}>

@@ -70,6 +70,13 @@ export interface Issue {
   version: number;
   /** On the board list only: what an agent is doing on the issue, if one is running. */
   agentActivity?: string | null;
+  /** On the board list only: the policy version its latest risk score used (M5 task 9), or null if never scored. */
+  riskPolicy?: {
+    path: string;
+    sha: string | null;
+    state: "valid" | "not_found" | "invalid";
+    at: string;
+  } | null;
 }
 
 export type AgentRunStatus = "requested" | "queued" | "running" | "succeeded" | "failed" | "cancelled";

@@ -3,6 +3,7 @@ import { PGlite } from "@electric-sql/pglite";
 import {
   approveGate,
   MIGRATIONS,
+  recordRiskScore,
   requestRun,
   runFinished,
   runMigrations,
@@ -214,5 +215,38 @@ describe("board activity", () => {
     await runFinished(deps.db, run.id, "build", { ok: true, summary: "done" });
     list = (await call("GET", "/api/issues")).body.issues as { key: string; agentActivity: string | null }[];
     expect(list[0]!.agentActivity).toBeNull();
+  });
+
+  it("names the policy version each issue's latest risk score used (M5 task 9)", async () => {
+    await call("POST", "/api/issues", { title: "Mart", kind: "model" });
+    await call("POST", "/api/issues", { title: "Other", kind: "model" });
+    const score = (sha: string | null) =>
+      recordRiskScore(deps.db, {
+        issueId: 1,
+        tier: "low",
+        gates: [],
+        reasons: [],
+        facts: {},
+        policy: { path: ".grain/policy.yml", sha, state: sha ? "valid" : "not_found" },
+        trigger: "asked",
+        actorType: "user",
+        scoredBy: ANA,
+      });
+    await score("aaaaaaa1");
+    await score("bbbbbbb2");
+    const list = (await call("GET", "/api/issues")).body.issues as {
+      key: string;
+      riskPolicy: { sha: string | null; state: string; at: string } | null;
+    }[];
+    expect(list.map((i) => [i.key, i.riskPolicy?.sha ?? null])).toEqual([
+      ["GR-1", "bbbbbbb2"],
+      ["GR-2", null],
+    ]);
+    expect(list[0]!.riskPolicy).toMatchObject({
+      path: ".grain/policy.yml",
+      state: "valid",
+      at: expect.any(String),
+    });
+    expect(list[1]!.riskPolicy).toBeNull();
   });
 });
