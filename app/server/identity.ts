@@ -11,6 +11,16 @@ export function signedInUser(headers: IncomingMessage["headers"]): string | null
   return value;
 }
 
+/**
+ * The signed-in person's own token, which Databricks Apps forwards in X-Forwarded-Access-Token when
+ * the app uses user authorization. Grain uses it only to read that person's own groups.
+ */
+export function forwardedToken(headers: IncomingMessage["headers"]): string | null {
+  const raw = headers["x-forwarded-access-token"];
+  const value = (Array.isArray(raw) ? raw[0] : raw)?.trim();
+  return value && value.length <= 8192 ? value : null;
+}
+
 export class BodyError extends Error {
   constructor(
     readonly status: number,

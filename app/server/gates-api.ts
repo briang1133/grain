@@ -23,7 +23,7 @@ import {
 } from "@grain/db";
 import { checkApprovers, type ApproverCheck, type GateApprovers } from "./approvers.ts";
 import { requirementsOf, resolve, type DocumentApiDeps, type Source } from "./documents-api.ts";
-import { BodyError, requestJson, signedInUser } from "./identity.ts";
+import { BodyError, forwardedToken, requestJson, signedInUser } from "./identity.ts";
 
 export interface GateView {
   gate: GateType;
@@ -222,8 +222,8 @@ export function registerGateRoutes(app: Application, deps: DocumentApiDeps, appr
 
   app.get(
     "/api/issues/:key/gates",
-    route(async (_req, res, user, issue) => {
-      const check = await checkApprovers(approvers, user);
+    route(async (req, res, user, issue) => {
+      const check = await checkApprovers(approvers, user, forwardedToken(req.headers));
       res.json({
         gates: forPerson((await assess(deps, issue)).views, check),
         history: await gateHistory(deps.db, issue.id),
@@ -250,7 +250,7 @@ export function registerGateRoutes(app: Application, deps: DocumentApiDeps, appr
         res.status(409).json({ error: `${view.label} is already given.` });
         return;
       }
-      const check = await checkApprovers(approvers, user);
+      const check = await checkApprovers(approvers, user, forwardedToken(req.headers));
       const who = check(gate);
       if (who.refusal) {
         res.status(403).json({ error: who.refusal, approvers: who.groups });
@@ -297,7 +297,10 @@ export function registerGateRoutes(app: Application, deps: DocumentApiDeps, appr
         return;
       }
       res.json({
-        gates: forPerson((await assess(deps, issue)).views, await checkApprovers(approvers, user)),
+        gates: forPerson(
+          (await assess(deps, issue)).views,
+          await checkApprovers(approvers, user, forwardedToken(req.headers)),
+        ),
         history: await gateHistory(deps.db, issue.id),
       });
     }),
