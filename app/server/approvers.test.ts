@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Api } from "./agent-jobs.ts";
-import { cachedGroups, checkApprovers, scimGroups } from "./approvers.ts";
+import { cachedGroups, checkApprovers, meGroups, scimGroups } from "./approvers.ts";
 
 const reply = (resources: object[]) => (async () => ({ Resources: resources })) as unknown as Api;
 
@@ -66,6 +66,49 @@ describe("approver groups", () => {
     }) as unknown as Api;
     expect(await scimGroups(api)("ana@example.com", ["analytics-reviewers"])).toEqual([]);
     expect(calls).toBe(1);
+  });
+
+  it("reads the person's own groups with their token, and only theirs", async () => {
+    const me = meGroups(async () => ({
+      userName: "Ana@example.com",
+      groups: [{ display: "analytics-reviewers" }],
+    }));
+    expect(await me("t", "ana@example.com")).toEqual(["analytics-reviewers"]);
+    expect(await me("t", "bo@example.com")).toBeNull();
+  });
+
+  it("lets a person in by their own groups before asking the app's lookup", async () => {
+    let appAsked = false;
+    const approvers = {
+      groups: async () => ({ approve_design: ["analytics-reviewers"] }),
+      groupsOf: async () => {
+        appAsked = true;
+        return [];
+      },
+      ownGroups: async (token: string) => (token === "t" ? ["analytics-reviewers"] : null),
+    };
+    expect((await checkApprovers(approvers, "ana@example.com", "t"))("approve_design")).toEqual({
+      groups: ["analytics-reviewers"],
+      refusal: null,
+      via: "analytics-reviewers",
+    });
+    expect(appAsked).toBe(false);
+    const without = await checkApprovers(approvers, "ana@example.com", null);
+    expect(without("approve_design").refusal).toContain("Only members of analytics-reviewers");
+    expect(appAsked).toBe(true);
+  });
+
+  it("falls back to the app's lookup when the person's token fails", async () => {
+    const approvers = {
+      groups: async () => ({ approve_design: ["analytics-reviewers"] }),
+      groupsOf: async () => ["analytics-reviewers"],
+      ownGroups: async () => {
+        throw new Error("403");
+      },
+    };
+    expect((await checkApprovers(approvers, "ana@example.com", "t"))("approve_design").via).toBe(
+      "analytics-reviewers",
+    );
   });
 
   it("remembers groups for a while but not a failed lookup", async () => {

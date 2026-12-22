@@ -22,7 +22,7 @@ import { registerDocumentRoutes } from "./documents-api.ts";
 import { registerDeploymentRoutes } from "./deployment-api.ts";
 import { registerEvidenceRoutes, type EvidenceApiDeps } from "./evidence-api.ts";
 import { registerEventRoutes } from "./events-api.ts";
-import { cachedGroups, scimGroups, type ApproverGroups, type GateApprovers } from "./approvers.ts";
+import { cachedGroups, meGroups, scimGroups, type ApproverGroups, type GateApprovers } from "./approvers.ts";
 import { registerGateRoutes } from "./gates-api.ts";
 import { registerIssueRoutes } from "./issues-api.ts";
 import { databricksModel } from "./model.ts";
@@ -259,6 +259,17 @@ createApp({
           return groups;
         },
         groupsOf: cachedGroups(scimGroups(workspace)),
+        // With user authorization, the person's own token reads their groups, account groups too.
+        ownGroups: meGroups(async (token) => {
+          const host = workspaceUrlFrom(process.env.DATABRICKS_HOST);
+          if (!host) throw new Error("DATABRICKS_HOST is not set");
+          const res = await fetch(`${host}/api/2.0/preview/scim/v2/Me`, {
+            headers: { Authorization: `Bearer ${token}` },
+            signal: AbortSignal.timeout(15_000),
+          });
+          if (!res.ok) throw new Error(`GET /Me answered ${res.status}`);
+          return (await res.json()) as { userName?: string; groups?: { display?: string }[] };
+        }),
       };
       registerGateRoutes(app, documentDeps, gateApproverDeps);
       registerEventRoutes(app, documentDeps);

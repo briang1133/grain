@@ -37,6 +37,12 @@ resources:
       name: grain
       description: Grain, the analytics development lifecycle hub
       source_code_path: ./build/app
+      # User authorization with only the default scopes: Databricks forwards each person's token,
+      # which Grain uses only to read that person's own groups (SCIM /Me) for approver groups
+      # (decision 94). These scopes reach no data or compute. People consent once per app.
+      user_api_scopes:
+        - iam.current-user:read
+        - iam.access-control:read
       resources:
         - name: postgres
           postgres:

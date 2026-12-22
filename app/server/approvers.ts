@@ -15,6 +15,28 @@ export interface GateApprovers {
    * when the lookup fails.
    */
   groupsOf(user: string, wanted: readonly string[]): Promise<readonly string[]>;
+  /**
+   * The person's groups read with their own token (SCIM `/Me`), or null when that cannot be used.
+   * The app's own lookup may not see account groups (open question 29); the person can.
+   */
+  ownGroups?(token: string, user: string): Promise<readonly string[] | null>;
+}
+
+/** A person's groups from `GET /api/2.0/preview/scim/v2/Me`, called with their own token. */
+export function meGroups(
+  me: (token: string) => Promise<{ userName?: string; groups?: { display?: string }[] }>,
+): (token: string, user: string) => Promise<readonly string[] | null> {
+  return async (token, user) => {
+    const res = await me(token);
+    // The token must be the signed-in person's; anyone else's groups do not count.
+    if (res.userName?.toLowerCase() !== user.toLowerCase()) {
+      console.log("[grain] approver lookup with the person's token: the token is someone else's");
+      return null;
+    }
+    const groups = (res.groups ?? []).map((g) => g.display ?? "").filter((name) => name !== "");
+    console.log(`[grain] approver lookup with the person's token: ${groups.length} group(s)`);
+    return groups;
+  };
 }
 
 interface ScimUsers {
@@ -110,6 +132,7 @@ export interface ApproverCheck {
 export async function checkApprovers(
   approvers: GateApprovers | undefined,
   user: string,
+  token: string | null = null,
 ): Promise<(gate: GateType) => ApproverCheck> {
   const open: ApproverCheck = { groups: null, refusal: null, via: null };
   if (!approvers) return () => open;
@@ -125,12 +148,25 @@ export async function checkApprovers(
   let mine: readonly string[] | null | undefined;
   const lookup = async (): Promise<readonly string[] | null> => {
     if (mine !== undefined) return mine;
+    let own: readonly string[] | null = null;
+    if (token && approvers.ownGroups) {
+      try {
+        own = await approvers.ownGroups(token, user);
+      } catch (err) {
+        console.error("[grain] reading a person's groups with their token failed:", err);
+      }
+    } else if (approvers.ownGroups) {
+      console.log("[grain] approver lookup: no user token forwarded, so only the app's own lookup");
+    }
+    const lower = new Set((own ?? []).map((g) => g.toLowerCase()));
+    if (own && wanted.every((g) => lower.has(g.toLowerCase()))) return (mine = own);
+    let app: readonly string[] | null = null;
     try {
-      mine = await approvers.groupsOf(user, wanted);
+      app = await approvers.groupsOf(user, wanted);
     } catch (err) {
       console.error("[grain] looking up a person's groups failed:", err);
-      mine = null;
     }
+    mine = own === null && app === null ? null : [...new Set([...(own ?? []), ...(app ?? [])])];
     return mine;
   };
   const wanted = [...new Set(Object.values(policy).flatMap((g) => g ?? []))];
