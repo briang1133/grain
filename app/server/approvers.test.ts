@@ -36,6 +36,38 @@ describe("approver groups", () => {
     ).toEqual([]);
   });
 
+  it("checks a wanted group's members when the person's record does not list it", async () => {
+    const paths: string[] = [];
+    const api = (async (_method: string, path: string) => {
+      paths.push(decodeURIComponent(path.replaceAll("+", " ")));
+      if (path.includes("/Users?"))
+        return { Resources: [{ id: "42", userName: "ana@example.com", groups: [{ display: "users" }] }] };
+      if (path.includes("analytics-reviewers"))
+        return {
+          Resources: [{ displayName: "analytics-reviewers", members: [{ value: "7" }, { value: "42" }] }],
+        };
+      return { Resources: [{ displayName: "leads", members: [{ value: "7" }] }] };
+    }) as Api;
+    expect(await scimGroups(api)("ana@example.com", ["users", "analytics-reviewers", "leads"])).toEqual([
+      "users",
+      "analytics-reviewers",
+    ]);
+    expect(paths.slice(1)).toEqual([
+      '/api/2.0/preview/scim/v2/Groups?filter=displayName eq "analytics-reviewers"&attributes=displayName,members',
+      '/api/2.0/preview/scim/v2/Groups?filter=displayName eq "leads"&attributes=displayName,members',
+    ]);
+  });
+
+  it("does not check members for someone it could not find", async () => {
+    let calls = 0;
+    const api = (async () => {
+      calls++;
+      return { Resources: [] };
+    }) as unknown as Api;
+    expect(await scimGroups(api)("ana@example.com", ["analytics-reviewers"])).toEqual([]);
+    expect(calls).toBe(1);
+  });
+
   it("remembers groups for a while but not a failed lookup", async () => {
     let t = 0;
     let calls = 0;

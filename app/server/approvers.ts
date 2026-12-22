@@ -10,21 +10,38 @@ export type ApproverGroups = Partial<Record<GateType, readonly string[]>>;
 export interface GateApprovers {
   /** The policy's approver groups. Throws when the policy cannot be read. */
   groups(): Promise<ApproverGroups>;
-  /** The workspace groups a person is in. Throws when the lookup fails. */
-  groupsOf(user: string): Promise<readonly string[]>;
+  /**
+   * The workspace groups a person is in, among them every one of `wanted` they belong to. Throws
+   * when the lookup fails.
+   */
+  groupsOf(user: string, wanted: readonly string[]): Promise<readonly string[]>;
 }
 
 interface ScimUsers {
-  Resources?: { userName?: string; groups?: { display?: string; value?: string }[] }[];
+  Resources?: {
+    id?: string;
+    userName?: string;
+    groups?: { display?: string; value?: string }[];
+  }[];
 }
 
-/** A person's groups from `GET /api/2.0/preview/scim/v2/Users`, filtered by userName. */
-export function scimGroups(api: Api): (user: string) => Promise<string[]> {
-  return async (user) => {
-    // The filter is SCIM syntax; an email never holds a quote or a backslash, so refuse one that does.
-    if (/["\\]/.test(user)) throw new Error("A user name with a quote or backslash cannot be looked up.");
+interface ScimGroups {
+  Resources?: { displayName?: string; members?: { value?: string }[] }[];
+}
+
+// SCIM filters quote values; an email or a group name we check never holds a quote or a backslash.
+const unquotable = (value: string) => /["\\]/.test(value);
+
+/**
+ * A person's groups from the workspace SCIM API. The user record's `groups` comes first. A wanted
+ * group it does not list is then read from the Groups API, by its members, since the user record
+ * may leave out groups the person is in (open question 29).
+ */
+export function scimGroups(api: Api): (user: string, wanted?: readonly string[]) => Promise<string[]> {
+  return async (user, wanted = []) => {
+    if (unquotable(user)) throw new Error("A user name with a quote or backslash cannot be looked up.");
     // `attributes` replaces the default set (RFC 7644, 3.4.2.5), so ask for userName too: a reply
-    // with groups alone has nothing to match the person by.
+    // with groups alone has nothing to match the person by. `id` always comes back.
     const query = new URLSearchParams({ filter: `userName eq "${user}"`, attributes: "userName,groups" });
     const res = await api<ScimUsers>("GET", `/api/2.0/preview/scim/v2/Users?${query.toString()}`);
     const people = res.Resources ?? [];
@@ -32,22 +49,45 @@ export function scimGroups(api: Api): (user: string) => Promise<string[]> {
     const found =
       people.find((r) => r.userName?.toLowerCase() === user.toLowerCase()) ??
       (people.length === 1 && people[0]!.userName === undefined ? people[0] : undefined);
-    return (found?.groups ?? []).map((g) => g.display ?? "").filter((name) => name !== "");
+    const mine = (found?.groups ?? []).map((g) => g.display ?? "").filter((name) => name !== "");
+    const have = new Set(mine.map((g) => g.toLowerCase()));
+    const missing = wanted.filter((g) => !have.has(g.toLowerCase()) && !unquotable(g));
+    const viaMembers: string[] = [];
+    if (found?.id && missing.length > 0) {
+      for (const group of missing) {
+        const q = new URLSearchParams({
+          filter: `displayName eq "${group}"`,
+          attributes: "displayName,members",
+        });
+        const g = await api<ScimGroups>("GET", `/api/2.0/preview/scim/v2/Groups?${q.toString()}`);
+        const match = (g.Resources ?? []).find(
+          (r) => (r.displayName ?? group).toLowerCase() === group.toLowerCase(),
+        );
+        if (match?.members?.some((m) => m.value === found.id)) viaMembers.push(group);
+      }
+    }
+    // What Grain saw, without the person's groups, so a refusal can be traced in the app log.
+    console.log(
+      `[grain] approver lookup: ${found ? "found the person" : "found no one with that user name"}, ` +
+        `${mine.length} group(s) on their record, ${missing.length} wanted group(s) checked by members, ` +
+        `${viaMembers.length} matched`,
+    );
+    return [...mine, ...viaMembers];
   };
 }
 
 /** Remembers each person's groups for a while; a failed lookup is not remembered. */
 export function cachedGroups(
-  lookup: (user: string) => Promise<readonly string[]>,
+  lookup: (user: string, wanted: readonly string[]) => Promise<readonly string[]>,
   ttlMs = 5 * 60_000,
   now: () => number = Date.now,
-): (user: string) => Promise<readonly string[]> {
+): (user: string, wanted?: readonly string[]) => Promise<readonly string[]> {
   const cache = new Map<string, { groups: readonly string[]; at: number }>();
-  return async (user) => {
-    const key = user.toLowerCase();
+  return async (user, wanted = []) => {
+    const key = [user, ...wanted.toSorted()].join("\n").toLowerCase();
     const hit = cache.get(key);
     if (hit && now() - hit.at < ttlMs) return hit.groups;
-    const groups = await lookup(user);
+    const groups = await lookup(user, wanted);
     cache.set(key, { groups, at: now() });
     return groups;
   };
@@ -86,14 +126,15 @@ export async function checkApprovers(
   const lookup = async (): Promise<readonly string[] | null> => {
     if (mine !== undefined) return mine;
     try {
-      mine = await approvers.groupsOf(user);
+      mine = await approvers.groupsOf(user, wanted);
     } catch (err) {
       console.error("[grain] looking up a person's groups failed:", err);
       mine = null;
     }
     return mine;
   };
-  const needed = Object.values(policy).some((g) => g && g.length > 0);
+  const wanted = [...new Set(Object.values(policy).flatMap((g) => g ?? []))];
+  const needed = wanted.length > 0;
   const groups = needed ? await lookup() : [];
   return (gate) => {
     const allowed = policy[gate];

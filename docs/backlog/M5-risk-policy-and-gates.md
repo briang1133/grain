@@ -40,3 +40,14 @@ Goal: the risk tier is computed from the change, and the gates a person must pas
 3. Raise the medium tier's `downstream_models_at_least` from 1 to 2 by pull request and merge it, then `npm run e2e:m5 -- --rescore GR-n`: the medium issue's next score is low, with the new policy version (criterion 3).
 
 Each part checks that every gate decision is in the audit log with who, when and what was approved (criterion 4).
+
+### Results (2026-12-21 and 2026-12-22, dev workspace)
+
+All four criteria are met.
+
+- Criterion 1: the confidential sample (GR-28, then GR-34) scored high and stopped at design approval. The scorecard (GR-29, GR-35) scored low and needed no gate. The change to `mart_payer_adjudication_monthly` (GR-31) scored medium because the scorecard reads it, and needed only `approve_pull_request`.
+- Criterion 2: GR-29 went from the PRD sign-off to synthetic-claims-analytics#20 in eight minutes, with only Grain and its agents acting. A person merged it, as branch protection requires. GR-35 did the same and opened #23.
+- Criterion 3: after synthetic-claims-analytics#21 raised the medium threshold to 2, GR-31's next score was low, with policy `fe0892d` in place of `8317cb1`.
+- Criterion 4: every gate decision on every sample is in the audit log, with who, when, and the document path and commit.
+
+Still open: Grain refused design approval to a member of `analytics-reviewers` on both runs, so approver groups (task 5) do not yet work on the workspace. See open question 29. Grain now also reads the group's members when the person's record does not list the group, and the app log says what each lookup saw.
